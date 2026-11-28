@@ -1065,3 +1065,32 @@ def test_issue_186_curated_sla_and_h2_alleles():
         p34 = "".join(mature_map.get(p, "X") for p in pos34)
         assert p34 == exp_p34, f"{allele}: {p34} != {exp_p34}"
         assert "X" not in p34
+
+
+def test_diverse_mhc_csv_issue_187_no_class_ii_mislabeled_as_class_i():
+    """Issue #187: no Class I rows in diverse_mhc_sequences.csv carry unambiguous Class II motifs or genes."""
+    import re
+    from pathlib import Path
+
+    c2_alpha_motifs = ("EDIVADHV", "IKEEHV", "IKEEHT", "ADHMGSY", "GLQNHTF", "FVDNIFPP", "IVDNIFPP", "LVDNIFPP", "FTYEFDGD", "FTHEFDGD")
+    c2_beta_motifs = ("GDTRPRFL", "CHFFNGT", "CYFTNGT", "CYFSNGT", "CYAFNGT", "GGFVAHVEST", "CSVNGFYP", "CSVSGFYP", "CSVTGFYP", "CHVTDFYP")
+    c2_gene_re = re.compile(r"-(D[A-Z][AB]\d*|BL[AB]\d*|H2-[AE][AB]|RT1-[BD][ab])\b", re.I)
+
+    csv_path = Path(__file__).resolve().parent.parent / "mhcseqs" / "diverse_mhc_sequences.csv"
+    with open(csv_path, encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f))
+
+    bad = []
+    for r in rows:
+        if r["mhc_class"] != "I":
+            continue
+        seq = r["sequence"].upper()
+        if c2_gene_re.search(r["gene"]) or any(m in seq for m in c2_alpha_motifs) or any(m in seq for m in c2_beta_motifs):
+            bad.append((r["uniprot_accession"], r["gene"]))
+    assert bad == [], f"Class II rows still mislabeled as I/alpha: {bad[:10]}"
+
+    by_acc = {r["uniprot_accession"]: r for r in rows}
+    assert (by_acc["Q9MXY9"]["mhc_class"], by_acc["Q9MXY9"]["chain"]) == ("II", "alpha")
+    assert (by_acc["A0A1S3GNM3"]["mhc_class"], by_acc["A0A1S3GNM3"]["chain"]) == ("II", "alpha")
+    assert (by_acc["A0A8C6HQ50"]["mhc_class"], by_acc["A0A8C6HQ50"]["chain"]) == ("II", "beta")
+    assert (by_acc["P15464"]["mhc_class"], by_acc["P15464"]["chain"]) == ("II", "beta")

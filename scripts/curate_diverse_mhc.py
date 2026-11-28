@@ -40,12 +40,16 @@ CLASS_I_PATTERN = re.compile(
 CLASS_II_ALPHA_PATTERN = re.compile(
     r"(class\s*II\S*\s*alpha|class\s*II\s+\bA\b|"
     r"\bD[A-Z]A\d*\b|\bBLA\d*\b|"
+    r"\bH-?2[-\s]?(Aa|Ea|Oa|DMa)\b|\bRT1[.-](Ba|Da)\b|"
+    r"\b[OM]\s+region\s+alpha\b|\blocus\s+(DMa|Oa|Aa|Ea)\b|"
     r"MHC-II.*alpha)",
     re.IGNORECASE,
 )
 CLASS_II_BETA_PATTERN = re.compile(
     r"(class\s*II\S*\s*beta|class\s*II\s+\bB\b|class\s*IIB\b|"
     r"\bD[A-Z]B\d*\b|\bBLB\d*\b|"
+    r"\bH-?2[-\s]?(Ab\d*|Eb\d*|Ob|DMb\d*|Mb[12])\b|\bRT1[.-](Bb|Db\d*)\b|"
+    r"\b[OM]\s+region\s+beta\b|\blocus\s+(DMb\d*|Mb[12]|Ob|Ab\d*|Eb\d*)\b|"
     r"MHC-II.*beta)",
     re.IGNORECASE,
 )
@@ -129,11 +133,21 @@ def infer_class_ii_chain(gene_names: str, protein_name: str) -> str:
         return "alpha" if m.group(1).upper() == "A" else "beta"
 
     combined = f"{gene_names} {protein_name}"
-    # Known beta gene patterns (with optional digits/suffix, allow B-LB hyphenated form)
-    if re.search(r"(^|\b|mhc2)(BLB|B-LB|DAB|DRB|DQB|DPB|DMB|DOB|DXB|DBB|DEB)[\dI]*\b", combined, re.IGNORECASE):
+    # Known beta gene patterns (with optional digits/suffix, allow B-LB / H2 / RT1 forms)
+    if re.search(
+        r"(^|\b|mhc2)(BLB|B-LB|DAB|DRB|DQB|DPB|DMB|DOB|DXB|DBB|DEB)[\dI]*\b|"
+        r"\b(H-?2[-\s]?(Ab\d*|Eb\d*|Ob|DMb\d*|Mb[12])|RT1[.-](Bb|Db\d*)|Mb[12]|DQbeta|DRbeta|DPbeta)\b",
+        combined,
+        re.IGNORECASE,
+    ):
         return "beta"
-    # Known alpha gene patterns (with optional digits)
-    if re.search(r"(^|\b|mhc2)(DAA|DRA|DQA|DPA|DMA|DOA|DXA|DNA)\d*\b", combined, re.IGNORECASE):
+    # Known alpha gene patterns (with optional digits, allow H2 / RT1 / DQalpha forms)
+    if re.search(
+        r"(^|\b|mhc2)(DAA|DRA|DQA|DPA|DMA|DOA|DXA|DNA)\d*\b|"
+        r"\b(H-?2[-\s]?(Aa|Ea|Oa|DMa)|RT1[.-](Ba|Da)|DQalpha|DRalpha|DPalpha)\b",
+        combined,
+        re.IGNORECASE,
+    ):
         return "alpha"
 
     if gene_names:

@@ -245,3 +245,15 @@ def test_curate_row_still_rejects_unstructured_no_gene_sequence():
     curated, stats = curate_row(row)
     assert curated is None
     assert stats["no_gene"] == 1
+
+
+def test_classify_mhc_issue_187_rodent_and_locus_class_ii_names():
+    """Issue #187: H2-O/M/Mb/Eb and RT1.Ba UniProt titles must classify as Class II with chain."""
+    assert classify_mhc("Histocompatibility 2, class II, locus Mb2", "") == ("II", "beta")
+    assert classify_mhc("Histocompatibility 2, O region alpha locus", "LOC103748487") == ("II", "alpha")
+    assert classify_mhc("H2-Mb1 beta chain", "H2-DMb1") == ("II", "beta")
+    assert classify_mhc("MHC class II antigen", "RT1.Ba") == ("II", "alpha")
+    assert classify_mhc("MHC class II", "H2-Eb") == ("II", "beta")
+    assert classify_mhc("MHC class II antigen", "RLA-DQalpha") == ("II", "alpha")
+    assert classify_mhc("HLA class II histocompatibility antigen, DR alpha chain", "LOC105999872") == ("II", "alpha")
+    assert classify_mhc("HLA class II histocompatibility antigen, DM beta chain", "LOC105999888") == ("II", "beta")
