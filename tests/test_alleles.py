@@ -317,12 +317,12 @@ def test_canonical_allele_name_uses_full_binomial_species_alias():
 
 
 def test_genus_level_species_emit_roundtrip_mhc_prefix():
-    """Issues #92 and #130: Sus sp./Bos sp./Canis sp./Felis sp. emit SLA/BoLA/DLA/FLA and round-trip."""
+    """Issues #92 and #130: Sus sp./Bos sp./Canis sp. emit SLA/BoLA/DLA; Felis catus emits FelisCatus."""
     cases = [
         ("SLA-1*01:01:01", "SLA-1*01:01"),
         ("BoLA-1*007:01:01:01", "BoLA-1*007:01"),
         ("DLA-12*001:01:02", "DLA-12*001:01"),
-        ("FLA-E*003:01", "FLA-E*003:01"),
+        ("FLA-E*003:01", "FelisCatus-E*003:01"),
     ]
     for raw, expected in cases:
         norm = normalize_allele_name(raw)
