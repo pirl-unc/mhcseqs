@@ -376,6 +376,7 @@ def decompose_class_i(
     )
     selected = _select_best_record_candidate(candidates)
     selected = _validate_class_i_fallback_selection(selected, candidates)
+    selected = _refine_ok_groove_nterm_boundary(selected)
     return _apply_requested_mutations(selected, mutations)
 
 
@@ -626,6 +627,138 @@ def _validate_class_ii_fallback_selection(
     return selected
 
 
+_OK_NTERM_OVERHANG_MIN_SCORE = 50.0
+_OK_NTERM_OVERHANG_MIN_LEN = 8
+_OK_OVERCUT_MIN_MISSING = 8
+_OK_OVERCUT_MIN_SCORE_GAIN = 40.0
+_OK_OVERCUT_MIN_RECOVERY = 5
+_OK_OVERCUT_MIN_VALID_SP = 12
+
+
+def _refine_ok_groove_nterm_boundary(selected: AlleleRecord) -> AlleleRecord:
+    """Lazily refine anomalous N-terminal groove boundaries on ``ok`` parses via IMGT.
+
+    Runs ONLY when an ``ok`` groove half falls outside its canonical length range
+    (<0.2% of sequences; zero overhead on healthy grooves):
+      1. **Over-long N-terminal overhang trim** (Class I ``groove1 > 100``, Class II
+         ``groove1 > 98``, Class II ``groove2 > 105``): trims partial non-Met signal
+         peptides, propeptides, and upstream 5'-UTR/intron overhangs (``>=8 aa``
+         before IMGT pos 1) from the extracted groove while preserving ``mature_start``
+         so signal-peptide cleavage coordinates on propeptide-bearing proteins stay
+         exact.
+      2. **SP over-cut recovery** (``mature_start > 0`` with abnormally short/shifted
+         groove and ``n_term_missing >= 8``): checks ``sequence[:mature_start + len(groove)]``
+         against IMGT and restores the true mature start (``0`` for leaderless
+         mature-only chains or ``>= 12`` for full signal peptides) when the alignment
+         gains ``> 40`` points and recovers ``>= 5`` N-terminal groove residues.
+    """
+    if selected.status != "ok" or not selected.sequence:
+        return selected
+
+    mhc_class = selected.mhc_class
+    chain = selected.chain
+    if mhc_class == "I" and chain == "alpha":
+        groove = selected.groove1
+        lo, hi = 80, 100
+        is_g1 = True
+    elif mhc_class == "II" and chain == "alpha":
+        groove = selected.groove1
+        lo, hi = 70, 98
+        is_g1 = True
+    elif mhc_class == "II" and chain == "beta":
+        groove = selected.groove2
+        lo, hi = 80, 105
+        is_g1 = False
+    else:
+        return selected
+
+    if not groove:
+        return selected
+
+    g_len = len(groove)
+    over_long = g_len > hi
+    under_short = g_len < lo and selected.mature_start > 0
+    if not over_long and not under_short:
+        return selected
+
+    if is_g1:
+        aln = align_groove_to_imgt(groove, "", mhc_class=mhc_class).alpha1
+    else:
+        aln = align_groove_to_imgt("", groove, mhc_class=mhc_class).alpha2
+    if aln is None:
+        return selected
+
+    # 1. Over-long groove carrying an N-terminal partial-SP / propeptide / intron overhang.
+    # Preserve mature_start so signal-peptide cleavage coordinates stay intact on
+    # propeptide-bearing proteins; trim only the groove slice itself.
+    n_ov = len(aln.n_term_overhang)
+    if over_long and aln.score >= _OK_NTERM_OVERHANG_MIN_SCORE and n_ov >= _OK_NTERM_OVERHANG_MIN_LEN and aln.n_term_missing == 0:
+        trimmed = groove[n_ov:]
+        if lo <= len(trimmed) <= hi:
+            if is_g1:
+                new_groove_seq = trimmed + selected.groove2 if mhc_class == "I" else trimmed
+                return replace(
+                    selected,
+                    groove1=trimmed,
+                    groove1_len=len(trimmed),
+                    groove_seq=new_groove_seq,
+                    flags=_flags_to_tuple((*selected.flags, "imgt_trimmed_n_overhang")),
+                )
+            return replace(
+                selected,
+                groove2=trimmed,
+                groove2_len=len(trimmed),
+                groove_seq=trimmed,
+                flags=_flags_to_tuple((*selected.flags, "imgt_trimmed_n_overhang")),
+            )
+
+    # 2. SP over-cut chopping >=8 conserved N-terminal groove residues.
+    # Require the recovered mature_start to be either 0 (leaderless mature-only)
+    # or >= 12 aa (plausible full-length signal peptide).
+    if selected.mature_start > 0 and aln.n_term_missing >= _OK_OVERCUT_MIN_MISSING:
+        g_end = selected.mature_start + g_len
+        if g_end <= len(selected.sequence):
+            cand = selected.sequence[:g_end]
+            full_aln = (
+                align_groove_to_imgt(cand, "", mhc_class=mhc_class).alpha1 if is_g1 else align_groove_to_imgt("", cand, mhc_class=mhc_class).alpha2
+            )
+            if (
+                full_aln is not None
+                and full_aln.score > aln.score + _OK_OVERCUT_MIN_SCORE_GAIN
+                and full_aln.n_term_missing <= aln.n_term_missing - _OK_OVERCUT_MIN_RECOVERY
+            ):
+                new_ms = len(full_aln.n_term_overhang)
+                c_ov = len(full_aln.c_term_overhang) if len(full_aln.c_term_overhang) >= _OK_NTERM_OVERHANG_MIN_LEN else 0
+                new_g = cand[new_ms : len(cand) - c_ov]
+                if (new_ms == 0 or new_ms >= _OK_OVERCUT_MIN_VALID_SP) and lo <= len(new_g) <= hi:
+                    ig_prefix = cand[len(cand) - c_ov :] if c_ov > 0 else ""
+                    new_ig = (ig_prefix + selected.ig_domain) if (ig_prefix and mhc_class == "II") else selected.ig_domain
+                    if is_g1:
+                        new_groove_seq = new_g + selected.groove2 if mhc_class == "I" else new_g
+                        return replace(
+                            selected,
+                            mature_start=new_ms,
+                            groove1=new_g,
+                            groove1_len=len(new_g),
+                            groove_seq=new_groove_seq,
+                            ig_domain=new_ig,
+                            ig_domain_len=len(new_ig),
+                            flags=_flags_to_tuple((*selected.flags, "imgt_recovered_sp_overcut")),
+                        )
+                    return replace(
+                        selected,
+                        mature_start=new_ms,
+                        groove2=new_g,
+                        groove2_len=len(new_g),
+                        groove_seq=new_g,
+                        ig_domain=new_ig,
+                        ig_domain_len=len(new_ig),
+                        flags=_flags_to_tuple((*selected.flags, "imgt_recovered_sp_overcut")),
+                    )
+
+    return selected
+
+
 def _validate_early_fallback(
     early_result: AlleleRecord,
     *,
@@ -756,6 +889,7 @@ def decompose_class_ii_alpha(
     )
     selected = _select_best_record_candidate(candidates)
     selected = _validate_class_ii_fallback_selection(selected, candidates, chain="alpha")
+    selected = _refine_ok_groove_nterm_boundary(selected)
     return _apply_requested_mutations(selected, mutations)
 
 
@@ -884,6 +1018,7 @@ def decompose_class_ii_beta(
     )
     selected = _select_best_record_candidate(candidates)
     selected = _validate_class_ii_fallback_selection(selected, candidates, chain="beta")
+    selected = _refine_ok_groove_nterm_boundary(selected)
     return _apply_requested_mutations(selected, mutations)
 
 

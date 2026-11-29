@@ -1229,3 +1229,106 @@ def test_class_i_ok_no_ig_imgt_gate_issue_198():
     )
     d_modo = decompose_domains(modo_ut4, mhc_class="I", chain="alpha")
     assert d_modo.status == "ok" and d_modo.ig_domain_len >= 85
+
+
+def test_ok_groove_nterm_refinement_issue_200():
+    """Issue #200: Lazy IMGT N-terminal refinement trims overhangs (preserving SP cleavage) and recovers SP over-cuts."""
+    from mhcseqs.domain_features import infer_structural_domains
+    from mhcseqs.domain_parsing import decompose_domains
+    from mhcseqs.imgt import IMGT_PAN_CLASS_GROOVE_SLOTS, align_groove_to_imgt
+    from mhcseqs.pipeline import emit_full_row
+
+    idx_h1_y7 = IMGT_PAN_CLASS_GROOVE_SLOTS.index(("HALF1", "7"))
+    idx_h1_y59 = IMGT_PAN_CLASS_GROOVE_SLOTS.index(("HALF1", "59"))
+    idx_h2_c11 = IMGT_PAN_CLASS_GROOVE_SLOTS.index(("HALF2", "11"))
+
+    # 1. Non-Met partial SP overhang (MacacaMulatta-AG3*03:04) -> groove1 trimmed 103 -> 90, mature_start stays 0
+    mamu_ag3 = (
+        "VLSGVLALTQPRAGSHSMRYFYTAVSRPGRGEPRFISVGYVDDTQFVRFDSDAESPRMEPRAPWVEQEGPEYWDRETQNMKTATQTYQANLRTLLRYYNQSEA"
+        "GSHTFQKMYGCDLGPDGRLLRGYEQFAYDGRDYIILNEDLRSWTAADMAAQNTQRKWEAAGAAEQHRTYLEGECLEWLRRYLENGKETLQRADPPKTNVTHHPVSDYEATLRCWAL"
+    )
+    d_ag3 = decompose_domains(mamu_ag3, mhc_class="I", chain="alpha")
+    assert d_ag3.status == "ok" and d_ag3.mature_start == 0
+    assert d_ag3.groove1_len == 90 and d_ag3.groove1.startswith("GSHSMRYFYTAV")
+    assert "imgt_trimmed_n_overhang" in d_ag3.flags
+    doms_ag3 = {d.role: (d.start, d.end) for d in infer_structural_domains(d_ag3)}
+    assert doms_ag3["g_alpha1"] == (13, 103)
+    assert doms_ag3["g_alpha2"] == (103, 196)
+    aln_ag3 = align_groove_to_imgt(d_ag3.groove1, d_ag3.groove2, mhc_class="I")
+    assert aln_ag3.alpha1.n_term_overhang == "" and aln_ag3.pan_class_fixed_seq[idx_h1_y7] == "Y"
+    assert aln_ag3.pan_class_fixed_seq[idx_h1_y59] == "Y" and aln_ag3.pan_class_fixed_seq[idx_h2_c11] == "C"
+
+    # 2. Signal peptide + propeptide/intron overhang (BoLA-NC11*001:01 & A0A485MZF3) -> groove1 trimmed, SP cleavage preserved
+    bola_nc11 = (
+        "MRVTEPRTLLLLFSGSLALTETWAGHIHLGHGDPRPKERRPGWQPLPVPGVHSLRYFHILVSRPDLGRDLYQSVGYLDDTQFVRYNSDTANPRVEPRAPWMEHEGPEYWDRQTNIAIEHSQDSRSNLKVIVGNHNHSEL"
+        "ESHSFLWLSGCDVGPDGRIVRGYEHFAYDGADYITLNEDMRSWSAAGTVAQIIRRKWEMEGTAERYRAYLETDCVDWLRKYLEKGKETLLRA"
+        "VPPKTHVTRHPISDREVTLRCWALGFYRAEISLTWQCDGEDQTQDMEVVETRPSGDGTFQKWAALVVPSGEELRYTCHVQHEGLQEPLTLRWEPPQTPFLTMGVIVGLVLLVLAVVAGAVIWRKKRSDGDGGSYTQTAREDRI"
+    )
+    d_bola = decompose_domains(bola_nc11, mhc_class="I", chain="alpha")
+    assert d_bola.status == "ok" and d_bola.groove1_len == 90 and d_bola.groove1.startswith("GVHSLRYFHILV")
+    assert d_bola.mature_start == 32
+    assert "imgt_trimmed_n_overhang" in d_bola.flags
+    doms_bola = {d.role: (d.start, d.end) for d in infer_structural_domains(d_bola)}
+    assert doms_bola["signal_peptide"] == (0, 32)
+    assert doms_bola["g_alpha1"] == (49, 139)
+
+    a0a485mzf3 = (
+        "MLLLLQLLSLLRELTAESPWGLPVVADGPASLAKVVMAELADLKLENKPWPGGTHSLHYHYLALSEPGPGLPQFLAVGYVDDQPFIHYDSRVDRAKPQAPWMAAVDTQYWETETQKQRAWAKVQQVETWTVMGYHNQSS"
+        "GTHSTQRTFGCEIQEDGRTSSFWQFGFDGQDHLSLDLETLSWVSAKPVAVQTKRWWETERCYAEYDKAYLEGLCLTSLHRYLELGSQSLTRK"
+        "EPPKVQVTRHTAEDGSITLRCWARGFYPRDISLSWWLGEEELVQETEYVETRPGGDGTYQTWAAVRVPTRMENGYICHVQHSSLNHTLTVAWEAPSHQWITSAKVISIIFTITFLLVAGVLIFIKQYSQARNKESCKQAPGGEEPHNSQNPMSVEAAQLLC"
+    )
+    d_pro = decompose_domains(a0a485mzf3, mhc_class="I", chain="alpha")
+    assert d_pro.status == "ok" and d_pro.mature_start == 38
+    assert d_pro.groove1_len == 87 and d_pro.groove1.startswith("GTHSLHYHYLAL")
+    assert "imgt_trimmed_n_overhang" in d_pro.flags
+    doms_pro = {d.role: (d.start, d.end) for d in infer_structural_domains(d_pro)}
+    assert doms_pro["signal_peptide"] == (0, 38)
+    assert doms_pro["g_alpha1"] == (52, 139)
+    row_pro = emit_full_row(
+        "A0A485MZF3",
+        {"allele_normalized": "A0A485MZF3", "gene": "", "mhc_class": "I", "chain": "alpha", "species_category": "other_mammal"},
+        "longest",
+        a0a485mzf3,
+        d_pro,
+    )
+    assert row_pro["groove1"] == d_pro.groove1
+
+    # 3. SP over-cut on leaderless Class II alpha (I3MG63) -> mature_start=0, groove1=78 aa
+    i3mg63 = (
+        "MGSYGPAFFQSYGASGQFTHEFDGDQLFSVDLKNGEVAWRLPEFGDFTHFDPQNGLASIAIIRAHLDVLVERSNRTRATSVPPRVTVLPKSRVELGEPNILICIVDNIFPPVINVTWLRNGQTITE"
+        "GAAQTSFYAQPDHLFRKFSYLTFVPSAEDVYDCKVEHWGLPEPLLTHWEPQVPVPPPDTTETLICAMGLAIGLMGFLMGTILIITGTCMSSCPR"
+    )
+    d_i3 = decompose_domains(i3mg63, mhc_class="II", chain="alpha")
+    assert d_i3.status == "ok" and d_i3.mature_start == 0
+    assert d_i3.groove1_len == 78 and d_i3.groove1.startswith("MGSYGPAFFQSY")
+    assert "imgt_recovered_sp_overcut" in d_i3.flags
+
+    # 4. SP over-cut on Class I (A0A8C5ZBY0 & A0A7F8R850) -> true mature_start restored, groove1=90 aa
+    a0a8c5zby0 = (
+        "MGSPALGLSRSPPPGSHSLKFLITAMSRPLRGEPHIIEMGYVDDTPFLQFEFDAGIRKMEPQTHWMELEGREYWHRETQYARGLQQIYRDGLKILLSYYNQSDN"
+        "LSHTFQRVYGCDVGPDWRLLRGFWQYAYDGTDYIALNEDLRSWTVVDMAAQITQRKWEAQGVTETNRAFLEGRCMEILRKHLENGKEILQRAGISTTSGITG"
+    )
+    d_zby = decompose_domains(a0a8c5zby0, mhc_class="I", chain="alpha")
+    assert d_zby.status == "ok" and d_zby.mature_start == 14
+    assert d_zby.groove1_len == 90 and d_zby.groove1.startswith("GSHSLKFLITAM")
+    assert "imgt_recovered_sp_overcut" in d_zby.flags
+
+    a0a7f8r850 = (
+        "MPRTLVLLLSGTLAVTKTWAGSHSLRYFSTAVSRPGRGEPRFVIVGYVDDTQFVRFESDAASPRMEPRAPWMEQEGPEYWDRNTRKAKNHAQTFRVNLHTLRGYYNQSEA"
+        "VLGFGGGAPGFGAELTAGAGPGPGPWSHTIQWTSACDVGSDGNLLRGYEQFAYDGADYIALNEDLRSWTAADTAAQITRRKWEAAGVAEHDRNYLEGTCVEWLGRYLENGKETLQRA"
+        "EPPNTQVTXHPISEHDVTLRCWALGFYPAEITLTWHHNGEDLTQDTELVETRPAGDGTFQKWEAVVVPPGQDTRAIAASSAHHPHHLDRCWCGSPCGHCGHDWSCDLEKEALRRKRTRLLSCCR"
+    )
+    d_r850 = decompose_domains(a0a7f8r850, mhc_class="I", chain="alpha")
+    assert d_r850.status == "ok" and d_r850.mature_start == 20
+    assert d_r850.groove1_len == 90 and d_r850.groove1.startswith("GSHSLRYFSTAV")
+    assert "imgt_recovered_sp_overcut" in d_r850.flags
+
+    # 5. Negative control: truncated-SP fish Class I (A0A3Q2QRL6) must not claim bogus <12 aa mature_start
+    a0a3q2qrl6 = (
+        "MSLLFLPVTHSLMYFYTASSGVTNIPSYVSVGLVDDVQISYCDSNINRAIPKQEWMKKVDSKYPTYWEEETQTCWEKQKTFRLNLEIAKHRFNQTE"
+        "GAHIFQQMIGCEWDDETGEVSGYDQFSYDGEDFIILDLRTQTWIAPKQQAVFTTYKWNQNRYAVEYETSYLTQTCVEWLKKYVDYGRSSLLRT"
+        "DLPSVSFLQKSSSSPVSCHATGFYPDRAEMFWRKDEEEVYYGVVKGEILPNNDGTFQMSVDIDLSSVTPEDWSKYECVFQLYGVNEDIIHRLEKTIMNPEINPEINPEMNPEINPEMNPEMNPEINPEMNPELYLQKSNFISI"
+    )
+    d_fish = decompose_domains(a0a3q2qrl6, mhc_class="I", chain="alpha")
+    assert d_fish.mature_start == 20
+    assert "imgt_recovered_sp_overcut" not in d_fish.flags

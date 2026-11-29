@@ -1627,6 +1627,9 @@ def emit_full_row(
         if not record.ok or refined_start == record.mature_start:
             return record
 
+        if "imgt_trimmed_n_overhang" in record.flags:
+            return replace(record, mature_start=refined_start)
+
         old_start = record.mature_start
         if refined_start < 0 or refined_start > len(seq) or old_start < 0 or old_start > len(seq):
             return record
@@ -1709,7 +1712,7 @@ def emit_full_row(
     # boundary). When decompose_domains() over-predicted an SP on a mature-only
     # protein, raw_len is too short while refined_len=raw_len+raw_mature_start
     # lands inside [lo, hi], so resetting to 0 is still allowed.
-    if groove and groove.ok and raw_mature_start > 0 and mature_start != raw_mature_start:
+    if groove and groove.ok and raw_mature_start > 0 and mature_start != raw_mature_start and "imgt_trimmed_n_overhang" not in groove.flags:
         if groove.mhc_class == "I":
             raw_len, lo, hi = groove.groove1_len, 80, 100
         elif groove.mhc_class == "II" and groove.chain == "alpha":
