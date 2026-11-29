@@ -384,11 +384,11 @@ _BLOSUM62_UNKNOWN = _BLOSUM62["X"]
 
 G_ALPHA2_REF_C1_IDX = 10  # mature 101 = IMGT G-ALPHA2 11
 G_ALPHA2_REF_C2_IDX = 73  # mature 164 = IMGT G-ALPHA2 74
-G_ALPHA2_CYS_ANCHOR_BONUS = 6.0
+G_ALPHA2_CYS_ANCHOR_BONUS = 14.0
 
 G_BETA_REF_C1_IDX = 10  # mature 15 = IMGT G-BETA 11
 G_BETA_REF_C2_IDX = 74  # mature 79 = IMGT G-BETA 74
-G_BETA_CYS_ANCHOR_BONUS = 6.0
+G_BETA_CYS_ANCHOR_BONUS = 14.0
 
 #: Shipped multi-clade Class I and Class II IMGT G-DOMAIN structural PSSM + loop gap profiles.
 IMGT_CLASS_I_PROFILE_PATH = Path(__file__).resolve().parent / "imgt_class_i_profile.json"

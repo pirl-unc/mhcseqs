@@ -94,26 +94,25 @@ def make_position_gap_penalties(domain: str) -> tuple[list[float], list[float]]:
         go_del = [-14.0] * n_cols
         go_ins = [-14.0] * n_cols
 
-        # Hotspot 1: AB-turn (IMGT 14-19, 0-based 13..18)
+        # Hotspot 1: AB-turn (IMGT 14-19, 0-based 13..18; canonical insertion anchor IMGT 19 = idx 18)
         for idx in range(13, 19):
             go_del[idx] = -8.5
-            go_ins[idx] = -8.0
+            go_ins[idx] = -11.5
+        go_ins[18] = -6.5  # Canonical IMGT 19A-19C AB-turn hotspot
 
         # Hotspot 2: CD-turn (IMGT 39-42, 0-based 38..41) — major avian/fish/reptile -2aa deletion site
         for idx in range(38, 42):
             go_del[idx] = -7.5
-            go_ins[idx] = -8.5
+            go_ins[idx] = -10.5
 
         # Hotspot 3: N-helix hinge (IMGT 51-57, 0-based 50..56) — insertions flank
         # the 3_10-helix (after W51 for bat Ptal MDL, or after IMGT 54 for marsupial
-        # Trvu VGE) rather than splitting the 52-54 turn internally.
+        # Trvu VGE and avian/fish hinge insertions) rather than drifting into 55-56.
         for idx in range(50, 57):
             go_ins[idx] = -11.5
             go_del[idx] = -10.5
         go_ins[50] = -6.5  # D-strand / 3_10-helix junction (after W51, e.g. Ptal-N*01:01 MDL)
-        go_ins[53] = -6.5  # 3_10-helix / alpha1-helix hinge (after IMGT 54, e.g. Trvu-UB*01:01 VGE)
-        go_ins[54] = -8.0
-        go_ins[55] = -8.0
+        go_ins[53] = -6.0  # Canonical IMGT 54A-54C hinge (after IMGT 54, e.g. Trvu-UB*01:01 VGE, avian UAA)
 
         # Mild flexibility at the alpha1/alpha2 linker boundary (IMGT 89-90)
         for idx in (88, 89):
@@ -123,7 +122,7 @@ def make_position_gap_penalties(domain: str) -> tuple[list[float], list[float]]:
 
     if domain == "G-ALPHA2":
         # 92-col IMGT non-gap backbone:
-        #   0..38  -> IMGT 1..39 (C101 = idx 10)
+        #   0..38  -> IMGT 1..39 (C101 = idx 10, IMGT 13 = idx 12)
         #   39..58 -> IMGT 42..61 (IMGT CD-turn gaps 40-41 sit right after idx 38)
         #   59     -> IMGT 61A
         #   60..70 -> IMGT 62..72
@@ -133,23 +132,26 @@ def make_position_gap_penalties(domain: str) -> tuple[list[float], list[float]]:
         go_del = [-14.0] * n_cols
         go_ins = [-14.0] * n_cols
 
-        # Hotspot 4: AB-turn (IMGT 13-19, 0-based 12..18, right after Cys101)
-        # Moderately lowered so a single -1/-2aa deletion is preferred over split deletions.
+        # Hotspot 4: AB-turn (IMGT 13-19, 0-based 12..18; canonical insertion anchor IMGT 13 = idx 12)
         for idx in range(12, 19):
             go_del[idx] = -9.5
-            go_ins[idx] = -8.0
+            go_ins[idx] = -11.5
+        go_ins[12] = -6.5  # Canonical IMGT 13A-13C AB-turn hotspot
 
         # Hotspot 5: CD-turn (IMGT 38-44, 0-based 37..41; IMGT 40-41 gap sits after idx 38)
+        # Keep adjacent non-hotspot columns rigid so bird sequences do not open bogus
+        # opposing del@37-38 + ins@44 pairs.
         for idx in range(37, 42):
-            go_del[idx] = -8.5
-            go_ins[idx] = -7.5
+            go_del[idx] = -9.0
+            go_ins[idx] = -11.5
         go_ins[38] = -6.0  # Exact IMGT 40-41 CD-turn gap site
 
-        # Hotspot 6: alpha2 helix kink (IMGT 58-65, 0-based 55..63, around 61A at idx 59)
+        # Hotspot 6: alpha2 helix kink (IMGT 58-65, 0-based 55..63; canonical anchor 61A = idx 59)
         for idx in range(55, 64):
-            go_ins[idx] = -8.0
-            go_del[idx] = -10.0
-        go_ins[59] = -7.0  # Exact IMGT 61A/61B helix kink site
+            go_ins[idx] = -11.5
+            go_del[idx] = -10.5
+        go_del[59] = -9.0
+        go_ins[59] = -6.5  # Exact IMGT 61A -> 61B/61C helix kink site
         return go_del, go_ins
 
     if domain == "G-ALPHA":
@@ -164,36 +166,36 @@ def make_position_gap_penalties(domain: str) -> tuple[list[float], list[float]]:
         go_ins = [-14.0] * n_cols
 
         # A-strand 7A insertion site (DQA1)
-        go_ins[8] = -7.5
-        go_ins[7] = -9.0
-        go_ins[9] = -9.0
+        go_ins[8] = -7.0
+        go_ins[7] = -11.0
+        go_ins[9] = -11.0
 
         # AB-turn (IMGT 14-21, idx 15..18)
         for idx in range(15, 19):
             go_del[idx] = -8.5
-            go_ins[idx] = -8.0
+            go_ins[idx] = -11.0
 
         # CD-turn (IMGT 38-42, idx 35..37; IMGT 40-41 gap after idx 36)
         for idx in range(35, 38):
             go_del[idx] = -8.5
-            go_ins[idx] = -8.0
+            go_ins[idx] = -11.0
         go_ins[36] = -6.5
 
-        # N-helix hinge (IMGT 51-56, idx 46..51; IMGT 54A after idx 49)
+        # N-helix hinge (IMGT 51-56, idx 46..51; IMGT 54A-54B after idx 49)
         for idx in range(46, 52):
             go_del[idx] = -9.5
-            go_ins[idx] = -8.5
-        go_ins[49] = -6.5
+            go_ins[idx] = -11.5
+        go_ins[49] = -6.0
 
         # Mild C-terminal linker flexibility (IMGT 89-90)
         for idx in (80, 81):
             go_del[idx] = -9.5
-            go_ins[idx] = -10.0
+            go_ins[idx] = -10.5
         return go_del, go_ins
 
     if domain == "G-BETA":
         # 89-col IMGT G-BETA backbone (HLA-DRB1*01:01 mature 5-93):
-        #   0..38  -> 1..39 (C11 = idx 10, N15 = idx 14)
+        #   0..38  -> 1..39 (C11 = idx 10, IMGT 13 = idx 12, N15 = idx 14)
         #   39..58 -> 42..61 (IMGT 40-41 gap after idx 38; W59 = idx 56)
         #   59..60 -> 61A, 61B
         #   61..71 -> 62..72
@@ -203,24 +205,28 @@ def make_position_gap_penalties(domain: str) -> tuple[list[float], list[float]]:
         go_del = [-14.0] * n_cols
         go_ins = [-14.0] * n_cols
 
-        # AB-turn (IMGT 13-21, idx 12..20 — captures DPB1's -2aa deletion cleanly)
+        # AB-turn (IMGT 13-21, idx 12..20 — captures DPB1's -2aa deletion cleanly;
+        # canonical insertion anchor IMGT 13 = idx 12)
         for idx in range(12, 21):
             go_del[idx] = -8.5
-            go_ins[idx] = -8.0
+            go_ins[idx] = -11.5
+        go_ins[12] = -6.5  # Canonical IMGT 13A-13C AB-turn hotspot
 
         # CD-turn (IMGT 38-43, idx 37..40; IMGT 40-41 gap after idx 38)
         for idx in range(37, 41):
             go_del[idx] = -8.5
-            go_ins[idx] = -7.5
+            go_ins[idx] = -11.5
         go_ins[38] = -6.0
 
         # Helix kink (IMGT 58-65, idx 55..64, around 61A/61B at idx 59..60)
+        # Keep downstream helix columns 62..65 rigid so DMB/DAB insertions land
+        # at the kink rather than opening spurious helix gaps.
         for idx in range(55, 65):
-            go_ins[idx] = -8.5
-            go_del[idx] = -10.0
+            go_ins[idx] = -12.0
+            go_del[idx] = -11.0
         for idx in (59, 60, 61):
             go_del[idx] = -8.5
-        go_ins[60] = -7.0
+        go_ins[60] = -6.5  # Canonical IMGT 61B -> 61C helix kink site
         return go_del, go_ins
 
     raise ValueError(f"Unsupported domain: {domain!r}")

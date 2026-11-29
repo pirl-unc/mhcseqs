@@ -553,12 +553,11 @@ def test_fixed_frame_ptal_and_trvu_preserve_backbone_and_order():
 
     assert len(ptal.fixed_seq) == len(trvu.fixed_seq) == len(hla.fixed_seq) == 198
     # Trvu-UB*01:01 alpha1 inserts VGE right after IMGT 54 -> populates 54A-54C without overflow;
-    # alpha2 inserts 'S' after IMGT 62 -> stays in overflow + insertion_counts['62']=1 instead of scrambling before 62='R'.
+    # alpha2 inserts 'R' right after IMGT 61A -> populates canonical 61B helix-kink slot without overflow.
     assert trvu.extract_imgt_slots([("G-ALPHA1", "54A"), ("G-ALPHA1", "54B"), ("G-ALPHA1", "54C")]) == "VGE"
     assert trvu.alpha1 is not None and not trvu.alpha1.has_overflow_insertions
-    assert trvu.alpha2 is not None and trvu.alpha2.has_overflow_insertions
-    idx_h2_62 = IMGT_PAN_CLASS_GROOVE_SLOTS.index(("HALF2", "62"))
-    assert trvu.pan_class_insertion_counts[idx_h2_62] == 1
+    assert trvu.alpha2 is not None and not trvu.alpha2.has_overflow_insertions
+    assert trvu.extract_imgt_slots([("G-ALPHA2", "61A"), ("G-ALPHA2", "61B"), ("G-ALPHA2", "62")]) == "DRS"
     # Ptal-N*01:01 inserts MDL after W51 (before V52/E53/Q54): stays in overflow + insertion_counts['51']=3
     # rather than teleporting MDL past VEQ into 54A-54C (issue #177 monotonic order invariant).
     assert ptal.extract_imgt_slots([("G-ALPHA1", "54A"), ("G-ALPHA1", "54B"), ("G-ALPHA1", "54C")]) == "---"
@@ -734,7 +733,7 @@ def test_multiclade_profile_verified_clades_and_training_metadata():
 
     profile = load_class_i_profile()
     src = profile["training_source"]
-    assert src["release"] == "v2.9.0"
+    assert src["release"] == "v2.30.0"
     assert len(src["sha256"]) == 64
     rep_ids = profile["representative_ids"]
     counts = profile["clade_representatives"]
@@ -810,7 +809,7 @@ def test_class_ii_profile_loaded_with_verified_clades():
 
     profile = load_class_ii_profile()
     assert profile["version"] == "1"
-    assert profile["training_source"]["release"] == "v2.9.0"
+    assert profile["training_source"]["release"] == "v2.30.0"
     assert len(profile["training_source"]["sha256"]) == 64
     assert profile["domains"]["G-ALPHA"]["length"] == len(G_ALPHA_POSITIONS) == 82
     assert profile["domains"]["G-BETA"]["length"] == len(G_BETA_POSITIONS) == 89
@@ -1002,7 +1001,8 @@ def test_pan_class_monotonic_subsequence_galpha_40_41_and_92a_regression():
         it = iter(full)
         return all(ch in it for ch in sub)
 
-    # 1. Chicken BF2*21:01 (55.1='T', 89-aa alpha1): NT must stay in order and HALF1:92A must be '-' (not 'X')
+    # 1. Chicken BF2*21:01 (89-aa alpha1): hinge insertion snaps to canonical 54A without overflow,
+    # monotonic residue order is preserved, and HALF1:92A must be '-' (not 'X').
     bf2_g1 = "ELHTLRYIRTAMTDPGPGLPWFVDVGYVDGELFMHYNSTARRAVPRTEWIAANTDQQYWDRETQIVQGSEQINRENLDILRRRYNQTG"
     bf2_g2 = "GSHTVQWMSGCDILEDGTIRGYHQAAYDGRDFVAFDKGTMTLTAAVPEAVPTKRKWEEGGYAEGLKQYLEETCVEWLRRYVEYGKAELGRRE"
     bf2 = map_groove_positions(bf2_g1, bf2_g2)
@@ -1012,9 +1012,8 @@ def test_pan_class_monotonic_subsequence_galpha_40_41_and_92a_regression():
     assert _is_subseq(bf2.alpha2.pan_class_fixed_seq.replace("-", "").replace("X", ""), bf2_g2)
     assert bf2.alpha1.pan_class_slot_to_aa["90"] == "X"
     assert bf2.alpha1.pan_class_slot_to_aa["92A"] == "-"
-    # Off-boundary 55.1='T' stays in insertion_counts['55'] rather than jumping ahead of 55='N'
-    idx_55 = IMGT_PAN_CLASS_GROOVE_SLOTS.index(("HALF1", "55"))
-    assert bf2.pan_class_insertion_counts[idx_55] == 1
+    assert bf2.alpha1.fixed_slot_to_aa["54A"] == "N"
+    assert not bf2.alpha1.has_overflow_insertions
 
     # 2. G-ALPHA 39.1 insertion populates pan-class slot 40 with ZERO double-counted overflow
     a0 = align_domain_to_imgt(HLA_DRA0101_G_ALPHA, "G-ALPHA")
@@ -1028,6 +1027,7 @@ def test_pan_class_monotonic_subsequence_galpha_40_41_and_92a_regression():
         assert sum(a39.pan_class_insertion_counts) == 0
 
     # 3. Direct unit check on _build_pan_class_frame for G-ALPHA 39.1 -> slot 40 without overflow
+    # and off-boundary G-ALPHA1 55.1 -> insertion_counts['55'] without jumping ahead of 55
     from mhcseqs.imgt import GrooveInsertion, _build_fixed_frame, _build_pan_class_frame
 
     ins39 = (
@@ -1046,6 +1046,25 @@ def test_pan_class_monotonic_subsequence_galpha_40_41_and_92a_regression():
     assert fixed_map["40"] == "Q" and not fixed_ov
     assert pan_map["40"] == "Q" and not pan_ov and sum(pan_counts) == 0
 
+    a1_ref = align_domain_to_imgt(HLA_A0201_G_ALPHA1, "G-ALPHA1")
+    ins55 = (
+        GrooveInsertion(
+            domain="G-ALPHA1",
+            after_mature_pos=55,
+            after_imgt_pos="55",
+            sequence="T",
+            query_start=55,
+            imgt_codes=("55.1",),
+            structural_element="HELIX",
+        ),
+    )
+    _, _, f1_map, f1_ov = _build_fixed_frame("G-ALPHA1", a1_ref.imgt_to_aa, ins55)
+    _, _, p1_map, p1_ov, p1_counts = _build_pan_class_frame("G-ALPHA1", f1_map, a1_ref.imgt_to_aa, ins55)
+    assert f1_map["54A"] == "-" and len(f1_ov) == 1
+    assert p1_map["54A"] == "-" and len(p1_ov) == 1
+    idx_55 = IMGT_PAN_CLASS_GROOVE_SLOTS.index(("HALF1", "55"))
+    assert p1_counts[idx_55] == 1
+
     # 4. Monotonic subsequence check across Ptal-N, Trvu-UB, Mafa-F, and human Class II
     for g1, g2, cls in [
         (_PTAL_N0101_G1, _PTAL_N0101_G2, "I"),
@@ -1059,3 +1078,31 @@ def test_pan_class_monotonic_subsequence_galpha_40_41_and_92a_regression():
         assert _is_subseq(aln.alpha1.pan_class_fixed_seq.replace("-", "").replace("X", ""), g1)
         assert _is_subseq(aln.alpha2.fixed_seq.replace("-", "").replace("X", ""), g2)
         assert _is_subseq(aln.alpha2.pan_class_fixed_seq.replace("-", "").replace("X", ""), g2)
+
+
+def test_imgt_issue_193_dmb_cys_anchoring_and_hotspot_alignment():
+    """Issue #193: vertebrate DMB Cys11/Cys74 anchoring and canonical non-mammal hotspot snapping."""
+    # Human HLA-DMB*01:01 (PDB 1HDM / 4FQX) and horse EquusCaballus-DMB*01:01
+    hla_dmb = "GGFVAHVESTCLLDDAGTPKDFTYCISFNKDLLTCWDPEENKMAPCEFGVLNSLANVLSQHLNQKDTLMQRLRNGLQNCATHTQPFWGSLTNR"
+    equus_dmb = "GFVAHVESTCLLDDDGTPKDFTYCVSFNKDLLTCWDPEQALMVPREFGVLYPLAKSLSAYLNQYENLLQRLSTGLQDCANHTQPFWGSLTNR"
+    for seq in (hla_dmb, equus_dmb):
+        aln = align_domain_to_imgt(seq, "G-BETA")
+        assert aln.imgt_to_aa.get("11") == "C"
+        assert aln.imgt_to_aa.get("74") == "C"
+        assert aln.imgt_to_aa.get("88") == "R"
+        assert aln.score > 20.0
+
+    # Sturgeon AcipenserSinensis-UBA (E0X5M8) G-ALPHA2: +1 kink snaps cleanly to 61B without overflow
+    sturgeon_g2 = "GVHTFQVMYGCELDEDETKRGHYQFGFDGKDFISFHKDTQTWTAPVMQAVITKNKWDADRAYNQQKKAYLEETCIEWLQKYVQYGRETLERRV"
+    aln_st = align_domain_to_imgt(sturgeon_g2, "G-ALPHA2")
+    assert aln_st.imgt_to_aa.get("11") == "C"
+    assert aln_st.imgt_to_aa.get("74") == "C"
+    assert aln_st.fixed_slot_to_aa["61B"] == "R"
+    assert not aln_st.has_overflow_insertions
+
+    # Songbird CarduelisCarduelis-F (A0A126AC28) G-ALPHA2: no bogus opposing del+ins at CD-turn 44
+    bird_g2 = "GLHTLLWVYGCDLLSDGSIHGSSRLGYDGWDHLSFDPKSGKFVPANSSAETNGKHWEQEGIEVERWANYLKHLCPESLRKYVG"
+    aln_bird = align_domain_to_imgt(bird_g2, "G-ALPHA2")
+    assert aln_bird.imgt_to_aa.get("11") == "C"
+    assert aln_bird.imgt_to_aa.get("74") == "C"
+    assert not any(ins.after_imgt_pos == "44" for ins in aln_bird.insertions)
