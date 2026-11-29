@@ -270,6 +270,7 @@ def decompose_class_i(
         use_early_shortcuts=use_early_shortcuts,
     )
     if early_result is not None:
+        early_result = _validate_early_fallback(early_result, grammar=grammar, cleaned=cleaned, allele=allele, gene=gene)
         return _apply_requested_mutations(early_result, mutations)
 
     candidates: list[AlleleRecord] = []
@@ -373,7 +374,9 @@ def decompose_class_i(
             flags=missing_flags,
         ),
     )
-    return _apply_requested_mutations(_select_best_record_candidate(candidates), mutations)
+    selected = _select_best_record_candidate(candidates)
+    selected = _validate_class_i_fallback_selection(selected, candidates)
+    return _apply_requested_mutations(selected, mutations)
 
 
 def trace_parse_class_i(
@@ -444,22 +447,151 @@ def trace_parse_class_i(
     return result, trace
 
 
-_CLASS_II_FRAGMENT_MIN_IMGT_SCORE = -25.0
+_FALLBACK_MIN_IMGT_SCORE = -25.0
+_CLASS_I_REROUTE_MIN_ALPHA2_SCORE = 30.0
+_CLASS_II_FRAGMENT_TRIM_MIN_SCORE = 50.0
+_CLASS_II_FRAGMENT_TRIM_MIN_OVERHANG = 12
 
 
-def _is_plausible_class_ii_fragment(seq: str, chain: str) -> bool:
-    """Return True if *seq* has plausible IMGT G-ALPHA/G-BETA alignment score.
+def _validate_class_i_fallback_selection(
+    selected: AlleleRecord,
+    candidates: Sequence[AlleleRecord],
+) -> AlleleRecord:
+    """Lazily validate Class I single-half fallbacks against IMGT G-DOMAIN profiles.
+
+    Runs only when ``alpha1_only`` or ``alpha2_only`` wins candidate selection
+    (zero overhead on full-length ``ok`` parses):
+      - Reroutes mis-assigned α2 fragments out of ``alpha1_only`` into
+        ``alpha2_only`` when G-ALPHA1 scores ``<= 0`` and G-ALPHA2 scores ``> 30``.
+      - Rejects α3 Ig-only / non-groove fragments scoring ``<= -25`` so they
+        fall back honestly to ``missing_groove``.
+    """
+    if selected.status == "alpha1_only" and selected.groove1:
+        aln1 = align_groove_to_imgt(selected.groove1, "", mhc_class="I")
+        sc1 = aln1.alpha1.score if aln1.alpha1 is not None else -999.0
+        if sc1 <= 0.0:
+            aln2 = align_groove_to_imgt("", selected.groove1, mhc_class="I")
+            sc2 = aln2.alpha2.score if aln2.alpha2 is not None else -999.0
+            if sc2 > _CLASS_I_REROUTE_MIN_ALPHA2_SCORE:
+                return replace(
+                    selected,
+                    groove1="",
+                    groove1_len=0,
+                    groove2=selected.groove1,
+                    groove2_len=selected.groove1_len,
+                    groove_seq=selected.groove1,
+                    status="alpha2_only",
+                    anchor_type="imgt_rerouted_alpha2",
+                    flags=_flags_to_tuple((*selected.flags, "rerouted_alpha2_only")),
+                )
+        if sc1 <= _FALLBACK_MIN_IMGT_SCORE:
+            remaining = [c for c in candidates if c.status != "alpha1_only"]
+            if remaining:
+                return _validate_class_i_fallback_selection(_select_best_record_candidate(remaining), remaining)
+
+    elif selected.status == "alpha2_only" and selected.groove2:
+        aln2 = align_groove_to_imgt("", selected.groove2, mhc_class="I")
+        sc2 = aln2.alpha2.score if aln2.alpha2 is not None else -999.0
+        if sc2 <= _FALLBACK_MIN_IMGT_SCORE:
+            remaining = [c for c in candidates if c.status != "alpha2_only"]
+            if remaining:
+                return _validate_class_i_fallback_selection(_select_best_record_candidate(remaining), remaining)
+
+    return selected
+
+
+def _validate_class_ii_fallback_selection(
+    selected: AlleleRecord,
+    candidates: Sequence[AlleleRecord],
+    *,
+    chain: str,
+) -> AlleleRecord:
+    """Lazily validate Class II single-domain/fragment fallbacks via IMGT profiles.
 
     Rejects out-of-frame translations and exon-3 Ig-domain-only fragments that
-    otherwise fall through to ``fragment_fallback`` without any groove fold.
+    otherwise fall through to ``fragment_fallback``, ``beta1_only_fallback``, or
+    ``alpha1_only`` without a groove fold. For genuine ``fragment_fallback``
+    grooves carrying a trailing partial exon-3 Ig overhang (>=12 aa after the
+    canonical IMGT domain), trims the overhang into ``ig_domain``.
     """
+    if selected.status not in ("fragment_fallback", "beta1_only_fallback", "alpha1_only"):
+        return selected
+
+    groove_seq = selected.groove1 if chain == "alpha" else selected.groove2
+    if not groove_seq:
+        return selected
+
     if chain == "alpha":
-        aln = align_groove_to_imgt(seq, "", mhc_class="II")
+        aln = align_groove_to_imgt(groove_seq, "", mhc_class="II")
         dom = aln.alpha1
     else:
-        aln = align_groove_to_imgt("", seq, mhc_class="II")
+        aln = align_groove_to_imgt("", groove_seq, mhc_class="II")
         dom = aln.alpha2
-    return dom is not None and dom.score > _CLASS_II_FRAGMENT_MIN_IMGT_SCORE
+
+    if dom is None or dom.score <= _FALLBACK_MIN_IMGT_SCORE:
+        remaining = [c for c in candidates if c.status != selected.status]
+        if remaining:
+            return _validate_class_ii_fallback_selection(
+                _select_best_record_candidate(remaining),
+                remaining,
+                chain=chain,
+            )
+        return selected
+
+    if (
+        selected.status == "fragment_fallback"
+        and dom.score > _CLASS_II_FRAGMENT_TRIM_MIN_SCORE
+        and len(dom.c_term_overhang) >= _CLASS_II_FRAGMENT_TRIM_MIN_OVERHANG
+        and not selected.ig_domain
+    ):
+        trimmed_len = len(groove_seq) - len(dom.c_term_overhang)
+        if 70 <= trimmed_len <= 98:
+            trimmed_groove = groove_seq[:trimmed_len]
+            ig_prefix = groove_seq[trimmed_len:]
+            if chain == "alpha":
+                return replace(
+                    selected,
+                    groove1=trimmed_groove,
+                    groove1_len=len(trimmed_groove),
+                    groove_seq=trimmed_groove,
+                    ig_domain=ig_prefix,
+                    ig_domain_len=len(ig_prefix),
+                    flags=_flags_to_tuple((*selected.flags, "imgt_trimmed_c_overhang")),
+                )
+            return replace(
+                selected,
+                groove2=trimmed_groove,
+                groove2_len=len(trimmed_groove),
+                groove_seq=trimmed_groove,
+                ig_domain=ig_prefix,
+                ig_domain_len=len(ig_prefix),
+                flags=_flags_to_tuple((*selected.flags, "imgt_trimmed_c_overhang")),
+            )
+
+    return selected
+
+
+def _validate_early_fallback(
+    early_result: AlleleRecord,
+    *,
+    grammar: GrammarSpec,
+    cleaned: str,
+    allele: str,
+    gene: str,
+) -> AlleleRecord:
+    """Validate early-shortcut fallback results from ``prepare_parse_inputs()``."""
+    fallback_missing = _missing_groove_result(
+        allele=allele,
+        gene=gene,
+        mhc_class=grammar.mhc_class,
+        chain=grammar.chain,
+        sequence=cleaned,
+        seq_len=len(cleaned),
+        flags=grammar.missing_no_anchor_flags,
+    )
+    if grammar.mhc_class == "I":
+        return _validate_class_i_fallback_selection(early_result, [early_result, fallback_missing])
+    return _validate_class_ii_fallback_selection(early_result, [early_result, fallback_missing], chain=grammar.chain)
 
 
 # ---------------------------------------------------------------------------
@@ -492,6 +624,7 @@ def decompose_class_ii_alpha(
         use_early_shortcuts=use_early_shortcuts,
     )
     if early_result is not None:
+        early_result = _validate_early_fallback(early_result, grammar=grammar, cleaned=cleaned, allele=allele, gene=gene)
         return _apply_requested_mutations(early_result, mutations)
 
     candidates: list[AlleleRecord] = []
@@ -567,8 +700,7 @@ def decompose_class_ii_alpha(
         ),
     )
     selected = _select_best_record_candidate(candidates)
-    if selected.status == "fragment_fallback" and not _is_plausible_class_ii_fragment(cleaned, "alpha"):
-        selected = _select_best_record_candidate([c for c in candidates if c.status != "fragment_fallback"])
+    selected = _validate_class_ii_fallback_selection(selected, candidates, chain="alpha")
     return _apply_requested_mutations(selected, mutations)
 
 
@@ -603,6 +735,7 @@ def decompose_class_ii_beta(
         use_early_shortcuts=use_early_shortcuts,
     )
     if early_result is not None:
+        early_result = _validate_early_fallback(early_result, grammar=grammar, cleaned=cleaned, allele=allele, gene=gene)
         return _apply_requested_mutations(early_result, mutations)
 
     candidates: list[AlleleRecord] = []
@@ -695,8 +828,7 @@ def decompose_class_ii_beta(
         ),
     )
     selected = _select_best_record_candidate(candidates)
-    if selected.status == "fragment_fallback" and not _is_plausible_class_ii_fragment(cleaned, "beta"):
-        selected = _select_best_record_candidate([c for c in candidates if c.status != "fragment_fallback"])
+    selected = _validate_class_ii_fallback_selection(selected, candidates, chain="beta")
     return _apply_requested_mutations(selected, mutations)
 
 
