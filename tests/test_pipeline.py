@@ -1094,3 +1094,49 @@ def test_diverse_mhc_csv_issue_187_no_class_ii_mislabeled_as_class_i():
     assert (by_acc["A0A1S3GNM3"]["mhc_class"], by_acc["A0A1S3GNM3"]["chain"]) == ("II", "alpha")
     assert (by_acc["A0A8C6HQ50"]["mhc_class"], by_acc["A0A8C6HQ50"]["chain"]) == ("II", "beta")
     assert (by_acc["P15464"]["mhc_class"], by_acc["P15464"]["chain"]) == ("II", "beta")
+
+
+def test_diverse_mhc_csv_issue_195_no_chimeric_length_outliers():
+    """Issue #195: diverse_mhc_sequences.csv contains no TrEMBL tandem-gene fusion chimeras."""
+    from pathlib import Path
+
+    from scripts.curate_diverse_mhc import MAX_B2M_LENGTH, MAX_LENGTH_BY_CLASS
+
+    csv_path = Path(__file__).resolve().parent.parent / "mhcseqs" / "diverse_mhc_sequences.csv"
+    with open(csv_path, encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f))
+
+    bad = []
+    for r in rows:
+        max_len = MAX_B2M_LENGTH if r["chain"] == "B2M" else MAX_LENGTH_BY_CLASS.get(r["mhc_class"])
+        if max_len is not None and len(r["sequence"]) > max_len:
+            bad.append((r["uniprot_accession"], r["mhc_class"], r["chain"], len(r["sequence"])))
+    assert bad == [], f"Chimeric length outliers found in diverse_mhc_sequences.csv: {bad}"
+
+
+def test_ipd_missing_groove_nonfunctional_class_i_alleles_issue_195():
+    """Issue #195: IPD-MHC exon-3 deletion, frameshift, and pre-Cys164 null alleles stay missing_groove."""
+    from mhcseqs.domain_parsing import decompose_domains
+
+    # BoLA-NC12*001:01 (exon-3 deletion: alpha1 fused directly to alpha3, no alpha2)
+    bola_nc12 = (
+        "GAANPPPAALGGSGTDRDLGSHSLSYFCTCVSRPGLGEPRFFAVGYVDRTQFARFDSDAPNPRMEPRAPWMEQEGPEYWEEMTRDAKKAQQRMRLALNNLRGYYNQSEA"
+        "DPPKTNVAHHRISDHDITLRCWALGFYPEEISLTWQRDREDQTQDMEFVETRPSGDGTFQKWVALVVPSGEEQRYTCCVQHEGLQKPLTLRWEPPQPSIPIMGIIVGRFSSWSLELWX"
+    )
+    # EquusCaballus-1*007:01 (exon-3 frameshift after alpha1)
+    ecab_007 = (
+        "SHSLRYFYTGVSRPGRGKPRFIAVGYVDDTQFVRFDSDDAIPRMEPRAPWMEQEGPQYWERETRNMKEATQTFRGNLRTALSYYNQSEA"
+        "GVSHLPVDVWLRREAGRAPLPRVQSVRLRRRRLHRPERGPALLDRGGHGGSDHPAQVGGGRSGGERKELPGGHVRGGAPQIPGEREGDAAARGPSEDTCDPPPHLX"
+    )
+    # RattusNorvegicus-M10-3*n (null allele truncated before alpha2 Cys164)
+    rnor_m10 = (
+        "MKNRGSWAFLLLPLVALDLAKYCAGSHWLQIFNAAILEPGMGEARFIQVSYVDSIQFQAFDSKAGIIRMQPRAAWMEQEPPEYWDKETAQVVHLSRKDRKFLQFLVKNNKDSNDEYHTLQELFG"
+        "CNVATDGTFLRGQYRFTYYGYDNITLKEDLSSWIAEGQRAQILKRAWERHGLTEQWKTYLQGDTDQSPRRMQNT"
+    )
+    for allele, seq in (
+        ("BoLA-NC12*001:01", bola_nc12),
+        ("EquusCaballus-1*007:01", ecab_007),
+        ("RattusNorvegicus-M10-3*n", rnor_m10),
+    ):
+        dec = decompose_domains(seq, mhc_class="I", chain="alpha", allele=allele)
+        assert dec.status == "missing_groove", f"{allele} unexpectedly parsed as {dec.status}"

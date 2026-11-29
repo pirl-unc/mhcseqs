@@ -35,9 +35,9 @@ MIN_RELEASE_ARTIFACT_COUNTS = {
 }
 
 # Expected signal peptide lengths by MHC class (wide ranges to cover species variation)
-SP_RANGE_CLASS_I = (15, 35)  # typical 20-24, some species 15-17
+SP_RANGE_CLASS_I = (15, 42)  # typical 20-24, some species 15-17 or 39-41 (e.g. SLA-6)
 SP_RANGE_CLASS_II_ALPHA = (15, 42)  # typical 24-30, DMA sometimes 39
-SP_RANGE_CLASS_II_BETA = (15, 35)  # typical 25-31, some species 15-17
+SP_RANGE_CLASS_II_BETA = (15, 42)  # typical 25-31, some species 15-17 or 39-40 (e.g. SLA-DOB1)
 
 # Expected mature protein lengths (wide ranges to accommodate fragments)
 MATURE_RANGE_CLASS_I = (70, 365)  # full ~340 aa, fragments down to groove length

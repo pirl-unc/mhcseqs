@@ -517,6 +517,16 @@ def _structural_rescue(seq: str, mhc_class: str, chain: str) -> bool:
 # ---------------------------------------------------------------------------
 
 
+# Maximum full-length protein bounds by MHC class to reject TrEMBL tandem-gene
+# fusion/readthrough chimeras (2+ concatenated TM/Ig/MHC genes, 487-1,513 aa)
+# while preserving legitimate elongated-tail single-chain MHC proteins.
+MAX_LENGTH_BY_CLASS: dict[str, int] = {
+    "I": 560,
+    "II": 480,
+}
+MAX_B2M_LENGTH = 200
+
+
 def curate_row(row: dict, min_length: int = 80) -> tuple[dict | None, Counter]:
     """Curate a single row from the raw diverse MHC download.
 
@@ -539,6 +549,11 @@ def curate_row(row: dict, min_length: int = 80) -> tuple[dict | None, Counter]:
         stats["unclassifiable"] += 1
         return None, stats
     mhc_class, chain = cls
+
+    max_length = MAX_B2M_LENGTH if chain == "B2M" else MAX_LENGTH_BY_CLASS.get(mhc_class)
+    if max_length is not None and length > max_length:
+        stats["chimeric_too_long"] += 1
+        return None, stats
 
     # Reject curated MHC-region contaminants before allele-like token splitting
     # can turn Kdm5d/Daxx into plausible mouse K/D alleles.

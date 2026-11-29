@@ -561,6 +561,7 @@ def main() -> None:
             if r["mhc_class"] == "I"
             and r["chain"] == "alpha"
             and r["groove_status"] == "ok"
+            and len(r["sequence"]) <= 560
             and 85 <= len(r["groove1"]) <= 95
             and 88 <= len(r["groove2"]) <= 96
             and "X" not in r["groove1"]
@@ -594,6 +595,7 @@ def main() -> None:
             if r["mhc_class"] == "II"
             and r["chain"] == "alpha"
             and r["groove_status"] == "ok"
+            and len(r["sequence"]) <= 480
             and 76 <= len(r["groove1"]) <= 92
             and "X" not in r["groove1"]
         ]
@@ -603,6 +605,7 @@ def main() -> None:
             if r["mhc_class"] == "II"
             and r["chain"] == "beta"
             and r["groove_status"] == "ok"
+            and len(r["sequence"]) <= 480
             and 84 <= len(r["groove2"]) <= 98
             and "X" not in r["groove2"]
         ]

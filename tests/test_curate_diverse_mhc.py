@@ -247,6 +247,41 @@ def test_curate_row_still_rejects_unstructured_no_gene_sequence():
     assert stats["no_gene"] == 1
 
 
+def test_curate_row_issue_195_rejects_chimeric_fusion_lengths():
+    """Issue #195: TrEMBL tandem-gene fusion chimeras (>560 aa Class I, >480 aa Class II) are pruned."""
+    ci_chimera = {
+        "uniprot_accession": "TEST_CI_CHIMERA",
+        "gene_names": "UBA",
+        "protein_name": "MHC class I antigen",
+        "organism": "Silurus asotus",
+        "organism_id": "30990",
+        "is_fragment": "False",
+        "source_group": "bony_fish",
+        "sequence": "M" + "A" * 612,  # 613 aa > 560
+    }
+    curated, stats = curate_row(ci_chimera)
+    assert curated is None
+    assert stats["chimeric_too_long"] == 1
+
+    cii_chimera = {
+        "uniprot_accession": "TEST_CII_CHIMERA",
+        "gene_names": "DAB",
+        "protein_name": "MHC class II beta chain",
+        "organism": "Fukomys damarensis",
+        "organism_id": "885580",
+        "is_fragment": "False",
+        "source_group": "other_mammal",
+        "sequence": "M" + "A" * 524,  # 525 aa > 480
+    }
+    curated2, stats2 = curate_row(cii_chimera)
+    assert curated2 is None
+    assert stats2["chimeric_too_long"] == 1
+
+    elongated_ci = dict(ci_chimera, uniprot_accession="TEST_CI_OK", sequence="M" + "A" * 400)
+    curated3, _ = curate_row(elongated_ci)
+    assert curated3 is not None
+
+
 def test_classify_mhc_issue_187_rodent_and_locus_class_ii_names():
     """Issue #187: H2-O/M/Mb/Eb and RT1.Ba UniProt titles must classify as Class II with chain."""
     assert classify_mhc("Histocompatibility 2, class II, locus Mb2", "") == ("II", "beta")

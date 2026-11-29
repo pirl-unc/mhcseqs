@@ -23,7 +23,7 @@ pip install mhcseqs
 ```
 
 Requires Python 3.11 or later. Runtime dependencies are
-[mhcgnomes](https://github.com/pirl-unc/mhcgnomes) >= 3.92.0, pandas 3,
+[mhcgnomes](https://github.com/pirl-unc/mhcgnomes) >= 3.100.0, pandas 3,
 datacache, biotite, and argcomplete.
 
 ## Quick start
