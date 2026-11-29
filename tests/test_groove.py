@@ -161,12 +161,18 @@ def test_decompose_class_i_too_short():
 
 
 def test_decompose_class_i_no_cys_short():
-    """Single-exon class I fragment (<=125 aa) with no Cys pairs gets alpha1_only."""
-    result = decompose_class_i("A" * 100, allele="no_cys")
+    """Single-exon class I alpha1 fragment (<=125 aa) with no Cys pairs gets alpha1_only; homopolymer rejects."""
+    a1_exon = "GSHSMRYFFTSVSRPGRGEPRFIAVGYVDDTQFVRFDSDAASQRMEPRAPWIEQEGPEYWDGETRKVKAHSQTHRVDLGTLRGYYNQSEA"
+    result = decompose_class_i(a1_exon, allele="no_cys_a1")
     assert result.ok
     assert result.status == "alpha1_only"
-    assert result.groove1_len == 100
+    assert result.groove1_len == len(a1_exon)
     assert result.groove2_len == 0
+
+    # Non-MHC homopolymer with no Cys pairs must fail as missing_groove (#191)
+    homopolymer = decompose_class_i("A" * 100, allele="no_cys")
+    assert not homopolymer.ok
+    assert homopolymer.status == "missing_groove"
 
     # Multi-domain-length (>125 aa) unanchored sequences with no Cys pairs or α1/α2 junction
     # must fail as missing_groove rather than dumping 130-200 aa into groove1 (#154).
@@ -1327,3 +1333,38 @@ def test_non_met_truncated_class_i_sp_stub_18aa_trimmed():
     assert res.ok
     assert 16 <= res.mature_start <= 20
     assert 86 <= res.groove1_len <= 94
+
+
+def test_issue_191_fallback_domain_gates_and_alpha2_rerouting():
+    """Issue #191: reject Ig-only fragments in fallbacks, reroute mis-assigned alpha2, and trim C-overhangs."""
+    # 1. beta1_only_fallback rejects exon-3 beta2 Ig-domain-only fragment (BoLA-DRB1*001:01 pattern)
+    beta2_ig_only = (
+        "EPTVTVYPAKTQPLQHHNLLVCSVNGFYPGHVEVRWFQNGHEEAGVVSTGLIQNGDWTFQTLVMLETVPRSGEVYTCQVEHPSVTSPLTVEWRARSESAQSKMLSGIGGFVLGLIFLGLGLFIHRRSQKG"
+    )
+    res_b2 = decompose_class_ii_beta(beta2_ig_only, allele="BoLA-DRB1*001:01", gene="DRB1")
+    assert res_b2.status == "missing_groove"
+
+    # Genuine divergent DMB beta1 must still pass
+    dmb_beta1 = "GFVAHVESTCLLDDDGTAKDFTYCISFNKCLLTCWDPEENKMVPCTFGVLNPLANGISHYLNQQDTLMQRLRNGLQNCTTHTQPFWGSLTHRT"
+    res_dmb = decompose_class_ii_beta(dmb_beta1, allele="MacacaFascicularis-DMB*03:04", gene="DMB")
+    assert res_dmb.ok
+
+    # 2. alpha1_only rejects exon-3 alpha3 Ig-domain-only fragment
+    alpha3_ig_only = "KTPSSPITCHATGFYPNRAEMVWRKNGVEFHEGVGKGEILTNNDGTFQMRVDVEIPSSVTPEDWRKYDCVFQLYGGKNDIVTKLDKAV"
+    res_a3 = decompose_class_i(alpha3_ig_only, allele="OreochromisNiloticus-classI", gene="UA")
+    assert res_a3.status == "missing_groove"
+
+    # 3. alpha1_only reroutes pure alpha2 fragment (missing Cys164) to alpha2_only instead of groove1
+    alpha2_frag = "AGGSHTFQRMYGCEVGSDWRLLRGYEQYAYDGCDYIALNEDLKTWTAADMAALITKHKWEQAGDAERDRAYLEG"
+    res_a2 = decompose_class_i(alpha2_frag, allele="MusMusculus-K", gene="K")
+    assert res_a2.status == "alpha2_only"
+    assert res_a2.groove1 == ""
+    assert res_a2.groove2 == alpha2_frag
+
+    # 4. Class II fragment_fallback trims trailing exon-3 beta2 Ig overhang into ig_domain
+    fish_dxb = "VFNSTELKDIEYVRSLYCNKLEFLRFDSSVGTFVGFTELGVKNAARLNKDQRLLAAAKAQRGKYCQPNVGNWYKTALTKSAPPTVRLRSTTPLSSHHPAMLVCSAYDFYPKQI"
+    res_dxb = decompose_class_ii_beta(fish_dxb, allele="AmphilophusCitrinellus-DXB", gene="DXB")
+    assert res_dxb.status == "fragment_fallback"
+    assert 75 <= res_dxb.groove2_len <= 85
+    assert res_dxb.ig_domain.startswith("SAPPTVRL")
+    assert res_dxb.groove2 + res_dxb.ig_domain == fish_dxb
