@@ -449,6 +449,9 @@ def trace_parse_class_i(
 
 _FALLBACK_MIN_IMGT_SCORE = -25.0
 _CLASS_I_REROUTE_MIN_ALPHA2_SCORE = 30.0
+_CLASS_I_OK_NO_IG_REJECT_SCORE = -45.0
+_CLASS_I_OK_NO_IG_KEEP_HALF_SCORE = 50.0
+_CLASS_I_OK_NO_IG_SHIFTED_ALPHA2_SCORE = 25.0
 _CLASS_II_FRAGMENT_TRIM_MIN_SCORE = 50.0
 _CLASS_II_FRAGMENT_TRIM_MIN_OVERHANG = 12
 
@@ -457,15 +460,67 @@ def _validate_class_i_fallback_selection(
     selected: AlleleRecord,
     candidates: Sequence[AlleleRecord],
 ) -> AlleleRecord:
-    """Lazily validate Class I single-half fallbacks against IMGT G-DOMAIN profiles.
+    """Lazily validate Class I fallback and α3-lacking parses against IMGT G-DOMAIN profiles.
 
-    Runs only when ``alpha1_only`` or ``alpha2_only`` wins candidate selection
-    (zero overhead on full-length ``ok`` parses):
+    Runs only on single-half fallbacks (``alpha1_only`` / ``alpha2_only``) or
+    ``ok`` parses that lack a downstream α3 ``ig_domain`` (zero overhead on the
+    vast majority of full-length Class I proteins with an intact α3 domain):
+      - Detects shifted α2+α3 fragments admitted as ``ok`` without α3 (where
+        ``groove2`` is actually α3 scoring ``<-45`` and ``groove1`` scores
+        ``>=25`` as G-ALPHA2) and reroutes them cleanly to ``alpha2_only``.
+      - Trims bogus ``groove2`` (exon-3 deletion/frameshift) or ``groove1``
+        when one half scores ``<-45`` and the other scores ``>=50``.
+      - Rejects α3 Ig-only / non-groove fragments (both halves failing IMGT)
+        so they fall back honestly to ``missing_groove``.
       - Reroutes mis-assigned α2 fragments out of ``alpha1_only`` into
         ``alpha2_only`` when G-ALPHA1 scores ``<= 0`` and G-ALPHA2 scores ``> 30``.
-      - Rejects α3 Ig-only / non-groove fragments scoring ``<= -25`` so they
-        fall back honestly to ``missing_groove``.
     """
+    if selected.status == "ok" and not selected.ig_domain and selected.groove1 and selected.groove2:
+        aln = align_groove_to_imgt(selected.groove1, selected.groove2, mhc_class="I")
+        sc1 = aln.alpha1.score if aln.alpha1 is not None else -999.0
+        sc2 = aln.alpha2.score if aln.alpha2 is not None else -999.0
+        if sc2 < _CLASS_I_OK_NO_IG_REJECT_SCORE:
+            aln_g1_a2 = align_groove_to_imgt("", selected.groove1, mhc_class="I")
+            sc_g1_a2 = aln_g1_a2.alpha2.score if aln_g1_a2.alpha2 is not None else -999.0
+            if sc_g1_a2 >= _CLASS_I_OK_NO_IG_SHIFTED_ALPHA2_SCORE:
+                return replace(
+                    selected,
+                    groove1="",
+                    groove1_len=0,
+                    groove2=selected.groove1,
+                    groove2_len=selected.groove1_len,
+                    groove_seq=selected.groove1,
+                    ig_domain=selected.groove2,
+                    ig_domain_len=selected.groove2_len,
+                    status="alpha2_only",
+                    anchor_type="imgt_rerouted_alpha2",
+                    flags=_flags_to_tuple((*selected.flags, "rerouted_shifted_alpha2_alpha3")),
+                )
+            if sc1 >= _CLASS_I_OK_NO_IG_KEEP_HALF_SCORE:
+                return replace(
+                    selected,
+                    groove2="",
+                    groove2_len=0,
+                    groove_seq=selected.groove1,
+                    status="alpha1_only",
+                    anchor_type="imgt_trimmed_bogus_alpha2",
+                    flags=_flags_to_tuple((*selected.flags, "imgt_rejected_groove2")),
+                )
+            if sc1 < 0.0:
+                remaining = [c for c in candidates if c.status != "ok"]
+                if remaining:
+                    return _validate_class_i_fallback_selection(_select_best_record_candidate(remaining), remaining)
+        elif sc1 < _CLASS_I_OK_NO_IG_REJECT_SCORE and sc2 >= _CLASS_I_OK_NO_IG_KEEP_HALF_SCORE:
+            return replace(
+                selected,
+                groove1="",
+                groove1_len=0,
+                groove_seq=selected.groove2,
+                status="alpha2_only",
+                anchor_type="imgt_trimmed_bogus_alpha1",
+                flags=_flags_to_tuple((*selected.flags, "imgt_rejected_groove1")),
+            )
+
     if selected.status == "alpha1_only" and selected.groove1:
         aln1 = align_groove_to_imgt(selected.groove1, "", mhc_class="I")
         sc1 = aln1.alpha1.score if aln1.alpha1 is not None else -999.0

@@ -1146,3 +1146,86 @@ def test_ipd_missing_groove_nonfunctional_class_i_alleles_issue_195():
     ):
         dec = decompose_domains(seq, mhc_class="I", chain="alpha", allele=allele)
         assert dec.status == "missing_groove", f"{allele} unexpectedly parsed as {dec.status}"
+
+
+def test_diverse_mhc_csv_issue_198_reclassified_and_inactive_removed():
+    """Issue #198: 17 UniProt-verified mislabeled Class I/II entries reclassified, 3 inactive removed."""
+    from pathlib import Path
+
+    from mhcseqs.datafiles import open_text_file
+
+    csv_path = Path(__file__).resolve().parent.parent / "mhcseqs" / "diverse_mhc_sequences.csv.gz"
+    with open_text_file(csv_path, encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f))
+    by_acc = {r["uniprot_accession"]: r for r in rows}
+
+    for acc in ("A0A8C0WNM8", "A0A8C0WX82", "A0A8J6L2A2"):
+        assert acc not in by_acc
+    for acc in ("A0A3N0YPH0", "A0A6G0HFA3", "A0A6G1PPK4", "A0A6G1Q797", "A0A6G1Q8E8", "B2CC08", "B2CC09", "B2CC10", "C3KI99", "M7CA65"):
+        assert (by_acc[acc]["mhc_class"], by_acc[acc]["chain"]) == ("II", "beta")
+    for acc in ("A0AAX6T2C7", "A0ABM1UGT8"):
+        assert (by_acc[acc]["mhc_class"], by_acc[acc]["chain"]) == ("II", "beta")
+    for acc in ("A0A8B7UJF6", "A0AAX6T705", "A0AAX6T791", "A0A5A9NWZ9"):
+        assert (by_acc[acc]["mhc_class"], by_acc[acc]["chain"]) == ("II", "alpha")
+
+
+def test_class_i_ok_no_ig_imgt_gate_issue_198():
+    """Issue #198: Class I ok parses lacking alpha3 catch shifted a2+a3, exon-del, and Ig-only misparses."""
+    from mhcseqs.domain_parsing import decompose_domains
+    from mhcseqs.imgt import IMGT_PAN_CLASS_GROOVE_SLOTS, align_groove_to_imgt
+
+    idx_h1_y59 = IMGT_PAN_CLASS_GROOVE_SLOTS.index(("HALF1", "59"))
+    idx_h2_c11 = IMGT_PAN_CLASS_GROOVE_SLOTS.index(("HALF2", "11"))
+    idx_h2_c74 = IMGT_PAN_CLASS_GROOVE_SLOTS.index(("HALF2", "74"))
+
+    # 1. Shifted alpha2+alpha3 (CyprinusCarpio-UA Q95591) -> alpha2_only with valid HALF2 pan-class frame
+    q95591 = (
+        "VHSVQFMYGCELDTDGTRRGYMQYGYDGEDFLSLDKSSLTWTAANPQAVITKVKWDSTRAEAKSQTNYLENICIEWLQKYVRYGKDTLERKVSPQVSLLQKDPLSPVT"
+        "CHTTGFYPSGVTITWQKNGQDHDEDVDLGELIINEDGTFQRASTLNVKPEEWKNNKFSCVVEHQGKTIREILTEDKIKTNYAPFPIGIIIGIVVAVLLLIVIGVAGYKVYQKKKGFKPVN"
+    )
+    d_q95591 = decompose_domains(q95591, mhc_class="I", chain="alpha")
+    assert d_q95591.status == "alpha2_only"
+    assert d_q95591.groove1 == "" and d_q95591.groove2.startswith("VHSVQFMYGC")
+    assert d_q95591.ig_domain_len > 0
+    aln_q95591 = align_groove_to_imgt(d_q95591.groove1, d_q95591.groove2, mhc_class="I")
+    assert aln_q95591.pan_class_fixed_seq[idx_h1_y59] == "X"
+    assert aln_q95591.pan_class_fixed_seq[idx_h2_c11] == "C"
+    assert aln_q95591.pan_class_fixed_seq[idx_h2_c74] == "C"
+
+    # 2. Exon-3 frameshift after intact alpha1 (CallithrixJacchus-F1*01) -> alpha1_only
+    caja_f1 = (
+        "MEPRTLFLLLLGALTLTETWVGSHSLRYFSTTVSPPGRWEPRYRYIGVGYVDDTQIVRFDSDAASPRMEPRAPWVEQEGPQYWEEETLVVKASAQTDRVKLRIALGYYNQSEA"
+        "GSHPPGNEWLRCGTRWTLPPRVSPARLRRQGLHLPEQGPALLDHGGSGGSDHAAQVGGREICRGIQHLPGGRVRGVAPQVPGEREGDAVARRSSKGTRCPSPHLX"
+    )
+    d_caja = decompose_domains(caja_f1, mhc_class="I", chain="alpha")
+    assert d_caja.status == "alpha1_only"
+    assert d_caja.groove2 == "" and len(d_caja.groove1) >= 85
+    aln_caja = align_groove_to_imgt(d_caja.groove1, d_caja.groove2, mhc_class="I")
+    assert aln_caja.pan_class_fixed_seq[idx_h1_y59] == "Y"
+    assert aln_caja.pan_class_fixed_seq[idx_h2_c11] == "X"
+
+    # 3. Bogus alpha1 before intact alpha2 (SaguinusOedipus-G*03:17Ps) -> alpha2_only
+    saoe_g = (
+        "LPLHEVFQHHRVPAWPRGAPLHLSGLRGRHAVRAVRQRRRDSEDGAAGAVGGAGGAGVLGPADTESQGRRTEFPSEPADPAQLLQPERG"
+        "RSHTIQMMYGCDLGPDGRLLRGYNQHAYDCKEYIALNEDLRSWTAADVAAQITQRKWEAANVAEGRRAYLEGDCLEWLRRYLENGNETLQRA"
+    )
+    d_saoe = decompose_domains(saoe_g, mhc_class="I", chain="alpha")
+    assert d_saoe.status == "alpha2_only"
+    assert d_saoe.groove1 == "" and d_saoe.groove2.startswith("RSHTIQMMYGC")
+
+    # 4. Pure alpha3-only + tail (RattusNorvegicus-O1*n / Q6MG00) -> missing_groove with mature_start=0
+    q6mg00 = (
+        "MAPCCCCSCCWWPPWPLPGLLPEKPPKTHVTHHPSPEGDVTLRCWALGFYTADITLTWKRDGENLTQDMELVETRPAGDGTFQKWAAVVVPSGEEENYTCLVEHEGLPEPLTLRW"
+        "GSSIHQLQHGNHCCPGCPWSCGHHRSCGGCCEEEEEKHRWKRRGLCSSSKQQQCPQLGLLSGDLKR"
+    )
+    d_q6mg00 = decompose_domains(q6mg00, mhc_class="I", chain="alpha")
+    assert d_q6mg00.status == "missing_groove"
+    assert d_q6mg00.mature_start == 0
+
+    # 5. Negative control: genuine full-length divergent marsupial Class I (Modo-UT4 A0A0D4CC88) stays ok
+    modo_ut4 = (
+        "MECQRSSRWFFSAGLLVLEVFALRKIQAVHHRHVIQFTTVGIDHSILELSAISLIDDIEVASYNKGQKQIAIKIPCISEVLGVNYLTQWHNSLVKHEQDFLRPIQFLARNDINRHRNHTAQLQAECEMDNDITVKSHIYLIWDGEE"
+        "CYQIDEEVGHWENMNPEFKQYQYILESSLRTSLRKHYMNLYCVDLMKKIVGYSSLRDNVAPEMAVSQHVSPEGSIILSCIATGFYPRSILMRWEKNGKLGIWGNESSSGTLPNMDTTFYLKVTLELPLEDSGAGYTCVVEHSELTSPAMYPVPRKPTMNKPWILALGIMLAVILLLSSAGVFIKWKMRKTVLHVRRDK"
+    )
+    d_modo = decompose_domains(modo_ut4, mhc_class="I", chain="alpha")
+    assert d_modo.status == "ok" and d_modo.ig_domain_len >= 85

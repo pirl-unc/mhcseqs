@@ -402,8 +402,10 @@ def test_classless_evaluator_delegates_to_production_whole_parse():
     features = analyze_sequence(row["sequence"])
     production = decompose_domains(row["sequence"], mhc_class="", features=features)
     mature_start, parser_name = try_parse(row["sequence"], features=features)
+    assert (production.mhc_class, production.chain) == ("II", "alpha")
     assert mature_start == production.mature_start
-    assert parser_name == parser_name_for_dispatch(production.mhc_class, production.chain)
+    expected_parser = parser_name_for_dispatch(production.mhc_class, production.chain) if (production.ok and production.mature_start > 0) else ""
+    assert parser_name == expected_parser
 
 
 def test_source_indeterminate_row_is_not_in_the_labelled_corpus():
