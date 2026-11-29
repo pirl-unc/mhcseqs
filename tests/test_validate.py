@@ -79,6 +79,39 @@ def test_check_signal_peptide_unusual_length():
     assert any("unusual SP length" in w for w in warnings)
 
 
+def test_check_signal_peptide_issue_195_accepts_39_41aa_and_flags_readthrough():
+    """Issue #195: real 39-41 aa vertebrate SPs (SLA-6, SLA-DOB1) pass; >=44 aa readthroughs warn."""
+    sla6_41aa = {
+        "has_signal_peptide": "True",
+        "signal_peptide_len": "41",
+        "signal_peptide_seq": "M" + "ALV" * 13 + "A",
+        "allele_normalized": "SLA-6*01:01",
+        "mhc_class": "I",
+        "chain": "alpha",
+    }
+    assert check_signal_peptide(sla6_41aa) == []
+
+    sla_dob_40aa = {
+        "has_signal_peptide": "True",
+        "signal_peptide_len": "40",
+        "signal_peptide_seq": "M" + "ALV" * 13,
+        "allele_normalized": "SLA-DOB1*01:01",
+        "mhc_class": "II",
+        "chain": "beta",
+    }
+    assert check_signal_peptide(sla_dob_40aa) == []
+
+    readthrough_44aa = {
+        "has_signal_peptide": "True",
+        "signal_peptide_len": "44",
+        "signal_peptide_seq": "M" + "ALV" * 14 + "A",
+        "allele_normalized": "A0A6P7QDJ6",
+        "mhc_class": "I",
+        "chain": "alpha",
+    }
+    assert any("unusual SP length" in w for w in check_signal_peptide(readthrough_44aa))
+
+
 def test_check_b2m_valid():
     row = {
         "sequence": "M" + "A" * 24 + "C" + "A" * 54 + "C" + "A" * 19,  # 100 aa, canonical 55-aa Ig-fold disulfide
