@@ -16,10 +16,10 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from mhcseqs.datafiles import FULL_SEQS_CSV, resolve_data_dir
+from mhcseqs.datafiles import FULL_SEQS_CSV, open_text_file, resolve_data_dir
 
 BUILT_CSV = resolve_data_dir() / FULL_SEQS_CSV
-DIVERSE_CSV = Path(__file__).resolve().parent.parent / "mhcseqs" / "diverse_mhc_sequences.csv"
+DIVERSE_CSV = Path(__file__).resolve().parent.parent / "mhcseqs" / "diverse_mhc_sequences.csv.gz"
 B2M_CSV = Path(__file__).resolve().parent.parent / "mhcseqs" / "b2m_sequences.csv"
 
 
@@ -74,7 +74,7 @@ def main():
         parse_params = inspect.signature(mhcgnomes.parse).parameters
         sp_kwarg = "species" if "species" in parse_params else "default_species"
 
-        with open(DIVERSE_CSV, "r", encoding="utf-8") as f:
+        with open_text_file(DIVERSE_CSV, "r", encoding="utf-8") as f:
             for row in csv.DictReader(f):
                 diverse_total += 1
                 gene = row.get("gene", "")

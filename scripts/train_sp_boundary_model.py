@@ -120,7 +120,9 @@ def _log_odds_table(
 
 def train(path: Path = GT_CSV) -> dict[str, object]:
     """Train only from source-backed curated/gold MHC alpha/beta rows."""
-    with path.open("r", encoding="utf-8") as f:
+    from mhcseqs.datafiles import open_text_file
+
+    with open_text_file(path, "r", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
     strata = Counter(row_benchmark_stratum(row) for row in rows)
     eligible_rows = [row for row in rows if row_benchmark_stratum(row) == "curated/gold"]
@@ -153,7 +155,7 @@ def train(path: Path = GT_CSV) -> dict[str, object]:
         "window_offsets": list(OFFSETS),
         "negative_radius": NEGATIVE_RADIUS,
         "training": {
-            "source": path.name,
+            "source": path.name.removesuffix(".gz"),
             "policy": "label_status in {gold,curated} and MHC class/chain in {I alpha,II alpha,II beta}",
             "source_rows": len(rows),
             "eligible_rows": len(eligible_rows),

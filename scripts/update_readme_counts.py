@@ -20,11 +20,11 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from mhcseqs.datafiles import FULL_SEQS_CSV, resolve_data_dir
+from mhcseqs.datafiles import FULL_SEQS_CSV, open_text_file, resolve_data_dir
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DOC = ROOT / "docs" / "data.md"
-DIVERSE_CSV = ROOT / "mhcseqs" / "diverse_mhc_sequences.csv"
+DIVERSE_CSV = ROOT / "mhcseqs" / "diverse_mhc_sequences.csv.gz"
 
 CATEGORIES = [
     "human",
@@ -88,7 +88,7 @@ def load_groove_success_rate() -> tuple[float, int, int]:
 def load_diverse_species_count() -> int:
     """Return the number of species represented by the supplemental CSV."""
     species = set()
-    with open(DIVERSE_CSV, "r", encoding="utf-8") as f:
+    with open_text_file(DIVERSE_CSV, "r", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             organism = row.get("organism", "")
             if organism:

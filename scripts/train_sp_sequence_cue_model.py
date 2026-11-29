@@ -34,9 +34,10 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from mhcseqs.datafiles import open_text_file
 from scripts.evaluate_sp_ground_truth import GT_CSV, NEGATIVE_CONTROL_CSV, row_benchmark_stratum
 
-OUT_JSON = ROOT / "mhcseqs" / "sp_sequence_cue_model.json"
+OUT_JSON = ROOT / "mhcseqs" / "sp_sequence_cue_model.json.gz"
 ALPHA = 1.0
 CLIP = 5.0
 SEARCH_MIN = 8
@@ -80,7 +81,7 @@ def _table_log_odds(
 
 
 def _read_csv(path: Path) -> list[dict[str, str]]:
-    with path.open("r", encoding="utf-8") as handle:
+    with open_text_file(path, "r", encoding="utf-8") as handle:
         return list(csv.DictReader(handle))
 
 
@@ -230,8 +231,8 @@ def train() -> dict[str, object]:
 
     model: dict[str, object] = {
         "version": 2,
-        "source_gt": GT_CSV.name,
-        "source_controls": NEGATIVE_CONTROL_CSV.name,
+        "source_gt": GT_CSV.name.removesuffix(".gz"),
+        "source_controls": NEGATIVE_CONTROL_CSV.name.removesuffix(".gz"),
         "training": {
             "policy": "label_status in {gold,curated} and MHC class/chain in {I alpha,II alpha,II beta}",
             "source_rows": len(source_rows),
@@ -303,8 +304,8 @@ def train() -> dict[str, object]:
 
 def main() -> None:
     model = train()
-    with OUT_JSON.open("w", encoding="utf-8") as handle:
-        json.dump(model, handle, indent=2, sort_keys=True)
+    with open_text_file(OUT_JSON, "w", encoding="utf-8") as handle:
+        json.dump(model, handle, separators=(",", ":"), sort_keys=True)
         handle.write("\n")
     print(f"Wrote {OUT_JSON.relative_to(ROOT)}")
     training = model["training"]

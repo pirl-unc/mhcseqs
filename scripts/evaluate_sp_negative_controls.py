@@ -14,6 +14,8 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 from evaluate_sp_ground_truth import NEGATIVE_CONTROL_CSV, parse_cli_args, row_species_category
 
+from mhcseqs.datafiles import open_text_file
+
 
 def main(*, use_early_shortcuts: bool = True) -> None:
     from mhcseqs.domain_parsing import analyze_sequence, decompose_domains, refine_signal_peptide
@@ -21,7 +23,7 @@ def main(*, use_early_shortcuts: bool = True) -> None:
     if not NEGATIVE_CONTROL_CSV.exists():
         raise SystemExit(f"Missing control CSV: {NEGATIVE_CONTROL_CSV}\nRun: python scripts/enrich_sp_ground_truth.py")
 
-    with open(NEGATIVE_CONTROL_CSV, "r", encoding="utf-8") as handle:
+    with open_text_file(NEGATIVE_CONTROL_CSV, "r", encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle))
 
     by_kind_cat: dict[tuple[str, str], Counter] = defaultdict(Counter)

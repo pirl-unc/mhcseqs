@@ -674,10 +674,11 @@ def test_diverse_mhc_csv_has_no_bundled_non_mhc_or_unknown_class_rows():
     from pathlib import Path
 
     from mhcseqs.alleles import is_non_mhc_gene
+    from mhcseqs.datafiles import open_text_file
     from mhcseqs.domain_grammar import NON_MHC_ACCESSIONS
 
-    csv_path = Path(__file__).resolve().parent.parent / "mhcseqs" / "diverse_mhc_sequences.csv"
-    with open(csv_path, encoding="utf-8", newline="") as f:
+    csv_path = Path(__file__).resolve().parent.parent / "mhcseqs" / "diverse_mhc_sequences.csv.gz"
+    with open_text_file(csv_path, encoding="utf-8", newline="") as f:
         raw_rows = list(csv.DictReader(f))
 
     bad_non_mhc = [r["uniprot_accession"] for r in raw_rows if is_non_mhc_gene(r["gene"]) or r["uniprot_accession"] in NON_MHC_ACCESSIONS]
@@ -994,8 +995,10 @@ def test_diverse_mhc_csv_issue_184_reclassification_and_removal():
     """Issue #184: A0AA41SZB3 is Class II alpha and obsolete A0A8B7UNK5 is removed."""
     from pathlib import Path
 
-    csv_path = Path(__file__).resolve().parent.parent / "mhcseqs" / "diverse_mhc_sequences.csv"
-    with open(csv_path, encoding="utf-8", newline="") as f:
+    from mhcseqs.datafiles import open_text_file
+
+    csv_path = Path(__file__).resolve().parent.parent / "mhcseqs" / "diverse_mhc_sequences.csv.gz"
+    with open_text_file(csv_path, encoding="utf-8", newline="") as f:
         by_acc = {r["uniprot_accession"]: r for r in csv.DictReader(f)}
     assert "A0A8B7UNK5" not in by_acc
     assert (by_acc["A0AA41SZB3"]["mhc_class"], by_acc["A0AA41SZB3"]["chain"]) == ("II", "alpha")
@@ -1076,8 +1079,10 @@ def test_diverse_mhc_csv_issue_187_no_class_ii_mislabeled_as_class_i():
     c2_beta_motifs = ("GDTRPRFL", "CHFFNGT", "CYFTNGT", "CYFSNGT", "CYAFNGT", "GGFVAHVEST", "CSVNGFYP", "CSVSGFYP", "CSVTGFYP", "CHVTDFYP")
     c2_gene_re = re.compile(r"-(D[A-Z][AB]\d*|BL[AB]\d*|H2-[AE][AB]|RT1-[BD][ab])\b", re.I)
 
-    csv_path = Path(__file__).resolve().parent.parent / "mhcseqs" / "diverse_mhc_sequences.csv"
-    with open(csv_path, encoding="utf-8", newline="") as f:
+    from mhcseqs.datafiles import open_text_file
+
+    csv_path = Path(__file__).resolve().parent.parent / "mhcseqs" / "diverse_mhc_sequences.csv.gz"
+    with open_text_file(csv_path, encoding="utf-8", newline="") as f:
         rows = list(csv.DictReader(f))
 
     bad = []
@@ -1100,10 +1105,11 @@ def test_diverse_mhc_csv_issue_195_no_chimeric_length_outliers():
     """Issue #195: diverse_mhc_sequences.csv contains no TrEMBL tandem-gene fusion chimeras."""
     from pathlib import Path
 
+    from mhcseqs.datafiles import open_text_file
     from scripts.curate_diverse_mhc import MAX_B2M_LENGTH, MAX_LENGTH_BY_CLASS
 
-    csv_path = Path(__file__).resolve().parent.parent / "mhcseqs" / "diverse_mhc_sequences.csv"
-    with open(csv_path, encoding="utf-8", newline="") as f:
+    csv_path = Path(__file__).resolve().parent.parent / "mhcseqs" / "diverse_mhc_sequences.csv.gz"
+    with open_text_file(csv_path, encoding="utf-8", newline="") as f:
         rows = list(csv.DictReader(f))
 
     bad = []

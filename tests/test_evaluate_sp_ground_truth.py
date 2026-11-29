@@ -5,6 +5,7 @@ from importlib.resources import files
 
 import pytest
 
+from mhcseqs.datafiles import open_text_file
 from mhcseqs.domain_parsing import analyze_sequence, decompose_domains
 from scripts.audit_sp_ground_truth_taxonomy import apply_audit
 from scripts.enrich_sp_ground_truth import (
@@ -144,9 +145,9 @@ def test_source_clade_roots_are_mutually_exclusive():
 
 def test_taxonomy_audit_covers_every_raw_and_enriched_row():
     taxonomy = load_taxonomy_audit()
-    with GT_RAW_CSV.open() as handle:
+    with open_text_file(GT_RAW_CSV) as handle:
         raw_rows = list(csv.DictReader(handle))
-    with GT_ENRICHED_CSV.open() as handle:
+    with open_text_file(GT_ENRICHED_CSV) as handle:
         enriched_rows = list(csv.DictReader(handle))
 
     assert len(taxonomy) == 533
@@ -192,9 +193,9 @@ def test_taxonomy_audit_covers_every_raw_and_enriched_row():
 
 
 def test_unlabelled_inference_set_is_complete_eligible_and_disjoint():
-    with GT_RAW_CSV.open() as handle:
+    with open_text_file(GT_RAW_CSV) as handle:
         labelled_accessions = {row["accession"] for row in csv.DictReader(handle)}
-    with UNLABELLED_OUTPUT.open() as handle:
+    with open_text_file(UNLABELLED_OUTPUT) as handle:
         rows = list(csv.DictReader(handle))
 
     assert len(rows) == 4483
@@ -314,7 +315,7 @@ def test_label_curation_audits_every_incomplete_row():
 
 def test_enriched_ground_truth_contains_every_curation_decision():
     curation = load_label_curation()
-    with GT_ENRICHED_CSV.open() as handle:
+    with open_text_file(GT_ENRICHED_CSV) as handle:
         enriched = {row["accession"]: row for row in csv.DictReader(handle)}
     for accession in curation.keys() & enriched.keys():
         decision = curation[accession]
@@ -349,13 +350,13 @@ def test_enriched_ground_truth_contains_every_curation_decision():
 
 
 def test_controls_only_use_complete_curated_or_gold_labels():
-    with GT_ENRICHED_CSV.open() as handle:
+    with open_text_file(GT_ENRICHED_CSV) as handle:
         rows = list(csv.DictReader(handle))
     controls = build_controls(rows)
     assert len(controls) == 14721
     eligible = {row["accession"] for row in rows if row_benchmark_stratum(row) == "curated/gold"}
     assert {row["source_accession"] for row in controls} <= eligible
-    with NEGATIVE_CONTROL_CSV.open() as handle:
+    with open_text_file(NEGATIVE_CONTROL_CSV) as handle:
         stored_controls = list(csv.DictReader(handle))
     assert [row["control_id"] for row in stored_controls] == [row["control_id"] for row in controls]
     taxonomy = load_taxonomy_audit()
@@ -396,7 +397,7 @@ def test_excluded_non_mhc_rows_do_not_enter_benchmark_denominators():
 
 
 def test_classless_evaluator_delegates_to_production_whole_parse():
-    with GT_ENRICHED_CSV.open() as handle:
+    with open_text_file(GT_ENRICHED_CSV) as handle:
         row = next(row for row in csv.DictReader(handle) if row["accession"] == "A0A8D0CD71")
     features = analyze_sequence(row["sequence"])
     production = decompose_domains(row["sequence"], mhc_class="", features=features)
@@ -406,7 +407,7 @@ def test_classless_evaluator_delegates_to_production_whole_parse():
 
 
 def test_source_indeterminate_row_is_not_in_the_labelled_corpus():
-    with GT_ENRICHED_CSV.open() as handle:
+    with open_text_file(GT_ENRICHED_CSV) as handle:
         accessions = {row["accession"] for row in csv.DictReader(handle)}
     assert "A0A8B9VS73" not in accessions
 

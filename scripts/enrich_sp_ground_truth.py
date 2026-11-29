@@ -45,6 +45,7 @@ from curate_diverse_mhc import (
 )
 from evaluate_sp_ground_truth import GT_RAW_CSV
 
+from mhcseqs.datafiles import open_text_file
 from scripts.sp_corpus_artifacts import (
     load_corpus_artifact,
     load_deleted_artifact,
@@ -59,8 +60,8 @@ from scripts.sp_ground_truth_eligibility import (
 from scripts.sp_ground_truth_taxonomy import classification_from_taxonomy_row
 
 ROOT = Path(__file__).resolve().parent.parent
-GT_ENRICHED_CSV = ROOT / "data" / "sp_ground_truth_enriched.csv"
-NEGATIVE_CONTROL_CSV = ROOT / "data" / "sp_negative_controls.csv"
+GT_ENRICHED_CSV = ROOT / "data" / "sp_ground_truth_enriched.csv.gz"
+NEGATIVE_CONTROL_CSV = ROOT / "data" / "sp_negative_controls.csv.gz"
 ENRICHED_FIELDS = [
     "accession",
     "organism",
@@ -103,7 +104,7 @@ CONTROL_FIELDS = [
 
 
 def _read_csv(path: Path) -> list[dict[str, str]]:
-    with path.open("r", encoding="utf-8") as handle:
+    with open_text_file(path, "r", encoding="utf-8") as handle:
         return list(csv.DictReader(handle))
 
 
@@ -289,7 +290,7 @@ def _merge_row(
 
 def _write_csv(path: Path, rows: list[dict[str, str]], fieldnames: list[str]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="") as handle:
+    with open_text_file(path, "w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=fieldnames, lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)

@@ -49,7 +49,7 @@ _MOUSE_H2_CSV = Path(__file__).resolve().parent / "mouse_h2_sequences.csv"
 _RAT_RT1_CSV = Path(__file__).resolve().parent / "rat_rt1_sequences.csv"
 # Legacy filename: this is the curated supplemental UniProt bundle for
 # underrepresented taxa outside the IMGT/IPD downloads.
-_DIVERSE_MHC_CSV = Path(__file__).resolve().parent / "diverse_mhc_sequences.csv"
+_DIVERSE_MHC_CSV = Path(__file__).resolve().parent / "diverse_mhc_sequences.csv.gz"
 # Verified UniProt accession -> canonical allele name mappings (PDB/GenBank/literature).
 CURATED_UNIPROT_ALLELES_CSV = Path(__file__).resolve().parent / "curated_uniprot_alleles.csv"
 # Tasmanian devil SahaI alleles from GenBank (Siddle/Cheng et al. 2010-2015),
@@ -869,7 +869,9 @@ def load_diverse_mhc_references() -> List[dict]:
     curated_alleles = load_curated_uniprot_allele_map()
     species_prefix_cache: Dict[str, str] = {}
     rows = []
-    with open(_DIVERSE_MHC_CSV, "r", encoding="utf-8") as f:
+    from .datafiles import open_text_file
+
+    with open_text_file(_DIVERSE_MHC_CSV, "r", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             accession = row.get("uniprot_accession", "")
             gene = row.get("gene", "")

@@ -24,11 +24,12 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from mhcseqs.datafiles import open_text_file
 from scripts.sp_ground_truth_taxonomy import species_category as _species_category
 
-GT_RAW_CSV = ROOT / "data" / "sp_ground_truth.csv"
-GT_ENRICHED_CSV = ROOT / "data" / "sp_ground_truth_enriched.csv"
-NEGATIVE_CONTROL_CSV = ROOT / "data" / "sp_negative_controls.csv"
+GT_RAW_CSV = ROOT / "data" / "sp_ground_truth.csv.gz"
+GT_ENRICHED_CSV = ROOT / "data" / "sp_ground_truth_enriched.csv.gz"
+NEGATIVE_CONTROL_CSV = ROOT / "data" / "sp_negative_controls.csv.gz"
 GT_CSV = GT_ENRICHED_CSV if GT_ENRICHED_CSV.exists() else GT_RAW_CSV
 
 
@@ -42,7 +43,7 @@ def parse_cli_args(argv: list[str]) -> dict[str, bool]:
 def load_ground_truth_rows(prefer_enriched: bool = True) -> tuple[Path, list[dict[str, str]]]:
     """Load raw or enriched GT rows, preferring the enriched file when present."""
     path = GT_ENRICHED_CSV if prefer_enriched and GT_ENRICHED_CSV.exists() else GT_RAW_CSV
-    with open(path, "r", encoding="utf-8") as handle:
+    with open_text_file(path, "r", encoding="utf-8") as handle:
         return path, list(csv.DictReader(handle))
 
 

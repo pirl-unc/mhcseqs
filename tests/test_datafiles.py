@@ -120,3 +120,23 @@ def test_built_csvs_and_versioned_datasets_share_one_data_dir(monkeypatch, tmp_p
     monkeypatch.setenv(DATA_DIR_ENV_VAR, str(tmp_path))
     assert mhcseqs.default_data_dir() == str(tmp_path)
     assert mhc_protein_dataset_paths().records.is_relative_to(tmp_path / "datasets")
+
+
+def test_open_text_file_roundtrips_plain_and_deterministic_gzip(tmp_path):
+    """Issue #189: open_text_file handles plain and .gz files with deterministic mtime=0 writes."""
+    from mhcseqs.datafiles import open_text_file
+
+    plain = tmp_path / "sample.csv"
+    with open_text_file(plain, "w", newline="") as handle:
+        handle.write("a,b\n1,2\n")
+    with open_text_file(plain, "r") as handle:
+        assert handle.read() == "a,b\n1,2\n"
+
+    gz1 = tmp_path / "sample1.csv.gz"
+    gz2 = tmp_path / "sample2.csv.gz"
+    for p in (gz1, gz2):
+        with open_text_file(p, "w", newline="") as handle:
+            handle.write("a,b\n1,2\n")
+    with open_text_file(gz1, "r") as handle:
+        assert handle.read() == "a,b\n1,2\n"
+    assert gz1.read_bytes() == gz2.read_bytes()
