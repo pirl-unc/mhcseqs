@@ -756,6 +756,15 @@ def infer_structural_domains(record: AlleleRecord) -> tuple[StructuralDomain, ..
             evidence=("signal_peptide_boundary",),
         )
 
+    # When an N-terminal overhang/propeptide precedes the extracted groove
+    # (e.g. imgt_trimmed_n_overhang), advance cursor to the groove's true offset.
+    if "imgt_trimmed_n_overhang" in record.flags and record.sequence:
+        first_groove = record.groove1 or record.groove2
+        if first_groove:
+            found = record.sequence.find(first_groove, mature_start)
+            if found >= mature_start:
+                cursor = found
+
     if record.mhc_class == "I":
         _append_domain(
             domains,
