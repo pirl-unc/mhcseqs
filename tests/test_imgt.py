@@ -741,8 +741,10 @@ def test_multiclade_profile_verified_clades_and_training_metadata():
     for clade, ids in rep_ids.items():
         assert len(ids) == counts[clade]
 
-    diverse_csv = Path(__file__).resolve().parent.parent / "mhcseqs" / "diverse_mhc_sequences.csv"
-    with open(diverse_csv, "r", encoding="utf-8") as f:
+    from mhcseqs.datafiles import open_text_file
+
+    diverse_csv = Path(__file__).resolve().parent.parent / "mhcseqs" / "diverse_mhc_sequences.csv.gz"
+    with open_text_file(diverse_csv, "r", encoding="utf-8") as f:
         acc_to_group = {r["uniprot_accession"].strip(): r["source_group"].strip() for r in csv.DictReader(f)}
 
     # Reptile clade must contain only curated reptile sequences (no misclassified amphibians/newts)
@@ -814,8 +816,10 @@ def test_class_ii_profile_loaded_with_verified_clades():
     assert profile["domains"]["G-ALPHA"]["length"] == len(G_ALPHA_POSITIONS) == 82
     assert profile["domains"]["G-BETA"]["length"] == len(G_BETA_POSITIONS) == 89
 
-    diverse_csv = Path(__file__).resolve().parent.parent / "mhcseqs" / "diverse_mhc_sequences.csv"
-    with open(diverse_csv, "r", encoding="utf-8") as f:
+    from mhcseqs.datafiles import open_text_file
+
+    diverse_csv = Path(__file__).resolve().parent.parent / "mhcseqs" / "diverse_mhc_sequences.csv.gz"
+    with open_text_file(diverse_csv, "r", encoding="utf-8") as f:
         acc_to_group = {r["uniprot_accession"].strip(): r["source_group"].strip() for r in csv.DictReader(f)}
 
     for dom_key in ("G-ALPHA", "G-BETA"):

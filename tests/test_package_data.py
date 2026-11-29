@@ -102,11 +102,14 @@ def test_fail_soft_loaders_actually_loaded_something():
 
 def test_shipped_data_files_are_parseable():
     """A truncated or corrupt file passes an existence check but breaks fail-soft loaders."""
+    from mhcseqs.datafiles import open_text_file
+
     for name in sorted(_shipped_data_files()):
         path = PACKAGE_DIR / name
-        if path.suffix == ".json":
-            with path.open("r", encoding="utf-8") as handle:
+        suffixes = path.suffixes
+        if path.suffix == ".json" or suffixes[-2:] == [".json", ".gz"]:
+            with open_text_file(path, "r", encoding="utf-8") as handle:
                 assert json.load(handle), f"{name} parsed as empty JSON"
-        elif path.suffix == ".csv":
-            with path.open("r", encoding="utf-8") as handle:
+        elif path.suffix == ".csv" or suffixes[-2:] == [".csv", ".gz"]:
+            with open_text_file(path, "r", encoding="utf-8") as handle:
                 assert next(csv.reader(handle), None), f"{name} has no header row"

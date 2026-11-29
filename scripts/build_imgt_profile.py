@@ -336,7 +336,7 @@ def _profile_gotoh(
     return score, "".join(ar), "".join(aq)
 
 
-_DIVERSE_MHC_CSV = Path(__file__).resolve().parent.parent / "mhcseqs" / "diverse_mhc_sequences.csv"
+_DIVERSE_MHC_CSV = Path(__file__).resolve().parent.parent / "mhcseqs" / "diverse_mhc_sequences.csv.gz"
 
 _DIVERSE_SOURCE_GROUP_TO_CLADE: dict[str, str] = {
     "amphibian": "amphibian",
@@ -378,10 +378,12 @@ _MHCGNOMES_CLADE_TO_PROFILE_CLADE: dict[str, str] = {
 
 def load_curated_source_groups(diverse_csv: Path = _DIVERSE_MHC_CSV) -> dict[str, str]:
     """Load verified UniProt accession -> curated source_group mappings."""
+    from mhcseqs.datafiles import open_text_file
+
     groups: dict[str, str] = {}
     if not diverse_csv.exists():
         return groups
-    with open(diverse_csv, "r", encoding="utf-8") as f:
+    with open_text_file(diverse_csv, "r", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             acc = (row.get("uniprot_accession") or "").strip()
             sg = (row.get("source_group") or "").strip()

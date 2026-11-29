@@ -661,8 +661,8 @@ def main():
     parser.add_argument(
         "--output",
         type=Path,
-        default=Path(__file__).resolve().parent.parent / "mhcseqs" / "diverse_mhc_sequences.csv",
-        help="Output curated CSV (default: mhcseqs/diverse_mhc_sequences.csv)",
+        default=Path(__file__).resolve().parent.parent / "mhcseqs" / "diverse_mhc_sequences.csv.gz",
+        help="Output curated CSV (default: mhcseqs/diverse_mhc_sequences.csv.gz)",
     )
     parser.add_argument(
         "--min-length",
@@ -722,8 +722,10 @@ def main():
         "source_group",
         "sequence",
     ]
+    from mhcseqs.datafiles import open_text_file
+
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    with open(args.output, "w", newline="", encoding="utf-8") as f:
+    with open_text_file(args.output, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore", lineterminator="\n")
         w.writeheader()
         w.writerows(kept)

@@ -398,10 +398,12 @@ def load_sp_sequence_cue_model() -> dict[str, object]:
     global _SP_SEQUENCE_CUE_MODEL_CACHE
     if _SP_SEQUENCE_CUE_MODEL_CACHE is not None:
         return _SP_SEQUENCE_CUE_MODEL_CACHE
+    from .datafiles import open_text_file
+
     try:
-        with _SP_SEQUENCE_CUE_MODEL_PATH.open("r", encoding="utf-8") as f:
+        with open_text_file(_SP_SEQUENCE_CUE_MODEL_PATH, "r", encoding="utf-8") as f:
             _SP_SEQUENCE_CUE_MODEL_CACHE = json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError):
+    except (FileNotFoundError, OSError, json.JSONDecodeError):
         _SP_SEQUENCE_CUE_MODEL_CACHE = {}
     return _SP_SEQUENCE_CUE_MODEL_CACHE
 

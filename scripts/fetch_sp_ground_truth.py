@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from mhcseqs.datafiles import open_text_file
 from scripts.sp_corpus_artifacts import (
     artifact_dir,
     download_corpus_artifact,
@@ -48,8 +49,8 @@ from scripts.sp_ground_truth_eligibility import (
 )
 from scripts.sp_ground_truth_taxonomy import classification_from_taxonomy_row
 
-OUTPUT = ROOT / "data" / "sp_ground_truth.csv"
-UNLABELLED_OUTPUT = ROOT / "data" / "sp_unlabelled_sequences.csv"
+OUTPUT = ROOT / "data" / "sp_ground_truth.csv.gz"
+UNLABELLED_OUTPUT = ROOT / "data" / "sp_unlabelled_sequences.csv.gz"
 
 FIELDS = [
     "accession",
@@ -84,7 +85,7 @@ _EXACT_SIGNAL_RE = re.compile(r"(?:^|;\s*)SIGNAL\s+1\.\.(\d+)(?:;|$)")
 def _read_ground_truth(path: Path) -> list[dict[str, str]]:
     if not path.exists():
         return []
-    with path.open(encoding="utf-8", newline="") as handle:
+    with open_text_file(path, encoding="utf-8", newline="") as handle:
         return list(csv.DictReader(handle))
 
 
@@ -255,7 +256,7 @@ def refresh_artifacts(
 def write_ground_truth(path: Path, rows: Sequence[dict[str, str]]) -> None:
     """Write the established raw benchmark schema."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="") as handle:
+    with open_text_file(path, "w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=FIELDS, lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
@@ -264,7 +265,7 @@ def write_ground_truth(path: Path, rows: Sequence[dict[str, str]]) -> None:
 def write_unlabelled(path: Path, rows: Sequence[dict[str, str]]) -> None:
     """Write full-length MHC chains without a usable signal annotation."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="") as handle:
+    with open_text_file(path, "w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=UNLABELLED_FIELDS, lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)

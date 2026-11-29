@@ -5,14 +5,16 @@ from pathlib import Path
 
 import pytest
 
-DIVERSE_CSV = Path(__file__).resolve().parent.parent / "mhcseqs" / "diverse_mhc_sequences.csv"
+from mhcseqs.datafiles import open_text_file
+
+DIVERSE_CSV = Path(__file__).resolve().parent.parent / "mhcseqs" / "diverse_mhc_sequences.csv.gz"
 B2M_CSV = Path(__file__).resolve().parent.parent / "mhcseqs" / "b2m_sequences.csv"
 
 
 def _diverse_organisms():
     """Load all unique organisms from the diverse CSV."""
     organisms = set()
-    with open(DIVERSE_CSV, "r", encoding="utf-8") as f:
+    with open_text_file(DIVERSE_CSV, "r", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             org = row.get("organism", "")
             if org:
@@ -23,7 +25,7 @@ def _diverse_organisms():
 def _diverse_species_genes():
     """Load (organism, gene) pairs from the diverse CSV."""
     pairs = set()
-    with open(DIVERSE_CSV, "r", encoding="utf-8") as f:
+    with open_text_file(DIVERSE_CSV, "r", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             org = row.get("organism", "").split("(")[0].strip()
             gene = row.get("gene", "")

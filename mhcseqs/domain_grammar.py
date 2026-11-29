@@ -666,7 +666,7 @@ REFINEMENT_DISTANCE_PENALTY: dict[str, float] = {
 # that installed wheels carry them. Loading them from a sibling data/
 # directory silently degraded every non-editable install to no model at all.
 SP_BOUNDARY_MODEL_PATH = Path(__file__).resolve().parent / "sp_boundary_model.json"
-SP_SEQUENCE_CUE_MODEL_PATH = Path(__file__).resolve().parent / "sp_sequence_cue_model.json"
+SP_SEQUENCE_CUE_MODEL_PATH = Path(__file__).resolve().parent / "sp_sequence_cue_model.json.gz"
 SP_BOUNDARY_MODEL_WEIGHT_BY_GROUP: dict[str, float] = {
     "mammal": 0.10,
     "bird": 0.45,

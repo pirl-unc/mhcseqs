@@ -37,7 +37,9 @@ AUDIT_FIELDS = [
 
 
 def _read_csv(path: Path) -> list[dict[str, str]]:
-    with path.open("r", encoding="utf-8") as handle:
+    from mhcseqs.datafiles import open_text_file
+
+    with open_text_file(path, "r", encoding="utf-8") as handle:
         return list(csv.DictReader(handle))
 
 
@@ -74,7 +76,9 @@ def _audit_taxon(item: tuple[str, str], taxonomy: dict[str, dict[str, str]]) -> 
 
 
 def _write_csv(path: Path, rows: list[dict[str, str]], fieldnames: list[str]) -> None:
-    with path.open("w", encoding="utf-8", newline="") as handle:
+    from mhcseqs.datafiles import open_text_file
+
+    with open_text_file(path, "w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=fieldnames, lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)

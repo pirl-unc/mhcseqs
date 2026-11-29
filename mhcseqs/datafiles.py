@@ -17,11 +17,45 @@ layer in ``__main__`` handles formatting.
 
 from __future__ import annotations
 
+import gzip
+import io
+from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+from typing import Iterator, TextIO
 
 from .download import SOURCES
+
+
+@contextmanager
+def open_text_file(
+    path: str | Path,
+    mode: str = "r",
+    *,
+    encoding: str = "utf-8",
+    newline: str | None = None,
+) -> Iterator[TextIO]:
+    """Open a plain or ``.gz``-compressed text file transparently.
+
+    Writes ``.gz`` files with ``mtime=0`` and an empty internal filename so
+    regenerated compressed data artifacts remain byte-for-byte deterministic.
+    """
+    p = Path(path)
+    if p.suffix == ".gz":
+        base_mode = mode.replace("t", "")
+        if any(flag in base_mode for flag in ("w", "a", "x")):
+            with p.open(f"{base_mode}b") as raw_out:
+                with gzip.GzipFile(filename="", mode=f"{base_mode}b", fileobj=raw_out, mtime=0) as gz_out:
+                    with io.TextIOWrapper(gz_out, encoding=encoding, newline=newline) as text_out:
+                        yield text_out
+        else:
+            with gzip.open(p, f"{base_mode}t", encoding=encoding, newline=newline) as text_in:
+                yield text_in
+    else:
+        with p.open(mode, encoding=encoding, newline=newline) as handle:
+            yield handle
+
 
 # Environment variable that overrides the default data directory.
 DATA_DIR_ENV_VAR = "MHCSEQS_DATA"
