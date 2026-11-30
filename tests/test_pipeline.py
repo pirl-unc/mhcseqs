@@ -1545,3 +1545,66 @@ def test_recover_class_ii_missing_groove_issue_206():
     )
     d_jn3 = decompose_domains(a0a3n0xjn3, mhc_class="II", chain="alpha")
     assert d_jn3.status == "missing_groove"
+
+
+def test_shifted_ok_grooves_and_class_i_missing_groove_issue_207():
+    """Issue #207: Re-anchor shifted upstream-extended ok parses and recover intact Class I missing_groove chains."""
+    from mhcseqs.domain_features import infer_structural_domains
+    from mhcseqs.domain_parsing import decompose_domains
+    from mhcseqs.imgt import IMGT_PAN_CLASS_GROOVE_SLOTS, align_groove_to_imgt
+
+    idx_h1_y7 = IMGT_PAN_CLASS_GROOVE_SLOTS.index(("HALF1", "7"))
+    idx_h1_y59 = IMGT_PAN_CLASS_GROOVE_SLOTS.index(("HALF1", "59"))
+    idx_h2_c11 = IMGT_PAN_CLASS_GROOVE_SLOTS.index(("HALF2", "11"))
+    idx_h2_c74 = IMGT_PAN_CLASS_GROOVE_SLOTS.index(("HALF2", "74"))
+
+    # 1. Shifted Class II beta ok where upstream extension pushed beta1 into ig_domain (A0AAW0H996)
+    a0aaw0h996 = (
+        "HDATVAPQRPLGDSCGPDTDGAESSRGFGQGPPTNGGHFPGVPPSLLVAPLSTVLPGQGCASFCPMGCGDFRGGLGQAWIWSFGAAERYSVILSPEKIIPVST"
+        "ARFLEYSTSECHFLNGTQRVLLVERYIYNREEYLRFDSDVGEFRAVNELGRLDAEYWNSRKEILDNRRAAVDTYCRHNYPIGEIEPKVTVYPTKKRPQ"
+        "DHHNLLVCSVNGFYPGSIEIRWFRNGQEEKTGVVTTGLIRNGDWTFQTLVMLETVPQSEEVYTCQVEHPSLTSPVTVEWRAQSSSAQNKMLSGVGGFVLGLLFL"
+        "GLGMFIFYRNQKGQTGVQPTGFLTRALLHQPMRTTKVQDPIPIDVAAE"
+    )
+    d_h9 = decompose_domains(a0aaw0h996, mhc_class="II", chain="beta")
+    assert d_h9.status == "ok" and d_h9.groove2_len == 96 and d_h9.groove2.startswith("ARFLEYSTSECH")
+    assert d_h9.ig_domain_len >= 80
+    doms_h9 = {d.role: (d.start, d.end) for d in infer_structural_domains(d_h9)}
+    assert doms_h9["g_beta1"] == (103, 199)
+    aln_h9 = align_groove_to_imgt(d_h9.groove1, d_h9.groove2, mhc_class="II")
+    assert aln_h9.pan_class_fixed_seq[idx_h2_c11] == "C" and aln_h9.pan_class_fixed_seq[idx_h2_c74] == "C"
+
+    # 2. Shifted Class I ok lacking ig_domain (A0A5E4CT14 & A0ABM1TX44) -> re-anchored onto true alpha1 + alpha2
+    a0a5e4ct14 = (
+        "MARRTLFLVLLGVLALTETWEGDSQPRPHYFVSLLVTPLSSSASRSACSVSPAPAPPPFHRVSSNWDPGRTYPS"
+        "GSHSLRYFDIAMTWPGRREYQYMTVGYVDNTPFVLFDSYSANPRMEPRAQWMDQVGPEYWEDQTRVCKNSAQIDLGNLRNLLGYHNQSEG"
+        "GENPLGLVRVGAGWGRWLTTRTGPGSHTLQWTLGCEVGPDGRLLRGYHQAAYDGVDYLALNQDLHSWTAVDAAARITLHKWDTEFYRAYLEGPCVEWLHRYLEKGKEMLQRSSI"
+    )
+    d_ct = decompose_domains(a0a5e4ct14, mhc_class="I", chain="alpha")
+    assert d_ct.status == "ok" and d_ct.groove1_len == 90 and d_ct.groove1.startswith("GSHSLRYFDIAM")
+    assert d_ct.groove2_len == 88 and d_ct.groove2.startswith("GSHTLQWTLGCE")
+    assert "imgt_realigned_shifted_groove" in d_ct.flags
+    aln_ct = align_groove_to_imgt(d_ct.groove1, d_ct.groove2, mhc_class="I")
+    assert aln_ct.pan_class_fixed_seq[idx_h1_y7] == "Y" and aln_ct.pan_class_fixed_seq[idx_h1_y59] == "Y"
+    assert aln_ct.pan_class_fixed_seq[idx_h2_c11] == "C" and aln_ct.pan_class_fixed_seq[idx_h2_c74] == "C"
+
+    # 3. Intact Class I alpha1+alpha2 stuck in missing_groove (A0A8C9PVR2) -> ok with exact mature_start=24
+    a0a8c9pvr2 = (
+        "MGVTAPRTLLLMLCGTLALTETWA"
+        "GSHSLRYMETLESRPGRGESRFISVGYVDDTQFMRFDSDAKNPRQEPRAPWMGLEGPEYWEQNTRISENSAQNHRMCLNTLRGYYNQSEG"
+        "GSHTLQRIYGWGGGYAYDGADYITLNDDLRSWTAADAAAQITQQKWEATGAAERRRAYLEGTCVEWLLRYLENGKDTLQRLASSFPVEKTESGY"
+    )
+    d_pv = decompose_domains(a0a8c9pvr2, mhc_class="I", chain="alpha")
+    assert d_pv.status == "ok" and d_pv.mature_start == 24
+    assert d_pv.groove1_len == 90 and d_pv.groove2_len == 81
+    assert "imgt_recovered_class_i_groove" in d_pv.flags
+
+    # 4. Disulfide-intact Class I alpha2 stuck in missing_groove (Halobaena caerulea F6LIC3) -> alpha2_only
+    f6lic3 = (
+        "AANLDQQYWDTQTQIFKNNQQIYRVDLDTLRHRYNQSG"
+        "RAHTVQRMYGCDLLEDGSTRGFYQSAYNGRDFIALDMDTMTFTAADTAAQITKRKWEEDGTVAERQKHYLENTCIEWLRRYVSYGQAVLERK"
+        "EPPMVRVSGKEAHGILTLYCRAYGFYPRPITVSWLKDGEVRDQETEWGSVAPNSDGTYYAWASIEARPEEKD"
+    )
+    d_f6 = decompose_domains(f6lic3, mhc_class="I", chain="alpha")
+    assert d_f6.status == "alpha2_only" and d_f6.groove1 == "" and d_f6.groove2_len == 92
+    aln_f6 = align_groove_to_imgt(d_f6.groove1, d_f6.groove2, mhc_class="I")
+    assert aln_f6.pan_class_fixed_seq[idx_h2_c11] == "C" and aln_f6.pan_class_fixed_seq[idx_h2_c74] == "C"

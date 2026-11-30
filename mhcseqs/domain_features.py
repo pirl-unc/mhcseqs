@@ -761,12 +761,20 @@ def infer_structural_domains(record: AlleleRecord) -> tuple[StructuralDomain, ..
     # rerouted_exon3_deleted_alpha1, or imgt_rejected_groove1), advance
     # cursor to the groove's true offset.
     if (
-        "imgt_trimmed_n_overhang" in record.flags
-        or "imgt_recovered_upstream_alpha1" in record.flags
-        or "imgt_recovered_class_ii_groove" in record.flags
-        or "rerouted_exon3_deleted_alpha1" in record.flags
-        or "imgt_rejected_groove1" in record.flags
-    ) and record.sequence:
+        any(
+            flag in record.flags
+            for flag in (
+                "imgt_trimmed_n_overhang",
+                "imgt_recovered_upstream_alpha1",
+                "imgt_recovered_class_ii_groove",
+                "imgt_recovered_class_i_groove",
+                "imgt_realigned_shifted_groove",
+                "rerouted_exon3_deleted_alpha1",
+                "imgt_rejected_groove1",
+            )
+        )
+        and record.sequence
+    ):
         first_groove = record.groove1 or record.groove2
         if first_groove:
             found = record.sequence.find(first_groove, mature_start)
