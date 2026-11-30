@@ -302,7 +302,7 @@ def diverse_mhc_reference_rows():
 
 def test_diverse_references_fall_back_to_curated_source_category(diverse_mhc_reference_rows):
     rows = diverse_mhc_reference_rows
-    bank_vole = next(r for r in rows if r["source_id"] == "A0AAW0H2V6")
+    bank_vole = next(r for r in rows if r["source_id"] == "A0AAW0H7S0")
     assert bank_vole["species"] == "Myodes glareolus"
     assert bank_vole["species_category"] == "other_mammal"
     assert bank_vole["species_prefix"] == "MyodesGlareolus"
@@ -1401,3 +1401,66 @@ def test_recover_upstream_extended_class_i_alpha1_issue_201():
     d_au06 = decompose_domains(a0a5e4au06, mhc_class="I", chain="alpha")
     assert d_au06.status == "alpha2_only"
     assert "imgt_recovered_upstream_alpha1" not in d_au06.flags
+
+
+def test_inferred_from_alpha3_imgt_gate_issue_204():
+    """Issue #204: Gate inferred_from_alpha3 parses via IMGT to rescue exon-3-deleted alpha1+alpha3 and reject CD74."""
+    from mhcseqs.domain_features import infer_structural_domains
+    from mhcseqs.domain_parsing import decompose_domains
+    from mhcseqs.imgt import IMGT_PAN_CLASS_GROOVE_SLOTS, align_groove_to_imgt
+
+    idx_h1_y7 = IMGT_PAN_CLASS_GROOVE_SLOTS.index(("HALF1", "7"))
+    idx_h1_y59 = IMGT_PAN_CLASS_GROOVE_SLOTS.index(("HALF1", "59"))
+    idx_h2_c11 = IMGT_PAN_CLASS_GROOVE_SLOTS.index(("HALF2", "11"))
+
+    # 1. Exon-3-deleted alpha1+alpha3 isoform (A0A9J7F0H1) -> rerouted to alpha1_only with intact 90-aa alpha1 & alpha3
+    a0a9j7f0h1 = (
+        "MQCPRRPHALTGTATAPVSVNIYFKCSVYFTWHRHAVGLGRFRDTGTNSAQSTAQDTDDSAVLTPIGEIPGNQPASPRAPADCGTGHSDLRWGVMAPRTLLLLLAAALAPTQTRA"
+        "GSHSLRYFYTIESRPGLGEPRFISVGYVDDTQFVRFDSDAENPRYEPRAPWMEREGPEYWERSTRRAKDRQQIFRVNLRTAIGYYNQSKG"
+        "DPPKTHVTHHPRPEGKVTLKCWALGFYPADITLTWMKDEEELTQYMELVETRPSGDGTFQKWAAVEVPVGEEQKYTCHVEHEGLPEPLTLRWE"
+        "PPQSTITIMTIAGAVLGAVILVCIIGGVMMWMKKNSGGEGVFAPAACQQDQCPEV"
+    )
+    d_f0h1 = decompose_domains(a0a9j7f0h1, mhc_class="I", chain="alpha")
+    assert d_f0h1.status == "alpha1_only" and d_f0h1.mature_start == 0
+    assert d_f0h1.groove1_len == 90 and d_f0h1.groove1.startswith("GSHSLRYFYTIE")
+    assert d_f0h1.groove2 == "" and d_f0h1.ig_domain_len >= 90
+    assert "rerouted_exon3_deleted_alpha1" in d_f0h1.flags
+    doms_f0h1 = {d.role: (d.start, d.end) for d in infer_structural_domains(d_f0h1)}
+    assert doms_f0h1["g_alpha1"] == (115, 205)
+    assert doms_f0h1["c1_alpha3"][0] == 205
+    aln_f0h1 = align_groove_to_imgt(d_f0h1.groove1, d_f0h1.groove2, mhc_class="I")
+    assert aln_f0h1.pan_class_fixed_seq[idx_h1_y7] == "Y"
+    assert aln_f0h1.pan_class_fixed_seq[idx_h1_y59] == "Y"
+    assert aln_f0h1.pan_class_fixed_seq[idx_h2_c11] == "X"
+
+    # 2. Upstream-junk + intact alpha2 + alpha3 (A0A3N0XPU1) -> rerouted to alpha2_only
+    a0a3n0xpu1 = (
+        "MPVTIDRNLMEDTLSQSGCVSTGAEQATRAILDSFLWKLSVKLNLMEVTENTHSTPTDTHQKHFLHYKFTVLTKADTFPEFSAEVAADGRRIKHFSDDERVWILTEDDWTEPPKDPPGSRNWFIHQIR"
+        "TLTNCTNSQCSELHVLQRIIGCELEKLPDGTVNLTVFDEYGFDGEDFISFNSDTMKWIDKNPKAKETKEEWDHQTGRNQFLKYFLKNYMNWISTFNNTKQSS"
+        "PDVRVSVRKAPDDDSKLVLTCLATGFYPRDVQMNIRLNRNILEDQTSSGIRPNDDETFQMRISVKINRNLKGSYDCRLTHSSLTEPVSVKWDGRCSDCETDHTMIVIAGVAAAVVLAVIVIIT"
+        "GYCIYKQKSSQCFGVLDVTAVGWSAAWLVDEDSQQPLDGKSAPVKDQFSTSFFQHDPSNFSAVVKVVVLQRLACLDSIVLKEKVRSVLRCDPPLRRCYGA"
+    )
+    d_xpu1 = decompose_domains(a0a3n0xpu1, mhc_class="I", chain="alpha")
+    assert d_xpu1.status == "alpha2_only" and d_xpu1.groove1 == "" and d_xpu1.groove2_len >= 90
+    doms_xpu1 = {d.role: (d.start, d.end) for d in infer_structural_domains(d_xpu1)}
+    assert doms_xpu1["g_alpha2"][0] > 100
+    aln_xpu1 = align_groove_to_imgt(d_xpu1.groove1, d_xpu1.groove2, mhc_class="I")
+    assert aln_xpu1.pan_class_fixed_seq[idx_h1_y59] == "X"
+    assert aln_xpu1.pan_class_fixed_seq[idx_h2_c11] == "C"
+
+    # 3. Non-MHC CD74 invariant chain (A0A5E4AYP6) -> rejected to missing_groove
+    cd74 = (
+        "MEDQRDLISNHEQLPILGQRPREQESKCSRGTLYTGFSVLVALLLAGQATTAYFLYQQQGRLDKLTVTSQNLQLENLRMKLPKPPKPVSQLRMATPLLMQALPMEGLRQGPKQNATKYGNMTQDHVMHLLLKSNPLKVYP"
+        "QLKGSFPENLKHLKSTMDNLDWKVFENWLHQWLLFEMSKNSLEEKPTEAPTRVLTKCQEEVSHIPAVHPGAFRPKCDENGNYMPLQCHGSIGYCWCVFPNGTEVPHTRSRGRHDCSEPLDLEDVSSGLGVTKQDLGQVIM"
+    )
+    d_cd74 = decompose_domains(cd74, mhc_class="I", chain="alpha")
+    assert d_cd74.status == "missing_groove"
+
+    # 4. Negative control: genuine divergent zebrafish L-lineage MHC-I (mhc1lga F1RAH2) stays inferred_from_alpha3
+    f1rah2 = (
+        "MCKIIFLLLFLLPAAAPKGSHSLWVVATYIKGQTPFPEFSYVLMLDDITVMYYNSDTKTFFPRGNTTAEDDLYGSKDHLIIHDFMRSTFKDKWGLATKKLNKTDGVFALQQLVVLDLRAD"
+        "SEPGQIISQNTFEGCITDEVRYVDKKLTYQGTLNVSAPVHHIHHEYVKYLCETLIHPFYFKTLKGYLIKRRNQINRKVKPKVRLILKANSDSGGFRVSCLATGFYPRHINLTLLRDGQPV"
+        "SDHGVTGGDLLPNGDGTYQMRKSLEIRGEEREKHKYTCSATHLSLDKKLDITLEFDPGELFKSVIPAVLIVLSLVLVFITGVVIYKCWMRQAASPKKDYSPSSTSEESIGTTATHEPQQEAT"
+    )
+    d_f1 = decompose_domains(f1rah2, mhc_class="I", chain="alpha")
+    assert d_f1.status == "inferred_from_alpha3"
