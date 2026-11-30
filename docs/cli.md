@@ -76,7 +76,7 @@ mhc-validation-report.txt  72.8 KB  61d ago  present
 Versioned datasets
 DATASET       VERSION             STATUS
 mhc-proteins  uniprot-2026_03-r1  not installed
-mhc-proteins  uniprot-2026_03-r2  not installed
+mhc-proteins  uniprot-2026_03-r3  not installed
 
 Use 'mhcseqs data list --details' for full paths and source URLs.
 ```
@@ -103,7 +103,7 @@ mhcseqs data path catalog
 # Independently versioned UniProt protein records
 mhcseqs data install mhc-proteins
 mhcseqs data path mhc-proteins
-mhcseqs data install mhc-proteins --version uniprot-2026_03-r2
+mhcseqs data install mhc-proteins --version uniprot-2026_03-r3
 ```
 
 Code releases and data releases are deliberately independent, so pin a data

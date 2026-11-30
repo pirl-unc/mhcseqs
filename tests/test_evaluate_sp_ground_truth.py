@@ -198,7 +198,7 @@ def test_unlabelled_inference_set_is_complete_eligible_and_disjoint():
     with open_text_file(UNLABELLED_OUTPUT) as handle:
         rows = list(csv.DictReader(handle))
 
-    assert len(rows) == 4483
+    assert len(rows) == 4482
     assert labelled_accessions.isdisjoint(row["accession"] for row in rows)
     assert all(row["sequence"].startswith("M") for row in rows)
     assert {(row["mhc_class"], row["chain"]) for row in rows} <= {
@@ -207,7 +207,7 @@ def test_unlabelled_inference_set_is_complete_eligible_and_disjoint():
         ("II", "beta"),
     }
     assert Counter(row["source_clade"] for row in rows) == {
-        "Mammalia": 1779,
+        "Mammalia": 1778,
         "Aves": 257,
         "Actinopterygii": 1778,
         "Lepidosauria": 312,
@@ -300,9 +300,9 @@ def test_parser_name_for_dispatch_maps_class_and_chain():
 
 def test_label_curation_audits_every_incomplete_row():
     curation = load_label_curation()
-    assert len(curation) == 283
-    assert sum(row["label_status"] == "curated" for row in curation.values()) == 266
-    assert sum(row["label_status"] == "excluded_non_mhc" for row in curation.values()) == 16
+    assert len(curation) == 305
+    assert sum(row["label_status"] == "curated" for row in curation.values()) == 286
+    assert sum(row["label_status"] == "excluded_non_mhc" for row in curation.values()) == 18
     assert sum(row["label_status"] == "unresolved" for row in curation.values()) == 1
     assert curation["A0A8D0CD71"]["mhc_class"] == "II"
     assert curation["A0A8D0CD71"]["chain"] == "alpha"
@@ -326,6 +326,20 @@ def test_enriched_ground_truth_contains_every_curation_decision():
 
     assert {accession for accession, row in curation.items() if row["disposition"] != "include"}.isdisjoint(enriched)
     assert {accession for accession, row in curation.items() if row["disposition"] == "include"} - set(enriched) == {
+        "A0A8C6GVU5",
+        "D7PC00",
+        "D7PC01",
+        "D7PC02",
+        "D7PC03",
+        "D7PC04",
+        "D7PC05",
+        "D7PC06",
+        "D7PC07",
+        "D7PC08",
+        "D7PC09",
+        "G3F1Q5",
+        "P79590",
+        "Q31291",
         "A0A093GBE9",
         "A0A094N606",
         "A0A2G9R3I4",
@@ -340,8 +354,8 @@ def test_enriched_ground_truth_contains_every_curation_decision():
         "Q7SZ32",
     }
     assert Counter(row["label_status"] for row in enriched.values()) == {
-        "gold": 14467,
-        "curated": 254,
+        "gold": 14461,
+        "curated": 260,
     }
     assert Counter(row["metadata_source"] for row in enriched.values()) == {
         "uniprot_corpus_artifact": 14531,

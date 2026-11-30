@@ -51,7 +51,7 @@ from scripts.sp_ground_truth_eligibility import GT_LABEL_CURATION_CSV, load_labe
 from scripts.sp_ground_truth_taxonomy import classification_from_taxonomy_row
 
 DATASET_NAME = "mhc-proteins"
-DATASET_REVISION = 2
+DATASET_REVISION = 3
 DATASET_SCHEMA_VERSION = 1
 DATASET_FILENAME = "mhc-proteins-{version}.csv.gz"
 MANIFEST_FILENAME = "mhc-proteins-{version}.manifest.json"

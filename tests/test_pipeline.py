@@ -1625,3 +1625,30 @@ def test_reference_boundaries_and_reconstructed_mouse_source():
     assert refs["A0A851WUN8"]["has_signal_peptide"] == ""
     mouse = next(row for row in load_mouse_h2_references() if row["two_field_allele"] == "H2-K*bm8")
     assert (mouse["source"], mouse["source_id"]) == ("reconstructed", "PDB:2CLZ")
+
+
+def test_verified_catalog_identities_recover_class_ii_domains(tmp_path, monkeypatch):
+    from mhcseqs import pipeline
+    from mhcseqs.datafiles import open_text_file
+    from scripts.sp_ground_truth_eligibility import load_label_curation
+
+    decisions = {a: row for a, row in load_label_curation().items() if row.get("catalog_identity") == "verified"}
+    with open_text_file(pipeline._DIVERSE_MHC_CSV) as handle:
+        selected = [row for row in csv.DictReader(handle) if row["uniprot_accession"] in decisions]
+    fixture = tmp_path / "diverse.csv"
+    with fixture.open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(selected[0]))
+        writer.writeheader()
+        writer.writerows(selected)
+    monkeypatch.setattr(pipeline, "_DIVERSE_MHC_CSV", fixture)
+    loaded = {row["source_id"]: row for row in pipeline.load_diverse_mhc_references()}
+    assert set(loaded) == {a for a, row in decisions.items() if row["disposition"] == "include"}
+    for accession, row in loaded.items():
+        assert (row["mhc_class"], row["chain"]) == ("II", decisions[accession]["chain"])
+        record = pipeline.parse_domain_record(
+            row["sequence"], mhc_class=row["mhc_class"], chain=row["chain"], gene=row["gene"], allele=row["two_field_allele"], species=row["species"]
+        )
+        if accession in {"C1BW82", "C1BZV0", "Q31291"} or accession in {f"D7PC0{i}" for i in range(10)}:
+            assert record.ok and record.groove_seq
+        if accession in {"B2CC08", "B2CC09", "B2CC10"}:
+            assert record.groove2 and not record.groove1
