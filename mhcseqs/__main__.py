@@ -7,7 +7,7 @@ Usage:
     mhcseqs data list [--details]
     mhcseqs data install catalog [--version VERSION] [--include-raw] [--force]
     mhcseqs data install mhc-proteins [--version VERSION] [--with-sources] [--force]
-    mhcseqs data path catalog [--json]
+    mhcseqs data path catalog [--version VERSION] [--json]
     mhcseqs data path mhc-proteins [--version VERSION]
     mhcseqs data refresh [--source imgt_hla|ipd_mhc]
     mhcseqs data clear [--source ...] [--built | --built-only]
@@ -36,7 +36,6 @@ LOOKUP_FORMATS = ("text", "csv", "tsv", "json", "fasta")
 SOURCE_KEYS = ("imgt_hla", "ipd_mhc")
 CATALOG_DATASET_NAME = "catalog"
 MHC_PROTEIN_DATASET_NAME = "mhc-proteins"
-_FULL_SEQS_FILENAME = "mhc-full-seqs.csv"
 
 _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "default_data_dir": (".", "default_data_dir"),
@@ -99,33 +98,15 @@ def _manifest_dataset_versions() -> list[str]:
         return []
 
 
-def _find_local_full_seqs_csv(output_dir: Path | None = None) -> Path | None:
-    """Locate a local built mhc-full-seqs.csv without importing heavy dependencies."""
-    candidates: list[Path] = []
-    if output_dir is not None:
-        candidates.append(Path(output_dir) / _FULL_SEQS_FILENAME)
-    candidates.append(Path.cwd() / _FULL_SEQS_FILENAME)
-    env_dir = os.environ.get("MHCSEQS_DATA", "").strip()
-    if env_dir:
-        candidates.append(Path(env_dir).expanduser() / _FULL_SEQS_FILENAME)
-    else:
-        xdg = os.environ.get("XDG_CACHE_HOME", "").strip()
-        base = Path(xdg).expanduser() if xdg else Path.home() / ".cache"
-        candidates.append(base / "mhcseqs" / _FULL_SEQS_FILENAME)
-    for path in candidates:
-        if path.is_file():
-            return path
-    return None
-
-
 def complete_lookup_allele(prefix: str, parsed_args: Any = None, **kwargs: Any) -> list[str]:
     """Complete allele names locally from a built mhc-full-seqs.csv when available.
 
     Never touches the network and caps returned matches for snappy Tab completion.
     """
     output_dir = getattr(parsed_args, "output_dir", None) if parsed_args is not None else None
-    csv_path = _find_local_full_seqs_csv(output_dir)
-    if csv_path is None:
+    try:
+        csv_path = _resolve("find_csv")(_resolve("FULL_SEQS_CSV"), search_dir=output_dir)
+    except FileNotFoundError:
         return []
     needle = prefix.upper()
     matches: list[str] = []
@@ -650,7 +631,10 @@ def cmd_data(args):
     if action == "path":
         if args.dataset == CATALOG_DATASET_NAME:
             catalog_error = _resolve("CatalogError")
+            from .catalog import _normalize_release_version
+
             try:
+                requested = _normalize_release_version(args.version) if args.version is not None else None
                 cpaths = _resolve("validate_catalog")(data_dir=dd)
             except catalog_error as exc:
                 print(
@@ -658,6 +642,10 @@ def cmd_data(args):
                     f"Install it with 'mhcseqs data install {CATALOG_DATASET_NAME}' or build locally with 'mhcseqs build'.",
                     file=sys.stderr,
                 )
+                sys.exit(1)
+            if requested is not None and cpaths.version != requested:
+                installed = f"v{cpaths.version}" if cpaths.version else "an unversioned local build"
+                print(f"Requested catalog v{requested}, but the cache contains {installed}.", file=sys.stderr)
                 sys.exit(1)
             if json_output:
                 print(
@@ -779,7 +767,7 @@ def build_parser() -> tuple[HelpArgumentParser, HelpArgumentParser]:
         "--output-dir",
         type=Path,
         default=None,
-        help="Directory searched first for built CSVs (before CWD and resolved mhcseqs data dir)",
+        help="Directory searched first for built CSVs (before the resolved mhcseqs data dir)",
     )
     lookup_parser.add_argument(
         "--format",

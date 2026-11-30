@@ -603,8 +603,8 @@ def lookup(
     mutations : sequence of str, optional
         Point mutations such as ``"K66A"`` to apply to the looked-up sequence.
     search_dir : str, optional
-        Directory searched first for ``mhc-full-seqs.csv``, before the current
-        directory, :func:`default_data_dir`, and the package's parent directory.
+        Directory searched first for ``mhc-full-seqs.csv``, before the resolved
+        mhcseqs data directory.
 
     Returns
     -------
