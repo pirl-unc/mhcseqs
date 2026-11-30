@@ -54,8 +54,11 @@ from scripts.sp_corpus_artifacts import (
 )
 from scripts.sp_ground_truth_eligibility import (
     GT_LABEL_CURATION_CSV,
-    load_label_curation,
+    load_benchmark_label_curation,
     resolve_mhc_label,
+)
+from scripts.sp_ground_truth_eligibility import (
+    load_label_curation as load_label_curation,
 )
 from scripts.sp_ground_truth_taxonomy import classification_from_taxonomy_row
 
@@ -402,7 +405,7 @@ def main(argv: list[str] | None = None) -> None:
     args = _parse_args(argv)
 
     gt_rows = _read_csv(args.raw)
-    label_curation = load_label_curation(args.label_curation)
+    label_curation = load_benchmark_label_curation(args.label_curation)
     artifacts = _load_artifact_metadata(args.data_dir)
     taxonomy = taxonomy_by_id(args.data_dir)
 

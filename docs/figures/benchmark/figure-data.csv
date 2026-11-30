@@ -1,0 +1,27 @@
+panel,measure,count,denominator
+1A,IPD-IMGT/HLA,26565,56670
+1A,UniProt,20227,56670
+1A,IPD-MHC,9775,56670
+1A,GenBank,102,56670
+1A,Reconstructed,1,56670
+1B,Candidate collection / UniProtKB,55516,55719
+1B,Candidate collection / UniSave,203,55719
+1B,Frozen positives / UniProtKB,14531,14721
+1B,Frozen positives / UniSave,190,14721
+2A,Included,46019,55719
+2A,Unresolved,8188,55719
+2A,Excluded as non-MHC,1512,55719
+2B,Source candidates,55719,55719
+2B,After fragment filter,29119,55719
+2B,After length filter,25102,55719
+2B,After class / chain filter,20401,55719
+2B,Eligible for either cohort,19203,55719
+3A,I alpha / exact,6896,8564
+3A,I alpha / within two,7244,8564
+3A,II alpha / exact,2120,2530
+3A,II alpha / within two,2250,2530
+3A,II beta / exact,3000,3627
+3A,II beta / within two,3314,3627
+3B,"Zero, parsed",14183,14721
+3B,"Zero, abstained",496,14721
+3B,Positive call,42,14721

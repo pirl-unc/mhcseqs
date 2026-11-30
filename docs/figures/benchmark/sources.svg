@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="604.8pt" height="270pt" viewBox="0 0 604.8 270" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.11.2, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 270
+L 604.8 270
+L 604.8 0
+L 0 0
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 24.192 84.105
+L 278.208 84.105
+L 278.208 77.895
+L 24.192 77.895
+z
+" clip-path="url(#p12471c738a)" style="fill: #e4ecec"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 24.192 84.105
+L 143.266202 84.105
+L 143.266202 77.895
+L 24.192 77.895
+z
+" clip-path="url(#p12471c738a)" style="fill: #087d79"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 24.192 124.605
+L 278.208 124.605
+L 278.208 118.395
+L 24.192 118.395
+z
+" clip-path="url(#p12471c738a)" style="fill: #e4ecec"/>
+   </g>
+   <g id="patch_5">
+    <path d="M 24.192 124.605
+L 114.856931 124.605
+L 114.856931 118.395
+L 24.192 118.395
+z
+" clip-path="url(#p12471c738a)" style="fill: #087d79"/>
+   </g>
+   <g id="patch_6">
+    <path d="M 24.192 165.105
+L 278.208 165.105
+L 278.208 158.895
+L 24.192 158.895
+z
+" clip-path="url(#p12471c738a)" style="fill: #e4ecec"/>
+   </g>
+   <g id="patch_7">
+    <path d="M 24.192 165.105
+L 68.007183 165.105
+L 68.007183 158.895
+L 24.192 158.895
+z
+" clip-path="url(#p12471c738a)" style="fill: #087d79"/>
+   </g>
+   <g id="patch_8">
+    <path d="M 24.192 205.605
+L 278.208 205.605
+L 278.208 199.395
+L 24.192 199.395
+z
+" clip-path="url(#p12471c738a)" style="fill: #e4ecec"/>
+   </g>
+   <g id="patch_9">
+    <path d="M 24.192 205.605
+L 24.649202 205.605
+L 24.649202 199.395
+L 24.192 199.395
+z
+" clip-path="url(#p12471c738a)" style="fill: #087d79"/>
+   </g>
+   <g id="patch_10">
+    <path d="M 24.192 246.105
+L 278.208 246.105
+L 278.208 239.895
+L 24.192 239.895
+z
+" clip-path="url(#p12471c738a)" style="fill: #e4ecec"/>
+   </g>
+   <g id="patch_11">
+    <path d="M 24.192 246.105
+L 24.196482 246.105
+L 24.196482 239.895
+L 24.192 239.895
+z
+" clip-path="url(#p12471c738a)" style="fill: #087d79"/>
+   </g>
+   <g id="line2d_1">
+    <path d="M 302.4 248.4
+L 302.4 13.5
+" clip-path="url(#p12471c738a)" style="fill: none; stroke: #e4ecec; stroke-linecap: square"/>
+   </g>
+   <g id="text_1">
+    <text style="font-weight: 700; font-size: 13px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #192f40" x="24.192" y="22.436406" transform="rotate(-0 24.192 22.436406)">A   Catalog rows by selected source</text>
+   </g>
+   <g id="text_2">
+    <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #192f40" x="24.192" y="67.506875" transform="rotate(-0 24.192 67.506875)">IPD-IMGT/HLA</text>
+   </g>
+   <g id="text_3">
+    <text style="font-weight: 700; font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #192f40" x="278.208" y="67.260781" transform="rotate(-0 278.208 67.260781)">26,565</text>
+   </g>
+   <g id="text_4">
+    <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #192f40" x="24.192" y="108.488125" transform="rotate(-0 24.192 108.488125)">UniProt</text>
+   </g>
+   <g id="text_5">
+    <text style="font-weight: 700; font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #192f40" x="278.208" y="107.760781" transform="rotate(-0 278.208 107.760781)">20,227</text>
+   </g>
+   <g id="text_6">
+    <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #192f40" x="24.192" y="148.899844" transform="rotate(-0 24.192 148.899844)">IPD-MHC</text>
+   </g>
+   <g id="text_7">
+    <text style="font-weight: 700; font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #192f40" x="278.208" y="148.256094" transform="rotate(-0 278.208 148.256094)">9,775</text>
+   </g>
+   <g id="text_8">
+    <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #192f40" x="24.192" y="189.488125" transform="rotate(-0 24.192 189.488125)">GenBank</text>
+   </g>
+   <g id="text_9">
+    <text style="font-weight: 700; font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #192f40" x="278.208" y="189.399844" transform="rotate(-0 278.208 189.399844)">102</text>
+   </g>
+   <g id="text_10">
+    <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #192f40" x="24.192" y="229.988125" transform="rotate(-0 24.192 229.988125)">Reconstructed</text>
+   </g>
+   <g id="text_11">
+    <text style="font-weight: 700; font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #192f40" x="278.208" y="229.905312" transform="rotate(-0 278.208 229.905312)">1</text>
+   </g>
+   <g id="text_12">
+    <text style="font-weight: 700; font-size: 13px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #192f40" x="326.592" y="23.746562" transform="rotate(-0 326.592 23.746562)">B   Benchmark source records</text>
+   </g>
+   <g id="text_13">
+    <text style="font-weight: 700; font-size: 11px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #192f40" x="326.592" y="67.550937" transform="rotate(-0 326.592 67.550937)">Candidate collection</text>
+   </g>
+   <g id="text_14">
+    <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #192f40" x="326.592" y="93.667969" transform="rotate(-0 326.592 93.667969)">55,516 UniProtKB  +  203 UniSave</text>
+   </g>
+   <g id="text_15">
+    <text style="font-weight: 700; font-size: 11px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #192f40" x="326.592" y="147.485313" transform="rotate(-0 326.592 147.485313)">Frozen positives</text>
+   </g>
+   <g id="text_16">
+    <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #192f40" x="326.592" y="174.667969" transform="rotate(-0 326.592 174.667969)">14,531 UniProtKB  +  190 UniSave</text>
+   </g>
+   <g id="text_17">
+    <text style="font-size: 10px; font-family: 'DejaVu Sans'; fill: #536b75" transform="translate(326.592 217.159375)">UniSave supplies versioned records for</text>
+    <text style="font-size: 10px; font-family: 'DejaVu Sans'; fill: #536b75" transform="translate(326.592 231.159375)">accessions absent from the release query.</text>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="p12471c738a">
+   <rect x="0" y="0" width="604.8" height="270"/>
+  </clipPath>
+ </defs>
+</svg>
