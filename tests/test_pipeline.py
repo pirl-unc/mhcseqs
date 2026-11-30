@@ -1292,6 +1292,7 @@ def test_ok_groove_nterm_refinement_issue_200():
         d_pro,
     )
     assert row_pro["groove1"] == d_pro.groove1
+    assert int(row_pro["mature_start"]) > 0
 
     # 3. SP over-cut on leaderless Class II alpha (I3MG63) -> mature_start=0, groove1=78 aa
     i3mg63 = (
