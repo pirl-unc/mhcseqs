@@ -88,6 +88,12 @@ allele, with the structural decomposition added.
 | `signal_peptide_seq` | Residues before the mature start |
 | `is_null`, `is_questionable`, `is_pseudogene` | Allele status flags |
 
+B2M signal boundaries come from exact-sequence UniProtKB 2026_04 signal annotations.
+An empty raw signal field on a B2M reference means the curated boundary is unknown.
+The mouse `H2-K*bm8` precursor is reconstructed from UniProt P01901 with the four
+mature-chain substitutions recorded in `mouse_h2_sequences.csv`. PDB 2CLZ
+supports residues 22–300 of the precursor.
+
 ## Species categories
 
 `mhcseqs.normalize_species()` assigns a fine-grained class and

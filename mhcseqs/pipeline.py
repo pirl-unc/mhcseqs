@@ -312,6 +312,7 @@ def load_b2m_references() -> List[dict]:
             latin = get_latin_name(organism)
             category = row.get("species_category", "") or normalize_mhc_species(organism) or ""
             prefix = get_canonical_prefix(latin)
+            signal_end = row["signal_end"]
             rows.append(
                 {
                     "allele_raw": accession or allele_name,
@@ -327,9 +328,9 @@ def load_b2m_references() -> List[dict]:
                     "source_id": accession,
                     "seq_len": str(len(seq)),
                     "sequence": seq,
-                    "has_signal_peptide": "False",
-                    "signal_peptide_len": "",
-                    "signal_peptide_seq": "",
+                    "has_signal_peptide": "True" if signal_end else "",
+                    "signal_peptide_len": signal_end,
+                    "signal_peptide_seq": seq[: int(signal_end)] if signal_end else "",
                     "is_null": "False",
                     "is_questionable": "False",
                     "is_pseudogene": "False",
@@ -354,7 +355,7 @@ def load_mouse_h2_references() -> List[dict]:
             gene = row["gene"]
             mhc_class = row["mhc_class"]
             chain = row["chain"]
-            accession = row.get("uniprot_accession", "")
+            accession = row["source_id"]
             seq = row["sequence"]
             is_fragment = row.get("is_fragment", "False") == "True"
 
@@ -389,7 +390,7 @@ def load_mouse_h2_references() -> List[dict]:
                     "species": "Mus musculus",
                     "species_category": "murine",
                     "species_prefix": "H2",
-                    "source": "uniprot",
+                    "source": row["source"],
                     "source_id": accession,
                     "seq_len": str(len(seq)),
                     "sequence": seq,
@@ -1708,12 +1709,15 @@ def emit_full_row(
         return record
 
     raw_mature_start = groove.mature_start if groove and groove.ok else 0
-    mature_start = refine_signal_peptide(
-        seq,
-        raw_mature_start,
-        representative.get("species_category", ""),
-        groove.mhc_class if groove else representative.get("mhc_class", ""),
-    )
+    if representative.get("chain") == "B2M":
+        mature_start = int(representative.get("signal_peptide_len") or 0)
+    else:
+        mature_start = refine_signal_peptide(
+            seq,
+            raw_mature_start,
+            representative.get("species_category", ""),
+            groove.mhc_class if groove else representative.get("mhc_class", ""),
+        )
     # Never let SP refinement push the N-terminal groove segment further outside
     # its canonical domain length bounds than decompose_domains() already placed
     # it (e.g. resetting a valid non-Met/vertebrate mature_start back to 0 and
