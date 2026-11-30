@@ -527,7 +527,7 @@ MAX_LENGTH_BY_CLASS: dict[str, int] = {
 MAX_B2M_LENGTH = 200
 
 
-def curate_row(row: dict, min_length: int = 80) -> tuple[dict | None, Counter]:
+def curate_row(row: dict, min_length: int = 80, *, identity: dict | None = None) -> tuple[dict | None, Counter]:
     """Curate a single row from the raw diverse MHC download.
 
     Returns (curated_dict_or_None, stats) where stats tracks what happened.
@@ -544,7 +544,10 @@ def curate_row(row: dict, min_length: int = 80) -> tuple[dict | None, Counter]:
         stats["short"] += 1
         return None, stats
 
-    cls = classify_mhc(protein_name, gene_names)
+    if identity and identity["disposition"] == "exclude_non_mhc":
+        stats["excluded_identity"] += 1
+        return None, stats
+    cls = (identity["mhc_class"], identity["chain"]) if identity else classify_mhc(protein_name, gene_names)
     if cls is None:
         stats["unclassifiable"] += 1
         return None, stats
@@ -569,7 +572,7 @@ def curate_row(row: dict, min_length: int = 80) -> tuple[dict | None, Counter]:
     combined = f"{protein_name} {gene_names}"
     has_i = CLASS_I_PATTERN.search(combined)
     has_ii = CLASS_II_ALPHA_PATTERN.search(combined) or CLASS_II_BETA_PATTERN.search(combined)
-    if has_i and has_ii:
+    if has_i and has_ii and not identity:
         stats["ambiguous_class"] += 1
         return None, stats
 
@@ -642,7 +645,23 @@ def curate_row(row: dict, min_length: int = 80) -> tuple[dict | None, Counter]:
         "source_group": row.get("source_group", ""),
         "sequence": seq,
     }
+    if identity:
+        preserve_verified_identity(curated, identity)
     return curated, stats
+
+
+def preserve_verified_identity(row: dict, identity: dict) -> None:
+    """Retain a conflicting gene label as raw evidence, outside the allele identifier."""
+    from mhcseqs.pipeline import parse_diverse_gene_class
+    from mhcseqs.species import extract_latin_binomial
+
+    row["mhc_class"], row["chain"] = identity["mhc_class"], identity["chain"]
+    gene = row.get("gene", "")
+    parsed = parse_diverse_gene_class(gene, species=extract_latin_binomial(row["organism"])) if gene else None
+    if parsed and any(parsed.get(field) and parsed[field] != row[field] for field in ("mhc_class", "chain")):
+        row["raw_gene_label"] = row.get("raw_gene_label") or gene
+        row["gene_status"] = "conflicting"
+        row["gene"] = ""
 
 
 # ---------------------------------------------------------------------------
@@ -684,8 +703,11 @@ def main():
     kept = []
     stats = Counter()
 
+    from scripts.sp_ground_truth_eligibility import load_label_curation
+
+    identities = {key: value for key, value in load_label_curation().items() if value.get("catalog_identity") == "verified"}
     for r in raw_rows:
-        curated, row_stats = curate_row(r, min_length=args.min_length)
+        curated, row_stats = curate_row(r, min_length=args.min_length, identity=identities.get(r["uniprot_accession"]))
         stats.update(row_stats)
         if curated is not None:
             kept.append(curated)
