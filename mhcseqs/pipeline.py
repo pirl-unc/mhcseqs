@@ -1627,7 +1627,11 @@ def emit_full_row(
         if not record.ok or refined_start == record.mature_start:
             return record
 
-        if "imgt_trimmed_n_overhang" in record.flags or "imgt_recovered_upstream_alpha1" in record.flags:
+        if (
+            "imgt_trimmed_n_overhang" in record.flags
+            or "imgt_recovered_upstream_alpha1" in record.flags
+            or "imgt_recovered_class_ii_groove" in record.flags
+        ):
             return replace(record, mature_start=refined_start)
 
         old_start = record.mature_start
@@ -1713,7 +1717,11 @@ def emit_full_row(
     # protein, raw_len is too short while refined_len=raw_len+raw_mature_start
     # lands inside [lo, hi], so resetting to 0 is still allowed.
     if groove and groove.ok and raw_mature_start > 0 and mature_start != raw_mature_start:
-        if "imgt_trimmed_n_overhang" in groove.flags or "imgt_recovered_upstream_alpha1" in groove.flags:
+        if (
+            "imgt_trimmed_n_overhang" in groove.flags
+            or "imgt_recovered_upstream_alpha1" in groove.flags
+            or "imgt_recovered_class_ii_groove" in groove.flags
+        ):
             if mature_start == 0:
                 mature_start = raw_mature_start
         else:
