@@ -523,6 +523,54 @@ def _validate_class_i_fallback_selection(
                 flags=_flags_to_tuple((*selected.flags, "imgt_rejected_groove1")),
             )
 
+    if selected.status == "inferred_from_alpha3" and selected.groove1 and selected.groove2:
+        aln = align_groove_to_imgt(selected.groove1, selected.groove2, mhc_class="I")
+        sc1 = aln.alpha1.score if aln.alpha1 is not None else -999.0
+        sc2 = aln.alpha2.score if aln.alpha2 is not None else -999.0
+        if sc1 < _CLASS_I_OK_NO_IG_REJECT_SCORE and sc2 < -30.0:
+            aln_g2_a1 = align_groove_to_imgt(selected.groove2, "", mhc_class="I").alpha1
+            if aln_g2_a1 is not None and aln_g2_a1.score >= _CLASS_I_OK_NO_IG_KEEP_HALF_SCORE:
+                n_ov = len(aln_g2_a1.n_term_overhang)
+                c_ov = len(aln_g2_a1.c_term_overhang)
+                trimmed = selected.groove2[n_ov : len(selected.groove2) - c_ov]
+                g1 = trimmed if len(trimmed) >= 65 else selected.groove2
+                return replace(
+                    selected,
+                    mature_start=0,
+                    groove1=g1,
+                    groove1_len=len(g1),
+                    groove2="",
+                    groove2_len=0,
+                    groove_seq=g1,
+                    status="alpha1_only",
+                    anchor_type="imgt_rerouted_alpha1",
+                    flags=_flags_to_tuple((*selected.flags, "rerouted_exon3_deleted_alpha1")),
+                )
+            remaining = [c for c in candidates if c.status not in ("inferred_from_alpha3", "ok")]
+            if remaining:
+                return _validate_class_i_fallback_selection(_select_best_record_candidate(remaining), remaining)
+        elif sc1 < _CLASS_I_OK_NO_IG_REJECT_SCORE and sc2 >= _CLASS_I_OK_NO_IG_KEEP_HALF_SCORE:
+            return replace(
+                selected,
+                mature_start=0,
+                groove1="",
+                groove1_len=0,
+                groove_seq=selected.groove2,
+                status="alpha2_only",
+                anchor_type="imgt_trimmed_bogus_alpha1",
+                flags=_flags_to_tuple((*selected.flags, "imgt_rejected_groove1")),
+            )
+        elif sc1 >= _CLASS_I_OK_NO_IG_KEEP_HALF_SCORE and sc2 < _CLASS_I_OK_NO_IG_REJECT_SCORE:
+            return replace(
+                selected,
+                groove2="",
+                groove2_len=0,
+                groove_seq=selected.groove1,
+                status="alpha1_only",
+                anchor_type="imgt_trimmed_bogus_alpha2",
+                flags=_flags_to_tuple((*selected.flags, "imgt_rejected_groove2")),
+            )
+
     if selected.status == "alpha1_only" and selected.groove1:
         aln1 = align_groove_to_imgt(selected.groove1, "", mhc_class="I")
         sc1 = aln1.alpha1.score if aln1.alpha1 is not None else -999.0

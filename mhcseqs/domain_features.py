@@ -757,9 +757,15 @@ def infer_structural_domains(record: AlleleRecord) -> tuple[StructuralDomain, ..
         )
 
     # When an N-terminal overhang/propeptide precedes the extracted groove
-    # (e.g. imgt_trimmed_n_overhang or imgt_recovered_upstream_alpha1),
-    # advance cursor to the groove's true offset.
-    if ("imgt_trimmed_n_overhang" in record.flags or "imgt_recovered_upstream_alpha1" in record.flags) and record.sequence:
+    # (e.g. imgt_trimmed_n_overhang, imgt_recovered_upstream_alpha1,
+    # rerouted_exon3_deleted_alpha1, or imgt_rejected_groove1), advance
+    # cursor to the groove's true offset.
+    if (
+        "imgt_trimmed_n_overhang" in record.flags
+        or "imgt_recovered_upstream_alpha1" in record.flags
+        or "rerouted_exon3_deleted_alpha1" in record.flags
+        or "imgt_rejected_groove1" in record.flags
+    ) and record.sequence:
         first_groove = record.groove1 or record.groove2
         if first_groove:
             found = record.sequence.find(first_groove, mature_start)
