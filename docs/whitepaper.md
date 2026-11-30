@@ -6,13 +6,13 @@ Catalog v2.41.0 · Protein dataset uniprot-2026_03-r3 · Regeneration workflow v
 
 ### Abstract
 
-Where does the mature MHC chain begin, and which parts form the peptide-binding groove? mhcseqs locates the signal-peptide cleavage site and extracts groove-forming domains from the mature sequence. This paper benchmarks the cleavage step. A change in the name parser dropped two archived human proteins and admitted 98 new labelled candidates, changing the denominator for comparisons across releases.
+mhcseqs locates the start of mature MHC chains and extracts their groove-forming domains. This paper benchmarks signal-peptide cleavage. A change in the name parser dropped two archived human proteins and admitted 98 new labelled candidates, changing the denominator for comparisons across releases.
 
 We reconstructed historical cohort membership and recovered both Class I assignments from archived records. The workflow now regenerates four tables and checks every field. The evaluator matched the annotated cleavage site exactly for 12,016 of 14,721 precursors. After removing each annotated leader, it still called a signal peptide in 42 of the 14,721 mature-only controls.
 
-![Three MHC precursor chains run from N to C. Cleavage removes each signal peptide. In class I, teal α1 and purple α2 are on one heavy chain. In class II, teal α1 and purple β1 are on separate chains.](figures/benchmark/graphical-abstract.png)
+![Catalog intake by source and chain type: 79,779 records yield 56,670 representatives. An independent collection of 55,719 UniProtKB and UniSave candidates supplies 14,721 labelled precursors. Below, three chain maps show signal cleavage and the domains returned as groove1 and groove2.](figures/benchmark/graphical-abstract.png)
 
-**Graphical abstract.** mhcseqs locates signal-peptide cleavage and extracts the domains that form one peptide-binding groove. Class I supplies both domains (α1 and α2) on one heavy chain. Class II pairs α1 from the α chain with β1 from the β chain. The colors identify the extracted `groove1` and `groove2` regions in each sequence. The benchmark scores cleavage and checks for false signal calls on the mature chain. [Class I structure](https://www.rcsb.org/structure/1HLA) · [Class II structure](https://www.rcsb.org/structure/1DLH)
+**Graphical abstract.** Catalog counts are raw records by source and chain. β2m denotes β2-microglobulin. The benchmark uses a separate candidate pool. Removing each labelled precursor’s annotated leader yields one mature-only control. Teal and purple mark the extracted groove regions. [Class I structure](https://www.rcsb.org/structure/1HLA) · [Class II structure](https://www.rcsb.org/structure/1DLH)
 
 [Download the whitepaper (PDF)](whitepaper.pdf) · [Underlying figure counts (CSV)](figures/benchmark/figure-data.csv)
 
