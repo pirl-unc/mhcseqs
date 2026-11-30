@@ -6,13 +6,13 @@ Catalog v2.41.0 · Protein dataset uniprot-2026_03-r3 · Regeneration workflow v
 
 ### Abstract
 
-A signal-peptide predictor can appear to improve when a dependency changes which proteins enter its benchmark. We traced this effect in mhcseqs, a resource that curates major histocompatibility complex (MHC) sequences. Two archived human proteins lost their Class I assignments during enrichment with a newer name parser. Repeating selection across the entire source collection also admitted 98 additional labelled candidates. Both changes would alter the population against which later releases are judged.
+Where does the mature MHC chain begin, and which parts form the peptide-binding groove? mhcseqs locates the signal-peptide cleavage site and extracts groove-forming domains from the mature sequence. This paper benchmarks the cleavage step. A change in the name parser dropped two archived human proteins and admitted 98 new labelled candidates, changing the denominator for comparisons across releases.
 
-We reconstructed the original population from the release-pinned sources and historical software, recorded its accession membership, and verified two Class I assignments against versioned primary records. The current workflow regenerates four tables and checks every field. Applied to 14,721 annotated precursors, the production evaluator recovered the source boundary exactly for 12,016. It called a signal peptide in 42 of 14,721 paired mature-only controls. These results quantify agreement with source annotations and sensitivity to removal of the annotated leader.
+We reconstructed historical cohort membership and recovered both Class I assignments from archived records. The workflow now regenerates four tables and checks every field. The evaluator matched the annotated cleavage site exactly for 12,016 of 14,721 precursors. After removing each annotated leader, it still called a signal peptide in 42 of the 14,721 mature-only controls.
 
-![The graphical abstract shows archive records feeding an accession-level curation step and an annotated precursor paired with its mature-only control.](figures/benchmark/graphical-abstract.png)
+![Three MHC precursor chains run from N to C. Cleavage removes each signal peptide. In class I, teal α1 and purple α2 are on one heavy chain. In class II, teal α1 and purple β1 are on separate chains.](figures/benchmark/graphical-abstract.png)
 
-**Graphical abstract.** Each positive supplies one control. The upper strip retains the annotated leader (copper). Removing that prefix leaves the mature sequence (teal) in the lower strip. Source sequences, annotations and taxonomic metadata are read anew on each regeneration.
+**Graphical abstract.** mhcseqs locates signal-peptide cleavage and extracts the domains that form one peptide-binding groove. Class I supplies both domains (α1 and α2) on one heavy chain. Class II pairs α1 from the α chain with β1 from the β chain. The colors identify the extracted `groove1` and `groove2` regions in each sequence. The benchmark scores cleavage and checks for false signal calls on the mature chain. [Class I structure](https://www.rcsb.org/structure/1HLA) · [Class II structure](https://www.rcsb.org/structure/1DLH)
 
 [Download the whitepaper (PDF)](whitepaper.pdf) · [Underlying figure counts (CSV)](figures/benchmark/figure-data.csv)
 
