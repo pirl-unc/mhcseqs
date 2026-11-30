@@ -1756,6 +1756,11 @@ def emit_full_row(
 
                 if _dist_to_range(refined_len, lo, hi) > _dist_to_range(raw_len, lo, hi):
                     mature_start = raw_mature_start
+    if groove and groove.status == "alpha2_only" and mature_start > raw_mature_start:
+        # Refinement cannot move cleavage inside the retained alpha2 fragment.
+        first_residue = seq.find(groove.groove2, raw_mature_start)
+        if raw_mature_start <= first_residue < mature_start:
+            mature_start = raw_mature_start
     aligned_groove = _realign_domains_to_refined_start(groove, mature_start) if groove else None
     mature_seq = aligned_groove.mature_sequence if aligned_groove and aligned_groove.ok else (seq[mature_start:] if mature_start > 0 else seq)
 

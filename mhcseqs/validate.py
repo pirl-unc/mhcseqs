@@ -299,6 +299,35 @@ def _aa_composition_check(sequences: List[str], label: str) -> List[str]:
     return warnings
 
 
+_DOMAIN_COLUMNS = {
+    "g_alpha1": "groove1",
+    "g_alpha2": "groove2",
+    "g_beta1": "groove2",
+    "c1_alpha2": "ig_domain",
+    "c1_alpha3": "ig_domain",
+    "c1_beta2": "ig_domain",
+}
+
+
+def check_domain_spans(row: dict) -> list[str]:
+    """Verify that each reported groove and support interval reproduces its residues."""
+    sequence = row.get("sequence", "")
+    errors = []
+    for span in filter(None, row.get("domain_spans", "").split(";")):
+        role, _, interval = span.partition(":")
+        column = _DOMAIN_COLUMNS.get(role)
+        if column:
+            start, _, end = interval.partition("-")
+            if not (
+                start.isdecimal()
+                and end.isdecimal()
+                and 1 <= int(start) <= int(end) <= len(sequence)
+                and sequence[int(start) - 1 : int(end)] == row.get(column)
+            ):
+                errors.append(f"{row.get('two_field_allele')}: {span} disagrees with {column}")
+    return errors
+
+
 def validate_release_artifact_counts(
     raw_csv: Path,
     full_csv: Path,
@@ -330,8 +359,10 @@ def validate_release_artifact_counts(
             if row.get("species") == "Homo sapiens":
                 counts["raw_human"] += 1
 
+    span_errors = []
     with open(full_csv, "r", encoding="utf-8") as f:
         for row in csv.DictReader(f):
+            span_errors.extend(check_domain_spans(row))
             counts["full_total"] += 1
             if row.get("is_functional") != "True":
                 continue
@@ -345,7 +376,7 @@ def validate_release_artifact_counts(
 
     required = minimums or MIN_RELEASE_ARTIFACT_COUNTS
     errors = [f"{name}={counts[name]:,} is below the release minimum of {minimum:,}" for name, minimum in required.items() if counts[name] < minimum]
-    return errors, dict(counts)
+    return errors + span_errors, dict(counts)
 
 
 # ---------------------------------------------------------------------------
