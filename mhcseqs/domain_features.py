@@ -756,32 +756,17 @@ def infer_structural_domains(record: AlleleRecord) -> tuple[StructuralDomain, ..
             evidence=("signal_peptide_boundary",),
         )
 
-    # When an N-terminal overhang/propeptide precedes the extracted groove
-    # (e.g. imgt_trimmed_n_overhang, imgt_recovered_upstream_alpha1,
-    # rerouted_exon3_deleted_alpha1, or imgt_rejected_groove1), advance
-    # cursor to the groove's true offset.
-    if (
-        any(
-            flag in record.flags
-            for flag in (
-                "imgt_trimmed_n_overhang",
-                "imgt_recovered_upstream_alpha1",
-                "imgt_recovered_class_ii_groove",
-                "imgt_recovered_class_i_groove",
-                "imgt_realigned_shifted_groove",
-                "rerouted_exon3_deleted_alpha1",
-                "imgt_rejected_groove1",
-            )
-        )
-        and record.sequence
-    ):
-        first_groove = record.groove1 or record.groove2
-        if first_groove:
-            found = record.sequence.find(first_groove, mature_start)
-            if found >= mature_start:
-                cursor = found
+    def domain_start(segment: str, cursor: int) -> int:
+        # A partial parse may omit residues before or between retained domains.
+        # Length-only records still use the ordered grammar.
+        if record.sequence and segment:
+            start = record.sequence.find(segment, cursor)
+            if start >= 0:
+                return start
+        return cursor
 
     if record.mhc_class == "I":
+        cursor = domain_start(record.groove1, cursor)
         _append_domain(
             domains,
             total_len=total_len,
@@ -793,6 +778,7 @@ def infer_structural_domains(record: AlleleRecord) -> tuple[StructuralDomain, ..
             evidence=("peptide_binding_module", "junction_scored"),
         )
         cursor += record.groove1_len
+        cursor = domain_start(record.groove2, cursor)
         groove2_evidence = ["peptide_binding_module"]
         if record.anchor_type == "alpha2_cys":
             groove2_evidence.append("g_domain_anchor")
@@ -810,6 +796,7 @@ def infer_structural_domains(record: AlleleRecord) -> tuple[StructuralDomain, ..
             evidence=groove2_evidence,
         )
         cursor += record.groove2_len
+        cursor = domain_start(record.ig_domain, cursor)
         ig_evidence = ["c_like_support_domain"]
         ig_evidence.extend(_cys_evidence("c_like", record.secondary_cys1, record.secondary_cys2))
         if record.anchor_type == "alpha3_cys":
@@ -826,6 +813,7 @@ def infer_structural_domains(record: AlleleRecord) -> tuple[StructuralDomain, ..
         )
         cursor += record.ig_domain_len
     elif record.chain == "alpha":
+        cursor = domain_start(record.groove1, cursor)
         _append_domain(
             domains,
             total_len=total_len,
@@ -837,6 +825,7 @@ def infer_structural_domains(record: AlleleRecord) -> tuple[StructuralDomain, ..
             evidence=("peptide_binding_module", "bounded_by_c_like_anchor"),
         )
         cursor += record.groove1_len
+        cursor = domain_start(record.ig_domain, cursor)
         ig_evidence = ["c_like_support_domain", "c_like_anchor"]
         ig_evidence.extend(_cys_evidence("c_like", record.anchor_cys1, record.anchor_cys2))
         _append_domain(
@@ -851,6 +840,7 @@ def infer_structural_domains(record: AlleleRecord) -> tuple[StructuralDomain, ..
         )
         cursor += record.ig_domain_len
     elif record.chain == "beta":
+        cursor = domain_start(record.groove2, cursor)
         groove_evidence = ["peptide_binding_module"]
         if record.anchor_type == "beta1_cys":
             groove_evidence.append("g_domain_anchor")
@@ -871,6 +861,7 @@ def infer_structural_domains(record: AlleleRecord) -> tuple[StructuralDomain, ..
             evidence=groove_evidence,
         )
         cursor += record.groove2_len
+        cursor = domain_start(record.ig_domain, cursor)
         ig_evidence = ["c_like_support_domain"]
         if record.anchor_type == "beta2_cys":
             ig_evidence.append("c_like_anchor")
@@ -887,6 +878,7 @@ def infer_structural_domains(record: AlleleRecord) -> tuple[StructuralDomain, ..
         )
         cursor += record.ig_domain_len
 
+    cursor = domain_start(record.tail, cursor)
     tail_end = min(total_len, cursor + record.tail_len)
     if tail_end > cursor:
         tm_start, tm_end = _find_tm_span(record.tail, raw_start=cursor)

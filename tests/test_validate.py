@@ -494,3 +494,24 @@ def test_check_groove_row_partial_fragments_and_pseudogenes():
         "groove2": "A" * 93,
     }
     assert check_groove_row(pseudo) == []
+
+
+def test_domain_spans_use_raw_positions_across_gaps():
+    from mhcseqs.domain_types import AlleleRecord
+    from mhcseqs.validate import check_domain_spans
+
+    record = AlleleRecord(
+        sequence="ZZAAQQBBBZCC",
+        mhc_class="I",
+        chain="alpha",
+        groove1="AA",
+        groove1_len=2,
+        groove2="BBB",
+        groove2_len=3,
+        ig_domain="CC",
+        ig_domain_len=2,
+    )
+    row = dict(sequence=record.sequence, domain_spans=record.domain_spans, groove1="AA", groove2="BBB", ig_domain="CC")
+    assert record.domain_spans == "g_alpha1:3-4;g_alpha2:7-9;c1_alpha3:11-12"
+    assert check_domain_spans(row) == []
+    assert check_domain_spans(dict(row, domain_spans="g_alpha2:5-7"))
