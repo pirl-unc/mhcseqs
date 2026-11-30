@@ -1,0 +1,3 @@
+accession,disposition,mhc_class,chain,label_status,evidence,source_version,source_url
+A0A4D6NYZ2,include,I,alpha,gold,HLA-A2 SLU with MHC I keyword and class I alpha-chain domains,UniSave 30,https://rest.uniprot.org/unisave/A0A4D6NYZ2?format=txt&versions=30
+D0V0C4,include,I,alpha,gold,HLA-A11 antigen A11.2 with MHC I keyword and class I alpha-chain domains,UniSave 88,https://rest.uniprot.org/unisave/D0V0C4?format=txt&versions=88

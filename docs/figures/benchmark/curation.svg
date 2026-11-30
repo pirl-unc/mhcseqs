@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="604.8pt" height="270pt" viewBox="0 0 604.8 270" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.11.2, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 270
+L 604.8 270
+L 604.8 0
+L 0 0
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 24.192 81.405
+L 272.16 81.405
+L 272.16 75.195
+L 24.192 75.195
+z
+" clip-path="url(#p12471c738a)" style="fill: #e4ecec"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 24.192 81.405
+L 228.991788 81.405
+L 228.991788 75.195
+L 24.192 75.195
+z
+" clip-path="url(#p12471c738a)" style="fill: #087d79"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 24.192 132.705
+L 272.16 132.705
+L 272.16 126.495
+L 24.192 126.495
+z
+" clip-path="url(#p12471c738a)" style="fill: #e4ecec"/>
+   </g>
+   <g id="patch_5">
+    <path d="M 24.192 132.705
+L 60.631311 132.705
+L 60.631311 126.495
+L 24.192 126.495
+z
+" clip-path="url(#p12471c738a)" style="fill: #087d79"/>
+   </g>
+   <g id="patch_6">
+    <path d="M 24.192 184.005
+L 272.16 184.005
+L 272.16 177.795
+L 24.192 177.795
+z
+" clip-path="url(#p12471c738a)" style="fill: #e4ecec"/>
+   </g>
+   <g id="patch_7">
+    <path d="M 24.192 184.005
+L 30.920901 184.005
+L 30.920901 177.795
+L 24.192 177.795
+z
+" clip-path="url(#p12471c738a)" style="fill: #087d79"/>
+   </g>
+   <g id="patch_8">
+    <path d="M 326.592 78.975
+L 583.632 78.975
+L 583.632 73.305
+L 326.592 73.305
+z
+" clip-path="url(#p12471c738a)" style="fill: #5a497d"/>
+   </g>
+   <g id="patch_9">
+    <path d="M 326.592 115.425
+L 460.92226 115.425
+L 460.92226 109.755
+L 326.592 109.755
+z
+" clip-path="url(#p12471c738a)" style="fill: #5a497d"/>
+   </g>
+   <g id="patch_10">
+    <path d="M 326.592 151.875
+L 442.391244 151.875
+L 442.391244 146.205
+L 326.592 146.205
+z
+" clip-path="url(#p12471c738a)" style="fill: #5a497d"/>
+   </g>
+   <g id="patch_11">
+    <path d="M 326.592 188.325
+L 420.704835 188.325
+L 420.704835 182.655
+L 326.592 182.655
+z
+" clip-path="url(#p12471c738a)" style="fill: #5a497d"/>
+   </g>
+   <g id="patch_12">
+    <path d="M 326.592 224.775
+L 415.178283 224.775
+L 415.178283 219.105
+L 326.592 219.105
+z
+" clip-path="url(#p12471c738a)" style="fill: #5a497d"/>
+   </g>
+   <g id="line2d_1">
+    <path d="M 302.4 248.4
+L 302.4 13.5
+" clip-path="url(#p12471c738a)" style="fill: none; stroke: #e4ecec; stroke-linecap: square"/>
+   </g>
+   <g id="text_1">
+    <text style="font-weight: 700; font-size: 13px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #192f40" x="24.192" y="22.436406" transform="rotate(-0 24.192 22.436406)">A   Protein identity decisions</text>
+   </g>
+   <g id="text_2">
+    <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #192f40" x="24.192" y="65.288125" transform="rotate(-0 24.192 65.288125)">Included</text>
+   </g>
+   <g id="text_3">
+    <text style="font-weight: 700; font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #192f40" x="272.16" y="64.560781" transform="rotate(-0 272.16 64.560781)">46,019</text>
+   </g>
+   <g id="text_4">
+    <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #192f40" x="24.192" y="116.588125" transform="rotate(-0 24.192 116.588125)">Unresolved</text>
+   </g>
+   <g id="text_5">
+    <text style="font-weight: 700; font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #192f40" x="272.16" y="115.860781" transform="rotate(-0 272.16 115.860781)">8,188</text>
+   </g>
+   <g id="text_6">
+    <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #192f40" x="24.192" y="167.888125" transform="rotate(-0 24.192 167.888125)">Excluded as non-MHC</text>
+   </g>
+   <g id="text_7">
+    <text style="font-weight: 700; font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #192f40" x="272.16" y="167.160781" transform="rotate(-0 272.16 167.160781)">1,512</text>
+   </g>
+   <g id="text_8">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; fill: #536b75" transform="translate(24.192 228.796172)">All 55,719 candidate records retain</text>
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; fill: #536b75" transform="translate(24.192 240.983437)">their source identity in the r3 dataset.</text>
+   </g>
+   <g id="text_9">
+    <text style="font-weight: 700; font-size: 13px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #192f40" x="326.592" y="23.746562" transform="rotate(-0 326.592 23.746562)">B   Historical SP cohort selection</text>
+   </g>
+   <g id="text_10">
+    <text style="font-size: 9.6px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #192f40" x="326.592" y="65.679" transform="rotate(-0 326.592 65.679)">Source candidates</text>
+   </g>
+   <g id="text_11">
+    <text style="font-weight: 700; font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #192f40" x="585.4464" y="65.096094" transform="rotate(-0 585.4464 65.096094)">55,719</text>
+   </g>
+   <g id="text_12">
+    <text style="font-size: 9.6px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #192f40" x="326.592" y="101.199" transform="rotate(-0 326.592 101.199)">After fragment filter</text>
+   </g>
+   <g id="text_13">
+    <text style="font-weight: 700; font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #192f40" x="585.4464" y="101.550781" transform="rotate(-0 585.4464 101.550781)">29,119</text>
+   </g>
+   <g id="text_14">
+    <text style="font-size: 9.6px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #192f40" x="326.592" y="137.649" transform="rotate(-0 326.592 137.649)">After length filter</text>
+   </g>
+   <g id="text_15">
+    <text style="font-weight: 700; font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #192f40" x="585.4464" y="138.000781" transform="rotate(-0 585.4464 138.000781)">25,102</text>
+   </g>
+   <g id="text_16">
+    <text style="font-size: 9.6px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #192f40" x="326.592" y="174.65175" transform="rotate(-0 326.592 174.65175)">After class / chain filter</text>
+   </g>
+   <g id="text_17">
+    <text style="font-weight: 700; font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #192f40" x="585.4464" y="174.450781" transform="rotate(-0 585.4464 174.450781)">20,401</text>
+   </g>
+   <g id="text_18">
+    <text style="font-size: 9.6px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #192f40" x="326.592" y="210.549" transform="rotate(-0 326.592 210.549)">Eligible for either cohort</text>
+   </g>
+   <g id="text_19">
+    <text style="font-weight: 700; font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #192f40" x="585.4464" y="210.900781" transform="rotate(-0 585.4464 210.900781)">19,203</text>
+   </g>
+   <g id="text_20">
+    <text style="font-weight: 700; font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #192f40" x="326.592" y="247.439063" transform="rotate(-0 326.592 247.439063)">14,721 labelled  +  4,482 unlabelled</text>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="p12471c738a">
+   <rect x="0" y="0" width="604.8" height="270"/>
+  </clipPath>
+ </defs>
+</svg>

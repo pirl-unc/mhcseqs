@@ -220,3 +220,7 @@ The release manifest pins source queries, releases, byte counts, SHA-256
 digests, model hashes, schema, and output distributions. UniProt-derived data
 is redistributed under [CC BY 4.0](https://www.uniprot.org/help/license/) with
 attribution to the UniProt Consortium.
+
+## Frozen benchmark regeneration
+
+From a source checkout, run `python -m scripts.regenerate_sp_benchmark` to install the pinned r3 evidence and check all four tables using the current parser. See the [benchmark whitepaper](whitepaper.md) for cohort definitions, figures and reproduction instructions.

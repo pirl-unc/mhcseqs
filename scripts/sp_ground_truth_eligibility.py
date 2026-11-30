@@ -42,6 +42,12 @@ def load_label_curation(path: Path = GT_LABEL_CURATION_CSV) -> dict[str, dict[st
     return result
 
 
+def load_benchmark_label_curation(path: Path = GT_LABEL_CURATION_CSV) -> dict[str, dict[str, str]]:
+    """Include the archived name decisions specific to the frozen SP benchmark."""
+    archive = load_label_curation(ROOT / "data" / "sp_benchmark_archive_labels.csv")
+    return {**archive, **load_label_curation(path)}
+
+
 def resolve_mhc_label(
     row: dict[str, str],
     curation: dict[str, dict[str, str]],

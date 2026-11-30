@@ -91,3 +91,11 @@ def test_explicit_accession_curation_still_takes_precedence(source_rows, disposi
     label = eligibility.resolve_mhc_protein_label(source_rows["P33076"], {"P33076": decision})
     assert label.disposition == disposition
     assert label.label_status == "curated"
+
+
+@pytest.mark.parametrize("accession", ["A0A4D6NYZ2", "D0V0C4"])
+def test_archive_decisions_are_specific_to_the_sp_benchmark(accession):
+    curation = eligibility.load_benchmark_label_curation()
+    assert accession not in eligibility.load_label_curation()
+    label = eligibility.resolve_mhc_label({"Entry": accession}, curation)
+    assert (label.mhc_class, label.chain, label.label_status, label.eligible) == ("I", "alpha", "gold", True)
