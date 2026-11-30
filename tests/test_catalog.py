@@ -297,6 +297,116 @@ def test_install_catalog_falls_back_when_release_has_no_manifest(tmp_path, monke
     assert paths.manifest is not None and paths.manifest.is_file()
     assert load_catalog(data_dir=cache_dir).get("HLA-A*02:01") is not None
 
+    # A legacy release with a confirmed absent report is still usable offline.
+    monkeypatch.setattr("mhcseqs.catalog._fetch_url", lambda *_: pytest.fail("unexpected download"))
+    assert install_catalog("2.14.0", data_dir=cache_dir) == paths
+
+
+@pytest.fixture
+def release_mirror(tmp_path):
+    def create(version, sequence):
+        root = tmp_path / version
+        root.mkdir()
+        (root / "mhc-full-seqs.csv").write_text(f"two_field_allele,sequence\nHLA-A*02:01,{sequence}\n")
+        (root / "mhc-seqs-raw.csv").write_text(f"allele_normalized,sequence\nHLA-A*02:01,{sequence}\n")
+        (root / "mhc-merge-report.txt").write_text(f"merge {version}\n")
+        (root / "mhc-validation-report.txt").write_text(f"validation {version}\n")
+        build_catalog_manifest(root, version, compress=False)
+        return root
+
+    return create
+
+
+@pytest.mark.parametrize("failure", ["checksum", "publish"])
+def test_failed_upgrade_preserves_installed_release(tmp_path, release_mirror, monkeypatch, failure):
+    cache = tmp_path / "cache"
+    first = release_mirror("1.0", "AAA")
+    second = release_mirror("2.0", "CCC")
+    paths = install_catalog("1.0", base_url=first.as_uri(), data_dir=cache, include_raw=True)
+    snapshot = {p: p.read_bytes() for p in (paths.manifest, paths.sequences, paths.raw, paths.merge_report, paths.validation_report)}
+    if failure == "checksum":
+        (second / paths.raw.name).write_text("truncated")
+        error, match = CatalogError, "byte count"
+    else:
+        replace = os.replace
+
+        def fail_manifest(source, destination):
+            if destination == paths.manifest:
+                raise OSError("cannot publish manifest")
+            return replace(source, destination)
+
+        monkeypatch.setattr(os, "replace", fail_manifest)
+        error, match = OSError, "cannot publish manifest"
+    with pytest.raises(error, match=match):
+        install_catalog("2.0", base_url=second.as_uri(), data_dir=cache, include_raw=True, include_reports=False)
+    assert validate_catalog(data_dir=cache) == paths
+    assert {p: p.read_bytes() for p in snapshot} == snapshot
+
+
+def test_version_switch_removes_stale_companions(tmp_path, release_mirror, monkeypatch, capsys):
+    cache = tmp_path / "cache"
+    monkeypatch.setenv("MHCSEQS_DATA", str(cache))
+    first = release_mirror("1.0", "AAA")
+    second = release_mirror("2.0", "CCC")
+    old = install_catalog("1.0", base_url=first.as_uri(), data_dir=cache, include_raw=True)
+    new = install_catalog("2.0", base_url=second.as_uri(), data_dir=cache, include_reports=False)
+    assert validate_catalog(data_dir=cache) == new
+    assert new.raw is new.merge_report is new.validation_report is None
+    assert all(not path.exists() for path in (old.raw, old.merge_report, old.validation_report))
+    main(["lookup", "HLA-A*02:01", "--format", "json"])
+    assert [row["sequence"] for row in json.loads(capsys.readouterr().out)] == ["CCC"]
+
+    # A cache produced by the older installer can already contain an unrecorded raw CSV.
+    old.raw.write_bytes((first / old.raw.name).read_bytes())
+    with pytest.raises(CatalogError, match="absent from the installed manifest"):
+        validate_catalog(data_dir=cache)
+    monkeypatch.setenv("OPENVAX_OFFLINE", "1")
+    assert install_catalog("2.0", data_dir=cache, include_reports=False) == new
+    assert not old.raw.exists()
+
+
+def test_cached_install_adds_reports_without_downloading_sequence(tmp_path, release_mirror):
+    release = release_mirror("1.0", "AAA")
+    cache = tmp_path / "cache"
+    initial = install_catalog("1.0", base_url=release.as_uri(), data_dir=cache, include_reports=False)
+    assert initial.merge_report is initial.validation_report is None
+    (release / initial.sequences.name).unlink()
+    complete = install_catalog("1.0", base_url=release.as_uri(), data_dir=cache)
+    assert complete.merge_report.read_text() == "merge 1.0\n"
+    assert complete.validation_report.read_text() == "validation 1.0\n"
+    assert validate_catalog(data_dir=cache) == complete
+
+
+def test_manifest_omits_unavailable_report_on_upgrade(tmp_path, release_mirror, monkeypatch):
+    cache = tmp_path / "cache"
+    first = release_mirror("1.0", "AAA")
+    second = release_mirror("2.0", "CCC")
+    missing = second / "mhc-merge-report.txt"
+    missing.unlink()
+    build_catalog_manifest(second, "2.0", compress=False)
+    install_catalog("1.0", base_url=first.as_uri(), data_dir=cache)
+    paths = install_catalog("2.0", base_url=second.as_uri(), data_dir=cache)
+    assert paths.merge_report is None and not (cache / missing.name).exists()
+    assert paths.validation_report.read_text() == "validation 2.0\n"
+    monkeypatch.setenv("OPENVAX_OFFLINE", "1")
+    assert install_catalog("2.0", data_dir=cache) == paths
+
+
+@pytest.mark.parametrize("attribute", ["raw", "merge_report", "validation_report", "sequences"])
+def test_verify_rejects_missing_installed_file(tmp_path, release_mirror, monkeypatch, capsys, attribute):
+    cache = tmp_path / "cache"
+    monkeypatch.setenv("MHCSEQS_DATA", str(cache))
+    release = release_mirror("1.0", "AAA")
+    paths = install_catalog("1.0", base_url=release.as_uri(), data_dir=cache, include_raw=True)
+    removed = getattr(paths, attribute)
+    removed.unlink()
+    with pytest.raises(SystemExit) as error:
+        main(["data", "verify", "--json"])
+    assert error.value.code == 1
+    payload = json.loads(capsys.readouterr().out)
+    assert not payload["ok"]
+    assert any(check["status"] == "corrupt" and removed.name in check["error"] for check in payload["checks"])
+
 
 def test_load_catalog_auto_install_and_validate_missing(tmp_path, monkeypatch):
     cache_dir = tmp_path / "empty-cache"
