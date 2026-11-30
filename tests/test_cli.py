@@ -745,6 +745,39 @@ def test_cli_argcomplete_lookup_allele_completer_is_local(tmp_path):
     assert completions == ["HLA-A*02:01", "HLA-A*02:06"]
 
 
+def test_lookup_completion_uses_shared_cache_and_explicit_output_dir(tmp_path):
+    cache = tmp_path / "shared" / "mhcseqs"
+    cache.mkdir(parents=True)
+    for directory, allele in ((cache, "HLA-A*02:01"), (tmp_path, "HLA-A*02:06")):
+        _write_full_seqs_csv(directory / "mhc-full-seqs.csv", [{"two_field_allele": allele}])
+    env = {"OPENVAX_DATA_CACHE": str(cache.parent), "MHCSEQS_DATA": "", "OPENVAX_OFFLINE": "1"}
+    assert _run_argcomplete('mhcseqs lookup "HLA-A*02', tmp_path, extra_env=env, cwd=tmp_path) == ["HLA-A*02:01"]
+    assert _run_argcomplete('mhcseqs lookup --output-dir . "HLA-A*02', tmp_path, extra_env=env, cwd=tmp_path) == ["HLA-A*02:06"]
+
+
+def test_data_path_catalog_checks_requested_version(tmp_path, monkeypatch, capsys):
+    from mhcseqs.catalog import build_catalog_manifest
+
+    monkeypatch.setenv("MHCSEQS_DATA", str(tmp_path))
+    csv_path = tmp_path / "mhc-full-seqs.csv"
+    _write_full_seqs_csv(csv_path, [{"two_field_allele": "HLA-A*02:01"}])
+    args = ["data", "path", "catalog", "--version"]
+    with pytest.raises(SystemExit) as exc:
+        main([*args, "1.0"])
+    assert exc.value.code == 1
+    captured = capsys.readouterr()
+    assert not captured.out and "unversioned" in captured.err
+
+    build_catalog_manifest(tmp_path, "2.0", compress=False)
+    main([*args, "v2.0", "--json"])
+    assert json.loads(capsys.readouterr().out)["sequences"] == str(csv_path)
+    with pytest.raises(SystemExit) as exc:
+        main([*args, "1.0", "--json"])
+    assert exc.value.code == 1
+    captured = capsys.readouterr()
+    assert not captured.out and "v1.0" in captured.err and "v2.0" in captured.err
+
+
 def test_cli_parser_import_avoids_heavy_modules():
     import subprocess
 
