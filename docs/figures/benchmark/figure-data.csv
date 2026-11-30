@@ -25,3 +25,23 @@ panel,measure,count,denominator
 3B,"Zero, parsed",14183,14721
 3B,"Zero, abstained",496,14721
 3B,Positive call,42,14721
+Graphical abstract / raw catalog,IPD-IMGT/HLA / I alpha,32247,79779
+Graphical abstract / raw catalog,IPD-IMGT/HLA / II alpha,2515,79779
+Graphical abstract / raw catalog,IPD-IMGT/HLA / II beta,12289,79779
+Graphical abstract / raw catalog,IPD-IMGT/HLA / B2M,0,79779
+Graphical abstract / raw catalog,UniProt / I alpha,10054,79779
+Graphical abstract / raw catalog,UniProt / II alpha,1585,79779
+Graphical abstract / raw catalog,UniProt / II beta,8318,79779
+Graphical abstract / raw catalog,UniProt / B2M,270,79779
+Graphical abstract / raw catalog,IPD-MHC / I alpha,7526,79779
+Graphical abstract / raw catalog,IPD-MHC / II alpha,1182,79779
+Graphical abstract / raw catalog,IPD-MHC / II beta,3690,79779
+Graphical abstract / raw catalog,IPD-MHC / B2M,0,79779
+Graphical abstract / raw catalog,GenBank / I alpha,70,79779
+Graphical abstract / raw catalog,GenBank / II alpha,16,79779
+Graphical abstract / raw catalog,GenBank / II beta,16,79779
+Graphical abstract / raw catalog,GenBank / B2M,0,79779
+Graphical abstract / raw catalog,Reconstructed / I alpha,1,79779
+Graphical abstract / raw catalog,Reconstructed / II alpha,0,79779
+Graphical abstract / raw catalog,Reconstructed / II beta,0,79779
+Graphical abstract / raw catalog,Reconstructed / B2M,0,79779
