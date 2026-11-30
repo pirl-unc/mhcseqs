@@ -99,11 +99,11 @@ the version lock before parsing or yielding rows:
 ```python
 import mhcseqs
 
-rows = mhcseqs.iter_mhc_protein_records(version="uniprot-2026_03-r2")
+rows = mhcseqs.iter_mhc_protein_records(version="uniprot-2026_03-r3")
 first = next(rows)
 
-all_rows = mhcseqs.load_mhc_protein_records(version="uniprot-2026_03-r2")
-df = mhcseqs.load_mhc_protein_dataframe(version="uniprot-2026_03-r2")
+all_rows = mhcseqs.load_mhc_protein_records(version="uniprot-2026_03-r3")
+df = mhcseqs.load_mhc_protein_dataframe(version="uniprot-2026_03-r3")
 ```
 
 For read-only/shared deployments, preinstall the cache and retain its sibling

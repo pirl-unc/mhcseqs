@@ -133,7 +133,7 @@ candidate query. It is a source-complete record layer, distinct from both the
 56,440 representative IMGT/IPD build summarized above and the smaller
 signal-peptide benchmark derived from it.
 
-Install the default data version (`uniprot-2026_03-r2`) with:
+Install the default data version (`uniprot-2026_03-r3`) with:
 
 ```bash
 mhcseqs data install mhc-proteins
@@ -144,7 +144,7 @@ Code releases and data releases are deliberately independent. Pin a data
 version in automated work:
 
 ```bash
-mhcseqs data install mhc-proteins --version uniprot-2026_03-r2
+mhcseqs data install mhc-proteins --version uniprot-2026_03-r3
 ```
 
 See [Python API](python-api.md#full-uniprot-protein-records) for streaming and
@@ -177,16 +177,21 @@ These full-dataset identity rules are separate from the stored SP benchmark's
 selection policy, so they do not silently change benchmark membership or prevent
 its offline enrichment.
 
+Revision r3 applies 22 accession-level identity decisions using the r2
+generator (mhcseqs 2.6.12 and mhcgnomes 3.41.0). It retains all 55,719 source
+records. It assigns the three grouper chains to Class II beta and excludes
+the Ly49I receptor and transactivator-like fragment from the MHC population.
+
 ### Reproducing the artifact offline
 
 To reproduce the records artifact offline, install the source bundle too:
 
 ```bash
-mhcseqs data install mhc-proteins --version uniprot-2026_03-r2 --with-sources
+mhcseqs data install mhc-proteins --version uniprot-2026_03-r3 --with-sources
 python scripts/build_mhc_protein_dataset.py \
-  --data-dir ~/.cache/mhcseqs/source-bundles/mhc-proteins/uniprot-2026_03-r2 \
-  --label-curation ~/.cache/mhcseqs/source-bundles/mhc-proteins/uniprot-2026_03-r2/sp_ground_truth_label_curation.csv \
-  --revision 2
+  --data-dir ~/.cache/mhcseqs/source-bundles/mhc-proteins/uniprot-2026_03-r3 \
+  --label-curation ~/.cache/mhcseqs/source-bundles/mhc-proteins/uniprot-2026_03-r3/sp_ground_truth_label_curation.csv \
+  --revision 3
 ```
 
 The builder publishes records and their manifest together. By default they go

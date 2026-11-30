@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import csv
 import re
+import sys
 from collections import Counter
 from pathlib import Path
 
@@ -703,6 +704,9 @@ def main():
     kept = []
     stats = Counter()
 
+    root = str(Path(__file__).resolve().parents[1])
+    if root not in sys.path:
+        sys.path.insert(0, root)
     from scripts.sp_ground_truth_eligibility import load_label_curation
 
     identities = {key: value for key, value in load_label_curation().items() if value.get("catalog_identity") == "verified"}
