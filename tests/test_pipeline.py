@@ -284,7 +284,7 @@ def test_mouse_h2_metadata():
         assert r["species"] == "Mus musculus"
         assert r["species_category"] == "murine"
         assert r["species_prefix"] == "H2"
-        assert r["source"] == "uniprot"
+        assert r["source"] == ("reconstructed" if r["two_field_allele"] == "H2-K*bm8" else "uniprot")
 
 
 def test_b2m_has_source_id():
@@ -1609,3 +1609,19 @@ def test_shifted_ok_grooves_and_class_i_missing_groove_issue_207():
     assert d_f6.status == "alpha2_only" and d_f6.groove1 == "" and d_f6.groove2_len == 92
     aln_f6 = align_groove_to_imgt(d_f6.groove1, d_f6.groove2, mhc_class="I")
     assert aln_f6.pan_class_fixed_seq[idx_h2_c11] == "C" and aln_f6.pan_class_fixed_seq[idx_h2_c74] == "C"
+
+
+def test_reference_boundaries_and_reconstructed_mouse_source():
+    from mhcseqs.pipeline import emit_full_row
+
+    refs = {row["source_id"]: row for row in load_b2m_references()}
+    for accession, boundary in [("P61769", 20), ("E2RN10", 27)]:
+        row = refs[accession]
+        assert row["signal_peptide_seq"] == row["sequence"][:boundary]
+        full = emit_full_row(row["two_field_allele"], row, "unique", row["sequence"], None)
+        assert int(full["mature_start"]) == boundary
+        assert full["mature_sequence"] == row["sequence"][boundary:]
+    assert refs["A0A850XU10"]["species_category"] == "bird"
+    assert refs["A0A851WUN8"]["has_signal_peptide"] == ""
+    mouse = next(row for row in load_mouse_h2_references() if row["two_field_allele"] == "H2-K*bm8")
+    assert (mouse["source"], mouse["source_id"]) == ("reconstructed", "PDB:2CLZ")
