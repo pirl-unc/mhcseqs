@@ -781,3 +781,25 @@ def test_catalog_inline_mhcgnomes_mutations_for_alleles_and_pairs():
     # Wrong wild-type residue raises ValueError instead of silently corrupting
     with pytest.raises(ValueError):
         cat.resolve_pair("HLA-DRA*01:01/DRB1*01:01 A30S mutant")
+
+
+def test_archived_uniprot_status_survives_catalog_loading(tmp_path):
+    from mhcseqs.pipeline import uniprot_provenance
+
+    historical = uniprot_provenance("uniprot", "H6TBI3", "X")
+    assert historical["source_uniparc_id"] == "UPI00024BEB09"
+    assert historical["source_status"] == "deleted"
+    assert historical["source_sequence_match"] == "different"
+    merged = uniprot_provenance("uniprot", "A0AC58NA91", "X")
+    assert merged["source_successor"] == "A0AC58NA90"
+    assert merged["source_successor_sequence_match"] == "different"
+    assert uniprot_provenance("genbank", "H6TBI3", "X") == {}
+
+    row = {"two_field_allele": "record", "sequence": "X", **historical}
+    path = tmp_path / "catalog.csv"
+    with path.open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(row))
+        writer.writeheader()
+        writer.writerow(row)
+    for catalog in (AlleleCatalog.from_rows([row]), AlleleCatalog.from_csv(path)):
+        assert catalog.entries[0].to_dict()["source_uniparc_id"] == "UPI00024BEB09"
