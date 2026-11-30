@@ -376,6 +376,7 @@ def decompose_class_i(
     )
     selected = _select_best_record_candidate(candidates)
     selected = _validate_class_i_fallback_selection(selected, candidates)
+    selected = _recover_class_i_alpha2_only_groove1(selected)
     selected = _refine_ok_groove_nterm_boundary(selected)
     return _apply_requested_mutations(selected, mutations)
 
@@ -757,6 +758,69 @@ def _refine_ok_groove_nterm_boundary(selected: AlleleRecord) -> AlleleRecord:
                     )
 
     return selected
+
+
+_ALPHA2_ONLY_UPSTREAM_MIN_IG = 80
+_ALPHA2_ONLY_UPSTREAM_MIN_POS = 85
+_ALPHA2_ONLY_UPSTREAM_WINDOW = 120
+_ALPHA2_ONLY_UPSTREAM_MIN_SCORE = 150.0
+_ALPHA2_ONLY_UPSTREAM_MAX_CMIS = 3
+
+
+def _recover_class_i_alpha2_only_groove1(selected: AlleleRecord) -> AlleleRecord:
+    """Lazily recover an intact Class I alpha1 groove on upstream-extended ``alpha2_only`` parses.
+
+    Full-length Class I proteins with long (60-210 aa) 5'-UTR, retained-intron, or
+    propeptide N-terminal extensions exceed the primary parser's ``MAX_PLAUSIBLE_SP + 100``
+    ceiling for ``alpha2_start`` and fall back to ``alpha2_only`` with ``groove1=""``.
+    When an ``alpha2_only`` record has an intact alpha3 Ig domain (``>= 80 aa``) and
+    ``>= 85 aa`` immediately upstream of ``groove2`` (<0.1% of Class I records), align
+    the upstream 120 aa window against ``G-ALPHA1`` and promote to ``ok`` only if a
+    complete, contiguous 80-100 aa alpha1 groove (score >= 150, zero C-terminal overhang
+    against ``groove2``, ``n_term_missing == 0``, ``c_term_missing <= 3``) is found.
+    """
+    if (
+        selected.status != "alpha2_only"
+        or selected.mhc_class != "I"
+        or selected.chain != "alpha"
+        or not selected.sequence
+        or not selected.groove2
+        or selected.ig_domain_len < _ALPHA2_ONLY_UPSTREAM_MIN_IG
+    ):
+        return selected
+
+    g2_pos = selected.sequence.find(selected.groove2)
+    if g2_pos < _ALPHA2_ONLY_UPSTREAM_MIN_POS:
+        return selected
+
+    win_start = max(0, g2_pos - _ALPHA2_ONLY_UPSTREAM_WINDOW)
+    win = selected.sequence[win_start:g2_pos]
+    aln = align_groove_to_imgt(win, "", mhc_class="I").alpha1
+    if aln is None:
+        return selected
+
+    if (
+        aln.score < _ALPHA2_ONLY_UPSTREAM_MIN_SCORE
+        or len(aln.c_term_overhang) > 0
+        or aln.n_term_missing > 0
+        or aln.c_term_missing > _ALPHA2_ONLY_UPSTREAM_MAX_CMIS
+    ):
+        return selected
+
+    n_ov = len(aln.n_term_overhang)
+    g1 = win[n_ov:]
+    if not (80 <= len(g1) <= 100):
+        return selected
+
+    return replace(
+        selected,
+        status="ok",
+        mature_start=0,
+        groove1=g1,
+        groove1_len=len(g1),
+        groove_seq=g1 + selected.groove2,
+        flags=_flags_to_tuple((*selected.flags, "imgt_recovered_upstream_alpha1")),
+    )
 
 
 def _validate_early_fallback(

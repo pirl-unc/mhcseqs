@@ -1627,7 +1627,7 @@ def emit_full_row(
         if not record.ok or refined_start == record.mature_start:
             return record
 
-        if "imgt_trimmed_n_overhang" in record.flags:
+        if "imgt_trimmed_n_overhang" in record.flags or "imgt_recovered_upstream_alpha1" in record.flags:
             return replace(record, mature_start=refined_start)
 
         old_start = record.mature_start
@@ -1712,28 +1712,32 @@ def emit_full_row(
     # boundary). When decompose_domains() over-predicted an SP on a mature-only
     # protein, raw_len is too short while refined_len=raw_len+raw_mature_start
     # lands inside [lo, hi], so resetting to 0 is still allowed.
-    if groove and groove.ok and raw_mature_start > 0 and mature_start != raw_mature_start and "imgt_trimmed_n_overhang" not in groove.flags:
-        if groove.mhc_class == "I":
-            raw_len, lo, hi = groove.groove1_len, 80, 100
-        elif groove.mhc_class == "II" and groove.chain == "alpha":
-            raw_len, lo, hi = groove.groove1_len, 70, 98
-        elif groove.mhc_class == "II" and groove.chain == "beta":
-            raw_len, lo, hi = groove.groove2_len, 80, 105
-        else:
-            raw_len, lo, hi = 0, 0, 0
-
-        if raw_len > 0:
-            refined_len = raw_len + (raw_mature_start - mature_start)
-
-            def _dist_to_range(val: int, low: int, high: int) -> int:
-                if val < low:
-                    return low - val
-                if val > high:
-                    return val - high
-                return 0
-
-            if _dist_to_range(refined_len, lo, hi) > _dist_to_range(raw_len, lo, hi):
+    if groove and groove.ok and raw_mature_start > 0 and mature_start != raw_mature_start:
+        if "imgt_trimmed_n_overhang" in groove.flags or "imgt_recovered_upstream_alpha1" in groove.flags:
+            if mature_start == 0:
                 mature_start = raw_mature_start
+        else:
+            if groove.mhc_class == "I":
+                raw_len, lo, hi = groove.groove1_len, 80, 100
+            elif groove.mhc_class == "II" and groove.chain == "alpha":
+                raw_len, lo, hi = groove.groove1_len, 70, 98
+            elif groove.mhc_class == "II" and groove.chain == "beta":
+                raw_len, lo, hi = groove.groove2_len, 80, 105
+            else:
+                raw_len, lo, hi = 0, 0, 0
+
+            if raw_len > 0:
+                refined_len = raw_len + (raw_mature_start - mature_start)
+
+                def _dist_to_range(val: int, low: int, high: int) -> int:
+                    if val < low:
+                        return low - val
+                    if val > high:
+                        return val - high
+                    return 0
+
+                if _dist_to_range(refined_len, lo, hi) > _dist_to_range(raw_len, lo, hi):
+                    mature_start = raw_mature_start
     aligned_groove = _realign_domains_to_refined_start(groove, mature_start) if groove else None
     mature_seq = aligned_groove.mature_sequence if aligned_groove and aligned_groove.ok else (seq[mature_start:] if mature_start > 0 else seq)
 

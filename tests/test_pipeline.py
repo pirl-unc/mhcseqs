@@ -1292,6 +1292,7 @@ def test_ok_groove_nterm_refinement_issue_200():
         d_pro,
     )
     assert row_pro["groove1"] == d_pro.groove1
+    assert int(row_pro["mature_start"]) > 0
 
     # 3. SP over-cut on leaderless Class II alpha (I3MG63) -> mature_start=0, groove1=78 aa
     i3mg63 = (
@@ -1332,3 +1333,71 @@ def test_ok_groove_nterm_refinement_issue_200():
     d_fish = decompose_domains(a0a3q2qrl6, mhc_class="I", chain="alpha")
     assert d_fish.mature_start == 20
     assert "imgt_recovered_sp_overcut" not in d_fish.flags
+
+
+def test_recover_upstream_extended_class_i_alpha1_issue_201():
+    """Issue #201: Recover intact Class I alpha1 grooves on upstream-extended alpha2_only records."""
+    from mhcseqs.domain_features import infer_structural_domains
+    from mhcseqs.domain_parsing import decompose_domains
+    from mhcseqs.imgt import IMGT_PAN_CLASS_GROOVE_SLOTS, align_groove_to_imgt
+    from mhcseqs.pipeline import emit_full_row
+
+    idx_h1_y7 = IMGT_PAN_CLASS_GROOVE_SLOTS.index(("HALF1", "7"))
+    idx_h1_y59 = IMGT_PAN_CLASS_GROOVE_SLOTS.index(("HALF1", "59"))
+    idx_h2_c11 = IMGT_PAN_CLASS_GROOVE_SLOTS.index(("HALF2", "11"))
+    idx_h2_c74 = IMGT_PAN_CLASS_GROOVE_SLOTS.index(("HALF2", "74"))
+
+    # 1. Octodon degus Class I (A0A6P6DWA5): 213-aa upstream extension + intact 90-aa GPHSLSYF... alpha1 + alpha2 + alpha3
+    a0a6p6dwa5 = (
+        "MLLCRPLQVATAWQPGLCGAADVNLSWLRQAPRRLRPRTGSRAPRSPGRVSFGRVPGGERGGRRSALGRRIQAARGGRGRPRCSPGLCAGSGRLSDKERPGREDRVRAASRVPAAAAGVSGQGAVKAGPEYLGAPGLPG"
+        "VSVDLCLPVPGPPAWTLVTQCLLLTPIGCRLQHHPVSVAELHDSEPPTPEVGVMAPRTLLLLLSGTLVLTKPRE"
+        "GPHSLSYFQVSVSRPGRAEPRYMEIGYVDRTEIVRFDSDAANPRMEPRAPWMEREGQAYWDRNTETVKGNAQVHISSLPNLREYYNQSPE"
+        "SSQTFQSMYGCEVGPDGRFLGGYVQYAYDGADYIALDEDLSSWVTRQTEAQETQRKWVKTDLAERFKAYLQGTCVEWLHRHLENRNESLQRA"
+        "DPPETRVTHHPISEEEVTLRCWALGFYPEEIAMTWQRDGQDLTQAMDPEETRPDGSGTFQKRVDMVVPSGEEQKYTCHVQHEGLSEPHTLRW"
+        "ESPPQPPSPILGVVTAVIVLVAVFTGFGMMRRKKTAGVKGGSYVQSSSCDSAQDSDSSLMASKV"
+    )
+    d_dwa5 = decompose_domains(a0a6p6dwa5, mhc_class="I", chain="alpha")
+    assert d_dwa5.status == "ok" and d_dwa5.mature_start == 0
+    assert d_dwa5.groove1_len == 90 and d_dwa5.groove1.startswith("GPHSLSYFQVSV")
+    assert d_dwa5.groove2_len == 93 and d_dwa5.ig_domain_len == 95
+    assert "imgt_recovered_upstream_alpha1" in d_dwa5.flags
+    doms_dwa5 = {d.role: (d.start, d.end) for d in infer_structural_domains(d_dwa5)}
+    assert doms_dwa5["g_alpha1"] == (213, 303)
+    assert doms_dwa5["g_alpha2"] == (303, 396)
+    aln_dwa5 = align_groove_to_imgt(d_dwa5.groove1, d_dwa5.groove2, mhc_class="I")
+    assert aln_dwa5.pan_class_fixed_seq[idx_h1_y7] == "Y"
+    assert aln_dwa5.pan_class_fixed_seq[idx_h1_y59] == "Y"
+    assert aln_dwa5.pan_class_fixed_seq[idx_h2_c11] == "C"
+    assert aln_dwa5.pan_class_fixed_seq[idx_h2_c74] == "C"
+    row_dwa5 = emit_full_row(
+        "A0A6P6DWA5",
+        {"allele_normalized": "A0A6P6DWA5", "gene": "", "mhc_class": "I", "chain": "alpha", "species_category": "other_mammal"},
+        "longest",
+        a0a6p6dwa5,
+        d_dwa5,
+    )
+    assert row_dwa5["groove_status"] == "ok" and row_dwa5["groove1"] == d_dwa5.groove1
+
+    # 2. Teleost Class I (Labeobarbus intermedius Q8MHN0): 104-aa upstream extension + intact 91-aa EKHSLYYI... alpha1
+    q8mhn0 = (
+        "MMMTIRKYCTSLPEYEVKSTGIRPNHDGTFQLRKSVEIQGNEKAEYDCFVHHRNFKSIIIKLGGFPGQTTESLSAETVSPAGRERAGESSDSSVTGSLEKVIQN"
+        "EKHSLYYIYTALSKPVDLPGIYQFTAMGLLDDRQIDYYNSEEQKKIPKQTWMKEKMHEDYWEKGTQSRKSKEQWFNVNVDILMKRMRHNES"
+        "DLHVLQWRHGCEVEQQGDEVKFSKGISEYGYDGDNFLSFDDKESQWVAPVDAALPTKRKWDNVPILNQYTKGYLEKECVDWLNKFREYGDKELRHGS"
+        "APLAVHVFAKRSIKDRSKLKLTCMATGFYPRDVTLGIRKSRTFLSEDETESTGIRPNHDGSYQMRKSVETQEDEKTNYDCFVSHRTLKETIIVTWDGKYSPVTI"
+    )
+    d_q8 = decompose_domains(q8mhn0, mhc_class="I", chain="alpha")
+    assert d_q8.status == "ok" and d_q8.mature_start == 0
+    assert d_q8.groove1_len == 91 and d_q8.groove1.startswith("EKHSLYYIYTAL")
+    assert "imgt_recovered_upstream_alpha1" in d_q8.flags
+
+    # 3. Negative control: 53-aa retained intron between alpha1 and alpha2 (A0A5E4AU06) stays alpha2_only
+    a0a5e4au06 = (
+        "MEPGASLIFLLLLCESLVLTEIWAGSFSLRYFHTAVSRPSGGQPWYVAVGYVDDTQFVRFDSDAADPRMEPRAPWIEQEGLEYWEEQTQRAKDTARSFRVNMRTLRGYYNQSDS"
+        "AAGHDPHPSRMCRGDSPLLPLTWPDLNLEKAHGDSLQFRFGFGPTAPEIRTRP"
+        "GSHTLQWTYGCDVGPDGRFLRGHDQFAYDGTDYISLNEDLRSWTAANTAAQISKHKSEAAQEAKYQRAYLEGECVEWLLRHLENGKETLQRV"
+        "DPPKTHVTHHPSPEGDVTLRCWALGFYPKEITLTWRRDGEDQTQDMELVETRPAGDGNFQKWAAVVVPAGEEQRYTCHVHHEGLPEPLTLRWE"
+        "PPPQATIPILGIVAAVIVLVVTGAVVGFVLWRKKNTGIKKGPYAPALWNDSAQSSDVSLTT"
+    )
+    d_au06 = decompose_domains(a0a5e4au06, mhc_class="I", chain="alpha")
+    assert d_au06.status == "alpha2_only"
+    assert "imgt_recovered_upstream_alpha1" not in d_au06.flags
