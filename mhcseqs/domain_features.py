@@ -763,6 +763,7 @@ def infer_structural_domains(record: AlleleRecord) -> tuple[StructuralDomain, ..
     if (
         "imgt_trimmed_n_overhang" in record.flags
         or "imgt_recovered_upstream_alpha1" in record.flags
+        or "imgt_recovered_class_ii_groove" in record.flags
         or "rerouted_exon3_deleted_alpha1" in record.flags
         or "imgt_rejected_groove1" in record.flags
     ) and record.sequence:

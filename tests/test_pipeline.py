@@ -1464,3 +1464,84 @@ def test_inferred_from_alpha3_imgt_gate_issue_204():
     )
     d_f1 = decompose_domains(f1rah2, mhc_class="I", chain="alpha")
     assert d_f1.status == "inferred_from_alpha3"
+
+
+def test_recover_class_ii_missing_groove_issue_206():
+    """Issue #206: Lazily recover intact Class II alpha1/beta1 grooves on missing_groove chains."""
+    from mhcseqs.domain_features import infer_structural_domains
+    from mhcseqs.domain_parsing import decompose_domains
+    from mhcseqs.imgt import IMGT_PAN_CLASS_GROOVE_SLOTS, align_groove_to_imgt
+    from mhcseqs.pipeline import emit_full_row
+
+    idx_h1_y7 = IMGT_PAN_CLASS_GROOVE_SLOTS.index(("HALF1", "7"))
+    idx_h2_c11 = IMGT_PAN_CLASS_GROOVE_SLOTS.index(("HALF2", "11"))
+    idx_h2_c74 = IMGT_PAN_CLASS_GROOVE_SLOTS.index(("HALF2", "74"))
+
+    # 1. Upstream-extended Class II beta with intact beta2 Ig (G1SHN5) -> ok
+    g1shn5 = (
+        "MPGSFLRFLFSQVGTSDLFGASFADCHSLLPLFSSMSRGMALLLPRSLRRAAVLAILVVLSSPAAEGHDSP"
+        "KDFVVQFKCQCYFTNGTQRVQYVTRYIYNLEEHLRFDSDVGEYRAVTELGRPEAKSWNSQPDILERTRAEVDTVCRHNYQAELLTSLQR"
+        "REKPMVTISPSKREVLDHHNMLVCSVTDFYPSQIKVRWFRNDQEETAGVVSTPLIRNGDWTFQILVMLEMTPQRGDVYTCQVEHPSVESPITVEWRVQA"
+        "RDRNCGSPPSSSVPYMTACLSHTNSARLHLVAALSGYMLMSVAFPG"
+    )
+    d_g1 = decompose_domains(g1shn5, mhc_class="II", chain="beta")
+    assert d_g1.status == "ok" and d_g1.mature_start == 0
+    assert d_g1.groove2_len == 89 and d_g1.groove2.startswith("KDFVVQFKCQCY")
+    assert d_g1.ig_domain_len >= 90 and "imgt_recovered_class_ii_groove" in d_g1.flags
+    doms_g1 = {d.role: (d.start, d.end) for d in infer_structural_domains(d_g1)}
+    assert doms_g1["g_beta1"] == (71, 160)
+    assert doms_g1["c1_beta2"][0] == 160
+    aln_g1 = align_groove_to_imgt(d_g1.groove1, d_g1.groove2, mhc_class="II")
+    assert aln_g1.pan_class_fixed_seq[idx_h2_c11] == "C"
+    assert aln_g1.pan_class_fixed_seq[idx_h2_c74] == "C"
+
+    # 2. Upstream-extended Class II alpha with intact alpha2 Ig (A0A286X9L3) -> ok
+    a0a286x9l3 = (
+        "MLISSTYDYYQAVKPSISELFSVPSLPLDFIIVPFPTLVNCKFHTVCFKERMFQNKAVILSTFSLAFLLSLQGAGA"
+        "IKADHVSTYAEFVQRSRPSGEFIFDIDEDEMFYVDLDSRQTVWRLLEFGQALSPLDAQAALTNIAILRNNLNIMIQRSNHTQA"
+        "PSDPPEVTVFPKEPVELGKPNTLICHVDKFFPPVLNVTWLQNGQPVTEGASESIFLSRTDYNFHKFHYLTFLPNTEDVYDCKVEHWGLDEPYLKHWEPQE"
+        "PVQVTETTETVVCALGLVVGLVGIIVGTVLIIRALRSRRDPRAQGPL"
+    )
+    d_x9 = decompose_domains(a0a286x9l3, mhc_class="II", chain="alpha")
+    assert d_x9.status == "ok" and d_x9.mature_start == 0
+    assert d_x9.groove1_len == 83 and d_x9.groove1.startswith("IKADHVSTYAEF")
+    assert d_x9.ig_domain_len >= 90 and "imgt_recovered_class_ii_groove" in d_x9.flags
+    aln_x9 = align_groove_to_imgt(d_x9.groove1, d_x9.groove2, mhc_class="II")
+    assert aln_x9.pan_class_fixed_seq[idx_h1_y7] == "Y"
+
+    # 3. Exon-3-deleted Class II alpha (A0A5F9CJS8) -> alpha1_only with exact mature_start=26
+    a0a5f9cjs8 = (
+        "MAISGGVPVLGFFIIAILMSPQKSWA"
+        "IKEEHVIIQAEYFLSPDDLGEFMFDFDGDEIFHVDMDKKETVWRLKEFGQFASFEAQGALANIAVDRANLDIMIKRSNHTPD"
+        "TNEFEARTPLPETTENVVCALGLVVGLVGIIVGTIFIIKGVHKGNATERRGTL"
+    )
+    d_cj = decompose_domains(a0a5f9cjs8, mhc_class="II", chain="alpha")
+    assert d_cj.status == "alpha1_only" and d_cj.mature_start == 26
+    assert d_cj.groove1_len == 82 and d_cj.groove1.startswith("IKEEHVIIQAEY")
+    row_cj = emit_full_row(
+        "A0A5F9CJS8",
+        {"allele_normalized": "A0A5F9CJS8", "gene": "", "mhc_class": "II", "chain": "alpha", "species_category": "other_mammal"},
+        "longest",
+        a0a5f9cjs8,
+        d_cj,
+    )
+    assert row_cj["groove_status"] == "alpha1_only" and row_cj["groove1"] == d_cj.groove1
+
+    # 4. Cys-mutated rodent Class II beta (H2-Ob / A0A8C6AFF2) -> beta1_only_fallback
+    a0a8c6aff2 = (
+        "NSTHFHIPGVSSIVILLILICFLNLMWPGSPA"
+        "QDFMYQFKGTCYFTNGTQRVRLMARQIYNKEEILCFDSDVGVFVAVTEQRMSSAKSWNAQKDLLAEYQTSSFTVQR"
+        "DLMEPIVTISPARKKPPQFADLLSDKYYPQQVKVRWFQNKEEETSGVVSTPLIQNGDWTYQILVMLEVIPQHGDVYTSHVAHPSLQSPITVEWWALSESAQNK"
+        "MLNGIGSLVLELIFLGLGLSVHFCNKKGKSPLEKMASLLSGL"
+    )
+    d_ff2 = decompose_domains(a0a8c6aff2, mhc_class="II", chain="beta")
+    assert d_ff2.status == "beta1_only_fallback" and d_ff2.groove2_len == 76
+    assert d_ff2.groove2.startswith("QDFMYQFKGTCY")
+
+    # 5. Negative control: Ig-only non-groove Class II alpha (A0A3N0XJN3) stays missing_groove
+    a0a3n0xjn3 = (
+        "MHVDLEKKAVIATSEPGKMLEEERKHIEYIKRKEEKLKMVCSAVKTVFLKSNNSLSRAAKPSVLLSAGGEQDQKYIKCVVHGFYPNVIRVRWTQKGRPVYFG"
+        "VSSTGILPHRDGTFQMTSYLSLVNMNADGVTCEIEHLSLDGILKKTYEEKSQITEYVLWATVAFSLGFALPVFLTVIFIRIKKQTTEPPEDTSDGSKASLSLNLMNVSQET"
+    )
+    d_jn3 = decompose_domains(a0a3n0xjn3, mhc_class="II", chain="alpha")
+    assert d_jn3.status == "missing_groove"

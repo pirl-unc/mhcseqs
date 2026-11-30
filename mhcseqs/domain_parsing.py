@@ -871,6 +871,107 @@ def _recover_class_i_alpha2_only_groove1(selected: AlleleRecord) -> AlleleRecord
     )
 
 
+_CLASS_II_MG_WINDOW = 260
+_CLASS_II_MG_MIN_SCORE = 150.0
+_CLASS_II_MG_MAX_CMIS = 3
+
+
+def _recover_class_ii_missing_groove(selected: AlleleRecord, *, chain: str) -> AlleleRecord:
+    """Lazily recover intact Class II alpha1/beta1 grooves on ``missing_groove`` chains.
+
+    Full-length Class II chains with long (50-100 aa) 5'-UTR/propeptide/intron
+    extensions or mutated β1/β2 disulfide cysteines (e.g. rodent H2-Ob / DOB,
+    exon-3-deleted α1+TM isoforms) bypass the Cys-pair-anchored primary parser
+    and fall into ``missing_groove`` (<0.7% of catalog rows; zero overhead on
+    healthy parses). Aligns ``sequence[:260]`` against IMGT ``G-ALPHA1`` /
+    ``G-BETA`` and promotes only high-confidence complete grooves
+    (``score >= 150``, ``n_term_missing == 0``, ``c_term_missing <= 3``).
+    """
+    if selected.status != "missing_groove" or selected.mhc_class != "II" or selected.chain != chain or not selected.sequence:
+        return selected
+
+    seq = selected.sequence
+    if len(seq) < 100:
+        return selected
+
+    win = seq[:_CLASS_II_MG_WINDOW]
+    aln = align_groove_to_imgt(win, "", mhc_class="II").alpha1 if chain == "alpha" else align_groove_to_imgt("", win, mhc_class="II").alpha2
+    if aln is None:
+        return selected
+    if aln.score < _CLASS_II_MG_MIN_SCORE or aln.n_term_missing > 0 or aln.c_term_missing > _CLASS_II_MG_MAX_CMIS:
+        return selected
+
+    n_ov = len(aln.n_term_overhang)
+    c_ov = len(aln.c_term_overhang)
+    g_end = len(win) - c_ov
+    groove = win[n_ov:g_end]
+    lo_any, lo_ok, hi_ok = (70, 70, 98) if chain == "alpha" else (75, 80, 105)
+    if not (lo_any <= len(groove) <= hi_ok):
+        return selected
+
+    mature_start = n_ov if (12 <= n_ov <= 42 and seq.startswith("M") and has_plausible_sp_core(seq, n_ov)) else 0
+
+    ig_domain = ""
+    ig_c1: Optional[int] = None
+    ig_c2: Optional[int] = None
+    tail = seq[g_end:]
+    status = "alpha1_only" if chain == "alpha" else "beta1_only_fallback"
+
+    if lo_ok <= len(groove) <= hi_ok:
+        downstream_igs = []
+        for c1, c2, _sep in find_cys_pairs(seq):
+            if g_end - 5 <= c1 <= g_end + 45:
+                ann = classify_cys_pair(seq, c1, c2)
+                if ann.domain_type in ("ig", "ambiguous") or ann.ig_score >= 2.0:
+                    downstream_igs.append(ann)
+        if downstream_igs:
+            best_ig = max(downstream_igs, key=lambda a: (a.ig_score, -abs((a.c1 - g_end) - 24)))
+            ig_end = min(len(seq), best_ig.c2 + 20)
+            ig_domain = seq[g_end:ig_end]
+            tail = seq[ig_end:]
+            ig_c1, ig_c2 = best_ig.c1, best_ig.c2
+            status = "ok"
+
+    flags = _flags_to_tuple((*selected.flags, "imgt_recovered_class_ii_groove"))
+    if chain == "alpha":
+        return replace(
+            selected,
+            status=status,
+            mature_start=mature_start,
+            groove1=groove,
+            groove1_len=len(groove),
+            groove2="",
+            groove2_len=0,
+            groove_seq=groove,
+            ig_domain=ig_domain,
+            ig_domain_len=len(ig_domain),
+            tail=tail,
+            tail_len=len(tail),
+            anchor_type=("imgt_class_ii_alpha" if ig_c1 is None else "alpha2_cys"),
+            anchor_cys1=ig_c1,
+            anchor_cys2=ig_c2,
+            flags=flags,
+        )
+    return replace(
+        selected,
+        status=status,
+        mature_start=mature_start,
+        groove1="",
+        groove1_len=0,
+        groove2=groove,
+        groove2_len=len(groove),
+        groove_seq=groove,
+        ig_domain=ig_domain,
+        ig_domain_len=len(ig_domain),
+        tail=tail,
+        tail_len=len(tail),
+        anchor_type=("imgt_class_ii_beta" if ig_c1 is None else "beta2_cys"),
+        anchor_cys1=ig_c1,
+        anchor_cys2=ig_c2,
+        flags=flags,
+    )
+
+
 def _validate_early_fallback(
     early_result: AlleleRecord,
     *,
@@ -891,7 +992,8 @@ def _validate_early_fallback(
     )
     if grammar.mhc_class == "I":
         return _validate_class_i_fallback_selection(early_result, [early_result, fallback_missing])
-    return _validate_class_ii_fallback_selection(early_result, [early_result, fallback_missing], chain=grammar.chain)
+    validated = _validate_class_ii_fallback_selection(early_result, [early_result, fallback_missing], chain=grammar.chain)
+    return _recover_class_ii_missing_groove(validated, chain=grammar.chain)
 
 
 # ---------------------------------------------------------------------------
@@ -1001,6 +1103,7 @@ def decompose_class_ii_alpha(
     )
     selected = _select_best_record_candidate(candidates)
     selected = _validate_class_ii_fallback_selection(selected, candidates, chain="alpha")
+    selected = _recover_class_ii_missing_groove(selected, chain="alpha")
     selected = _refine_ok_groove_nterm_boundary(selected)
     return _apply_requested_mutations(selected, mutations)
 
@@ -1130,6 +1233,7 @@ def decompose_class_ii_beta(
     )
     selected = _select_best_record_candidate(candidates)
     selected = _validate_class_ii_fallback_selection(selected, candidates, chain="beta")
+    selected = _recover_class_ii_missing_groove(selected, chain="beta")
     selected = _refine_ok_groove_nterm_boundary(selected)
     return _apply_requested_mutations(selected, mutations)
 
