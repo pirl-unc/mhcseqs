@@ -94,6 +94,18 @@ The mouse `H2-K*bm8` precursor is reconstructed from UniProt P01901 with the fou
 mature-chain substitutions recorded in `mouse_h2_sequences.csv`. PDB 2CLZ
 supports residues 22–300 of the precursor.
 
+Both catalog CSVs record the UniProtKB release used for accession reconciliation
+in `source_status_release`. The 2026_04 snapshot distinguishes `active`,
+`deleted`, and `merged` accessions in `source_status`. An empty status means
+this snapshot has no audit for that row. Historical records retain their
+accession and sequence. `source_uniparc_id` identifies the archived sequence
+and `source_successor` records the primary accession after a merge.
+`source_sequence_match` compares the exported protein with the audited
+primary or archived sequence. `source_successor_sequence_match` separately
+compares it with the successor. Both comparisons use the complete sequence
+and report `exact` or `different` when evidence is available. Ambiguous
+residue normalization can produce a difference.
+
 ## Species categories
 
 `mhcseqs.normalize_species()` assigns a fine-grained class and

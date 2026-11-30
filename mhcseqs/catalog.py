@@ -516,6 +516,12 @@ class CatalogEntry:
     is_questionable: bool = False
     is_pseudogene: bool = False
     is_functional: bool = False
+    source_status_release: str = ""
+    source_status: str = ""
+    source_uniparc_id: str = ""
+    source_successor: str = ""
+    source_sequence_match: str = ""
+    source_successor_sequence_match: str = ""
 
     @property
     def allele(self) -> str:
@@ -547,6 +553,12 @@ class CatalogEntry:
             "species_prefix": self.species_prefix,
             "source": self.source,
             "source_id": self.source_id,
+            "source_status_release": self.source_status_release,
+            "source_status": self.source_status,
+            "source_uniparc_id": self.source_uniparc_id,
+            "source_successor": self.source_successor,
+            "source_sequence_match": self.source_sequence_match,
+            "source_successor_sequence_match": self.source_successor_sequence_match,
             "seq_len": str(self.seq_len),
             "sequence": self.sequence,
             "mature_start": str(self.mature_start),
@@ -651,6 +663,12 @@ def _entry_from_mapping(row: Mapping[str, Any]) -> CatalogEntry:
         species_prefix=_s("species_prefix"),
         source=_s("source"),
         source_id=_s("source_id"),
+        source_status_release=_s("source_status_release"),
+        source_status=_s("source_status"),
+        source_uniparc_id=_s("source_uniparc_id"),
+        source_successor=_s("source_successor"),
+        source_sequence_match=_s("source_sequence_match"),
+        source_successor_sequence_match=_s("source_successor_sequence_match"),
         seq_len=_parse_int(seq_len_raw) if seq_len_raw else len(seq),
         sequence=seq,
         mature_start=_parse_int(_s("mature_start")),
@@ -813,6 +831,12 @@ class AlleleCatalog:
             i_sppref = col.get("species_prefix", -1)
             i_src = col.get("source", -1)
             i_srcid = col.get("source_id", -1)
+            i_source_status_release = col.get("source_status_release", -1)
+            i_source_status = col.get("source_status", -1)
+            i_source_uniparc_id = col.get("source_uniparc_id", -1)
+            i_source_successor = col.get("source_successor", -1)
+            i_source_sequence_match = col.get("source_sequence_match", -1)
+            i_source_successor_sequence_match = col.get("source_successor_sequence_match", -1)
             i_slen = col.get("seq_len", -1)
             i_seq = col.get("sequence", -1)
             i_ms = col.get("mature_start", -1)
@@ -871,6 +895,12 @@ class AlleleCatalog:
                         species_prefix=_get(i_sppref),
                         source=_get(i_src),
                         source_id=_get(i_srcid),
+                        source_status_release=_get(i_source_status_release),
+                        source_status=_get(i_source_status),
+                        source_uniparc_id=_get(i_source_uniparc_id),
+                        source_successor=_get(i_source_successor),
+                        source_sequence_match=_get(i_source_sequence_match),
+                        source_successor_sequence_match=_get(i_source_successor_sequence_match),
                         seq_len=_parse_int(slen_s) if slen_s else len(seq),
                         sequence=seq,
                         mature_start=_parse_int(_get(i_ms)),

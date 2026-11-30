@@ -6,9 +6,11 @@ This module contains the core logic for building both output files.
 from __future__ import annotations
 
 import csv
+import hashlib
 import re
 from collections import Counter
 from dataclasses import dataclass, replace
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
@@ -26,7 +28,7 @@ from .alleles import (
     parse_allele_name,
     parse_gene_class,
 )
-from .datafiles import MERGE_REPORT
+from .datafiles import MERGE_REPORT, open_text_file
 from .domain_grammar import MAMMAL_CATEGORIES, NON_MHC_ACCESSIONS
 from .domain_parsing import (
     NON_GROOVE_GENES,
@@ -92,6 +94,39 @@ FUNCTIONAL_GROOVE_STATUSES = {
 # CSV field definitions
 # ---------------------------------------------------------------------------
 
+# UniProtKB release used to audit accession status. UniParc identifies the
+# archived sequence even after UniProtKB withdraws the accession.
+_UNIPROT_AUDIT_RELEASE = "2026_04"
+
+
+@lru_cache(maxsize=1)
+def _uniprot_audit() -> dict[str, dict[str, str]]:
+    path = Path(__file__).with_name(f"uniprot_catalog_{_UNIPROT_AUDIT_RELEASE}.csv.gz")
+    with open_text_file(path) as handle:
+        return {row["accession"]: row for row in csv.DictReader(handle)}
+
+
+def uniprot_provenance(source: str, accession: str, sequence: str) -> dict[str, str]:
+    """Report the pinned source status and compare the actual exported sequence."""
+    if source != "uniprot":
+        return {}
+    row = _uniprot_audit().get(accession)
+    if row is None:
+        return {}
+    digest = hashlib.sha256(sequence.encode("ascii")).hexdigest()
+    successor_match = ""
+    if row["successor"]:
+        successor_match = "exact" if digest == row["successor_sha256"] else "different"
+    return {
+        "source_status_release": _UNIPROT_AUDIT_RELEASE,
+        "source_status": row["status"],
+        "source_uniparc_id": row["uniparc"],
+        "source_successor": row["successor"],
+        "source_sequence_match": "exact" if digest == row["sequence_sha256"] else "different",
+        "source_successor_sequence_match": successor_match,
+    }
+
+
 RAW_FIELDS = [
     "allele_raw",
     "allele_normalized",
@@ -112,6 +147,12 @@ RAW_FIELDS = [
     "is_null",
     "is_questionable",
     "is_pseudogene",
+    "source_status_release",
+    "source_status",
+    "source_uniparc_id",
+    "source_successor",
+    "source_sequence_match",
+    "source_successor_sequence_match",
 ]
 
 FULL_FIELDS = [
@@ -148,6 +189,12 @@ FULL_FIELDS = [
     "is_questionable",
     "is_pseudogene",
     "is_functional",
+    "source_status_release",
+    "source_status",
+    "source_uniparc_id",
+    "source_successor",
+    "source_sequence_match",
+    "source_successor_sequence_match",
 ]
 
 
@@ -1188,7 +1235,8 @@ def build_raw_index(
         writer = csv.DictWriter(f, fieldnames=RAW_FIELDS)
         writer.writeheader()
         for key in sorted(records.keys()):
-            writer.writerow(records[key])
+            row = records[key]
+            writer.writerow({**row, **uniprot_provenance(row["source"], row["source_id"], row["sequence"])})
 
     return dict(stats)
 
@@ -1818,6 +1866,7 @@ def emit_full_row(
         "is_questionable": str(is_questionable),
         "is_pseudogene": str(is_pseudogene),
         "is_functional": str(is_functional),
+        **uniprot_provenance(representative.get("source", ""), representative.get("source_id", ""), seq),
     }
 
 

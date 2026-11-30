@@ -48,6 +48,7 @@ include = ["mhcseqs*"]
 [tool.setuptools.package-data]
 mhcseqs = [
     "b2m_sequences.csv",
+    "uniprot_catalog_2026_04.csv.gz",
     "curated_genbank_sequences.csv",
     "curated_uniprot_alleles.csv",
     "mouse_h2_sequences.csv",
