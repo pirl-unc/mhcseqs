@@ -66,7 +66,9 @@ RAW_CSV = "mhc-seqs-raw.csv"
 FULL_SEQS_CSV = "mhc-full-seqs.csv"
 MERGE_REPORT = "mhc-merge-report.txt"
 VALIDATION_REPORT = "mhc-validation-report.txt"
+CATALOG_MANIFEST_FILENAME = "mhc-catalog-manifest.json"
 BUILT_FILES = (
+    CATALOG_MANIFEST_FILENAME,
     RAW_CSV,
     FULL_SEQS_CSV,
     MERGE_REPORT,

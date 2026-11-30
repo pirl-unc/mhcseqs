@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Iterable, Iterator, Mapping, Sequence
 
 from .datafiles import (
+    CATALOG_MANIFEST_FILENAME,
     FULL_SEQS_CSV,
     MERGE_REPORT,
     RAW_CSV,
@@ -48,7 +49,6 @@ if TYPE_CHECKING:
     from .imgt import GrooveAlignment
 
 CATALOG_DATASET_NAME = "catalog"
-CATALOG_MANIFEST_FILENAME = "mhc-catalog-manifest.json"
 RELEASE_BASE_URL = "https://github.com/pirl-unc/mhcseqs/releases/download"
 
 _READ_CHUNK_BYTES = 1 << 20
@@ -209,10 +209,9 @@ def build_catalog_manifest(
     return manifest_path
 
 
-def _install_asset(
+def _stage_asset(
     base_url: str,
     filename: str,
-    dest_path: Path,
     *,
     meta: Mapping[str, Any] | None,
     required_columns: frozenset[str] | None,
@@ -236,8 +235,34 @@ def _install_asset(
         _validate_csv_header(staged, required_columns)
 
     size, sha = _sha256_file(staged)
-    os.replace(staged, dest_path)
     return {"filename": filename, "bytes": size, "sha256": sha}
+
+
+def _publish_catalog(dest: Path, staging: Path, replacements: list[str], removals: list[str]) -> None:
+    """Publish verified files and the manifest last. Restore prior files if publication fails."""
+    backup = staging / "previous"
+    backup.mkdir()
+    changed: list[str] = []
+    names = [*removals, *replacements, CATALOG_MANIFEST_FILENAME]
+    for name in names:
+        if (dest / name).is_file():
+            shutil.copy2(dest / name, backup / name)
+    try:
+        for name in names:
+            target = dest / name
+            if name in removals:
+                target.unlink()
+            else:
+                os.replace(staging / name, target)
+            changed.append(name)
+    except BaseException:
+        for name in reversed(changed):
+            previous = backup / name
+            if previous.is_file():
+                os.replace(previous, dest / name)
+            else:
+                (dest / name).unlink()
+        raise
 
 
 def install_catalog(
@@ -292,84 +317,81 @@ def install_catalog(
             except (OSError, json.JSONDecodeError):
                 existing_manifest = None
 
-        full_dest = dest_dir / FULL_SEQS_CSV
-        raw_dest = dest_dir / RAW_CSV
-        merge_dest = dest_dir / MERGE_REPORT
-        val_dest = dest_dir / VALIDATION_REPORT
+        columns = {
+            FULL_SEQS_CSV: _REQUIRED_FULL_CSV_COLUMNS,
+            RAW_CSV: _REQUIRED_RAW_CSV_COLUMNS,
+            MERGE_REPORT: None,
+            VALIDATION_REPORT: None,
+        }
+        same_release = existing_manifest is not None and existing_manifest.get("version") == resolved_version
+        installed = existing_manifest.get("files", {}) if same_release else {}
+        unavailable = set(existing_manifest.get("unavailable_reports", ())) if same_release and not force else set()
+        requested = {FULL_SEQS_CSV, *installed}
+        if include_raw:
+            requested.add(RAW_CSV)
+        if include_reports:
+            requested.update((MERGE_REPORT, VALIDATION_REPORT))
 
-        if not force and existing_manifest and existing_manifest.get("version") == resolved_version:
-            installed_files = existing_manifest.get("files", {})
-            full_ok = full_dest.is_file() and FULL_SEQS_CSV in installed_files
-            raw_ok = (not include_raw) or (raw_dest.is_file() and RAW_CSV in installed_files)
-            if full_ok and raw_ok:
+        recorded_files = {}
+        downloads = []
+        removals = []
+        for name in columns:
+            target = dest_dir / name
+            if name not in requested or name in unavailable:
+                if target.is_file():
+                    removals.append(name)
+                continue
+            if not force and name in installed:
                 try:
-                    _verify_file_metadata(full_dest, installed_files[FULL_SEQS_CSV])
-                    if include_raw:
-                        _verify_file_metadata(raw_dest, installed_files[RAW_CSV])
-                    return CatalogPaths(
-                        version=resolved_version,
-                        sequences=full_dest,
-                        raw=raw_dest if raw_dest.is_file() else None,
-                        merge_report=merge_dest if merge_dest.is_file() else None,
-                        validation_report=val_dest if val_dest.is_file() else None,
-                        manifest=manifest_path,
-                    )
+                    _verify_file_metadata(target, installed[name])
+                    recorded_files[name] = installed[name]
+                    continue
                 except CatalogError:
-                    pass  # fall through and re-install corrupt files
+                    pass  # Stage a verified replacement for this file.
+            downloads.append(name)
 
-        tmp_root = Path(tempfile.mkdtemp(prefix=".catalog-install-", dir=dest_dir))
-        try:
+        if not downloads and not removals:
+            return _catalog_paths(dest_dir, resolved_version)
+
+        with tempfile.TemporaryDirectory(prefix=".catalog-install-", dir=dest_dir) as scratch:
+            tmp_root = Path(scratch)
             remote_manifest: dict[str, Any] | None = None
             staged_manifest = tmp_root / CATALOG_MANIFEST_FILENAME
-            try:
-                _fetch_url(f"{release_url}/{CATALOG_MANIFEST_FILENAME}", staged_manifest)
-                remote_manifest = json.loads(staged_manifest.read_text(encoding="utf-8"))
-            except datacache.OfflineError:
-                raise
-            except Exception as exc:
-                if not _is_not_found_error(exc):
-                    raise CatalogError(f"Failed to fetch catalog manifest from {release_url}: {exc}") from exc
-
-            remote_files = remote_manifest.get("files", {}) if isinstance(remote_manifest, dict) else {}
-            recorded_files: dict[str, dict[str, Any]] = {}
-            if existing_manifest and existing_manifest.get("version") == resolved_version:
-                for fname, fmeta in existing_manifest.get("files", {}).items():
-                    if (dest_dir / fname).is_file():
-                        recorded_files[fname] = dict(fmeta)
-
-            targets: list[tuple[str, Path, frozenset[str] | None, bool]] = [
-                (FULL_SEQS_CSV, full_dest, _REQUIRED_FULL_CSV_COLUMNS, True),
-            ]
-            if include_raw:
-                targets.append((RAW_CSV, raw_dest, _REQUIRED_RAW_CSV_COLUMNS, True))
-            if include_reports:
-                targets.append((MERGE_REPORT, merge_dest, None, False))
-                targets.append((VALIDATION_REPORT, val_dest, None, False))
-
-            for filename, target_path, req_cols, required in targets:
-                if not force and target_path.is_file() and filename in recorded_files:
-                    try:
-                        _verify_file_metadata(target_path, recorded_files[filename])
-                        continue
-                    except CatalogError:
-                        pass
+            if downloads:
                 try:
-                    recorded_files[filename] = _install_asset(
-                        release_url,
-                        filename,
-                        target_path,
-                        meta=remote_files.get(filename),
-                        required_columns=req_cols,
-                        tmp_dir=tmp_root,
-                    )
+                    _fetch_url(f"{release_url}/{CATALOG_MANIFEST_FILENAME}", staged_manifest)
+                    remote_manifest = json.loads(staged_manifest.read_text(encoding="utf-8"))
                 except datacache.OfflineError:
                     raise
                 except Exception as exc:
-                    if not required and _is_not_found_error(exc):
-                        continue
-                    if isinstance(exc, CatalogError):
+                    if not _is_not_found_error(exc):
+                        raise CatalogError(f"Failed to fetch catalog manifest from {release_url}: {exc}") from exc
+
+            remote_files = remote_manifest.get("files", {}) if remote_manifest is not None else {}
+            replacements = []
+            for filename in downloads:
+                optional_report = filename in (MERGE_REPORT, VALIDATION_REPORT)
+                if remote_manifest is None or filename in remote_files or not optional_report:
+                    try:
+                        recorded_files[filename] = _stage_asset(
+                            release_url,
+                            filename,
+                            meta=remote_files.get(filename),
+                            required_columns=columns[filename],
+                            tmp_dir=tmp_root,
+                        )
+                    except (datacache.OfflineError, CatalogError):
                         raise
-                    raise CatalogError(f"Failed to install {filename} for mhcseqs v{resolved_version} from {release_url}: {exc}") from exc
+                    except Exception as exc:
+                        if remote_manifest is not None or not optional_report or not _is_not_found_error(exc):
+                            raise CatalogError(f"Failed to install {filename} for mhcseqs v{resolved_version} from {release_url}: {exc}") from exc
+                    else:
+                        replacements.append(filename)
+                        continue
+                # The manifest omits this report, or a legacy release returned 404.
+                unavailable.add(filename)
+                if (dest_dir / filename).is_file():
+                    removals.append(filename)
 
             local_manifest = {
                 "schema_version": 1,
@@ -378,20 +400,25 @@ def install_catalog(
                 "source_url": release_url,
                 "installed_at": datetime.now(timezone.utc).isoformat(),
                 "files": recorded_files,
+                "unavailable_reports": sorted(unavailable),
             }
-            staged_local_manifest = tmp_root / "local-manifest.json"
-            staged_local_manifest.write_text(json.dumps(local_manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-            os.replace(staged_local_manifest, manifest_path)
-        finally:
-            shutil.rmtree(tmp_root, ignore_errors=True)
+            staged_manifest.write_text(json.dumps(local_manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            _publish_catalog(dest_dir, tmp_root, replacements, removals)
+        return _catalog_paths(dest_dir, resolved_version)
+
+
+def _catalog_paths(parent: Path, version: str | None) -> CatalogPaths:
+    def present(name: str) -> Path | None:
+        path = parent / name
+        return path if path.is_file() else None
 
     return CatalogPaths(
-        version=resolved_version,
-        sequences=full_dest,
-        raw=raw_dest if raw_dest.is_file() else None,
-        merge_report=merge_dest if merge_dest.is_file() else None,
-        validation_report=val_dest if val_dest.is_file() else None,
-        manifest=manifest_path,
+        version=version,
+        sequences=parent / FULL_SEQS_CSV,
+        raw=present(RAW_CSV),
+        merge_report=present(MERGE_REPORT),
+        validation_report=present(VALIDATION_REPORT),
+        manifest=present(CATALOG_MANIFEST_FILENAME),
     )
 
 
@@ -401,16 +428,14 @@ def validate_catalog(
     search_dir: str | Path | None = None,
 ) -> CatalogPaths:
     """Validate an installed or locally built catalog offline and return its paths."""
-    if search_dir is None and data_dir is not None:
-        candidate = resolve_data_dir(data_dir) / FULL_SEQS_CSV
-        if not candidate.is_file():
-            raise CatalogNotInstalledError("Catalog is not installed. Run 'mhcseqs data install catalog' or 'mhcseqs build' first.")
-        full_path = candidate.resolve()
-    else:
+    try:
+        full_path = find_csv(FULL_SEQS_CSV, search_dir=search_dir, data_dir=data_dir).resolve()
+    except FileNotFoundError as exc:
         try:
-            full_path = find_csv(FULL_SEQS_CSV, search_dir=search_dir, data_dir=data_dir).resolve()
-        except FileNotFoundError as exc:
+            manifest = find_csv(CATALOG_MANIFEST_FILENAME, search_dir=search_dir, data_dir=data_dir)
+        except FileNotFoundError:
             raise CatalogNotInstalledError("Catalog is not installed. Run 'mhcseqs data install catalog' or 'mhcseqs build' first.") from exc
+        raise CatalogError(f"Missing catalog file: {manifest.parent / FULL_SEQS_CSV}") from exc
 
     parent = full_path.parent
     manifest_path = parent / CATALOG_MANIFEST_FILENAME
@@ -423,26 +448,17 @@ def validate_catalog(
             raise CatalogError(f"Invalid catalog manifest {manifest_path}: {exc}") from exc
         version = str(manifest.get("version")) if manifest.get("version") else None
         files_meta = manifest.get("files", {})
-        if FULL_SEQS_CSV in files_meta:
-            _verify_file_metadata(full_path, files_meta[FULL_SEQS_CSV])
+        if FULL_SEQS_CSV not in files_meta:
+            raise CatalogError(f"Catalog manifest is missing metadata for {FULL_SEQS_CSV}")
         for fname, fmeta in files_meta.items():
-            fpath = parent / fname
-            if fpath.is_file():
-                _verify_file_metadata(fpath, fmeta)
+            _verify_file_metadata(parent / fname, fmeta)
+        for name in (RAW_CSV, MERGE_REPORT, VALIDATION_REPORT):
+            if name not in files_meta and (parent / name).is_file():
+                raise CatalogError(f"Catalog file is present but absent from the installed manifest: {name}")
     else:
         _validate_csv_header(full_path, _REQUIRED_FULL_CSV_COLUMNS)
 
-    raw_path = parent / RAW_CSV
-    merge_path = parent / MERGE_REPORT
-    val_path = parent / VALIDATION_REPORT
-    return CatalogPaths(
-        version=version,
-        sequences=full_path,
-        raw=raw_path if raw_path.is_file() else None,
-        merge_report=merge_path if merge_path.is_file() else None,
-        validation_report=val_path if val_path.is_file() else None,
-        manifest=manifest_path if manifest_path.is_file() else None,
-    )
+    return _catalog_paths(parent, version)
 
 
 # ---------------------------------------------------------------------------
