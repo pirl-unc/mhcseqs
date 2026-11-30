@@ -1427,7 +1427,8 @@ def test_inferred_from_alpha3_imgt_gate_issue_204():
     assert "rerouted_exon3_deleted_alpha1" in d_f0h1.flags
     doms_f0h1 = {d.role: (d.start, d.end) for d in infer_structural_domains(d_f0h1)}
     assert doms_f0h1["g_alpha1"] == (115, 205)
-    assert doms_f0h1["c1_alpha3"][0] == 205
+    assert doms_f0h1["c1_alpha3"][0] == 208
+    assert a0a9j7f0h1[slice(*doms_f0h1["c1_alpha3"])] == d_f0h1.ig_domain
     aln_f0h1 = align_groove_to_imgt(d_f0h1.groove1, d_f0h1.groove2, mhc_class="I")
     assert aln_f0h1.pan_class_fixed_seq[idx_h1_y7] == "Y"
     assert aln_f0h1.pan_class_fixed_seq[idx_h1_y59] == "Y"
