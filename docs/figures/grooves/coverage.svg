@@ -1,0 +1,197 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="648pt" height="190.8pt" viewBox="0 0 648 190.8" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.11.2, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 190.8
+L 648 190.8
+L 648 0
+L 0 0
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 200.88 72.027
+L 478.224 72.027
+L 478.224 62.2962
+L 200.88 62.2962
+z
+" clip-path="url(#p0a747a3595)" style="fill: #e6eeed"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 200.88 72.027
+L 451.121232 72.027
+L 451.121232 62.2962
+L 200.88 62.2962
+z
+" clip-path="url(#p0a747a3595)" style="fill: #18796e"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 200.88 93.7782
+L 478.224 93.7782
+L 478.224 84.0474
+L 200.88 84.0474
+z
+" clip-path="url(#p0a747a3595)" style="fill: #e6eeed"/>
+   </g>
+   <g id="patch_5">
+    <path d="M 200.88 93.7782
+L 435.343368 93.7782
+L 435.343368 84.0474
+L 200.88 84.0474
+z
+" clip-path="url(#p0a747a3595)" style="fill: #18796e"/>
+   </g>
+   <g id="patch_6">
+    <path d="M 200.88 115.5294
+L 478.224 115.5294
+L 478.224 105.7986
+L 200.88 105.7986
+z
+" clip-path="url(#p0a747a3595)" style="fill: #e6eeed"/>
+   </g>
+   <g id="patch_7">
+    <path d="M 200.88 115.5294
+L 325.344569 115.5294
+L 325.344569 105.7986
+L 200.88 105.7986
+z
+" clip-path="url(#p0a747a3595)" style="fill: #18796e"/>
+   </g>
+   <g id="patch_8">
+    <path d="M 200.88 137.2806
+L 478.224 137.2806
+L 478.224 127.5498
+L 200.88 127.5498
+z
+" clip-path="url(#p0a747a3595)" style="fill: #e6eeed"/>
+   </g>
+   <g id="patch_9">
+    <path d="M 200.88 137.2806
+L 232.490483 137.2806
+L 232.490483 127.5498
+L 200.88 127.5498
+z
+" clip-path="url(#p0a747a3595)" style="fill: #18796e"/>
+   </g>
+   <g id="patch_10">
+    <path d="M 200.88 159.0318
+L 478.224 159.0318
+L 478.224 149.301
+L 200.88 149.301
+z
+" clip-path="url(#p0a747a3595)" style="fill: #e6eeed"/>
+   </g>
+   <g id="patch_11">
+    <path d="M 200.88 159.0318
+L 317.080142 159.0318
+L 317.080142 149.301
+L 200.88 149.301
+z
+" clip-path="url(#p0a747a3595)" style="fill: #18796e"/>
+   </g>
+   <g id="patch_12">
+    <path d="M 200.88 180.783
+L 478.224 180.783
+L 478.224 171.0522
+L 200.88 171.0522
+z
+" clip-path="url(#p0a747a3595)" style="fill: #e6eeed"/>
+   </g>
+   <g id="patch_13">
+    <path d="M 200.88 180.783
+L 305.616423 180.783
+L 305.616423 171.0522
+L 200.88 171.0522
+z
+" clip-path="url(#p0a747a3595)" style="fill: #18796e"/>
+   </g>
+   <g id="text_1">
+    <text style="font-weight: 700; font-size: 13px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #182f40" x="12.96" y="18.641461" transform="rotate(-0 12.96 18.641461)">Complete groove parses by catalog group</text>
+   </g>
+   <g id="text_2">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #556676" x="200.88" y="44.314242" transform="rotate(-0 200.88 44.314242)">Share of representatives with an ok parse</text>
+   </g>
+   <g id="text_3">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #556676" x="628.56" y="44.314242" transform="rotate(-0 628.56 44.314242)">ok / total</text>
+   </g>
+   <g id="text_4">
+    <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #182f40" x="12.96" y="69.759256" transform="rotate(-0 12.96 69.759256)">Human</text>
+   </g>
+   <g id="text_5">
+    <text style="font-weight: 700; font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #182f40" x="511.92" y="69.499491" transform="rotate(-0 511.92 69.499491)">90%</text>
+   </g>
+   <g id="text_6">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #182f40" x="628.56" y="69.499491" transform="rotate(-0 628.56 69.499491)">23,969 / 26,565</text>
+   </g>
+   <g id="text_7">
+    <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #182f40" x="12.96" y="91.510847" transform="rotate(-0 12.96 91.510847)">Other primates</text>
+   </g>
+   <g id="text_8">
+    <text style="font-weight: 700; font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #182f40" x="511.92" y="91.250691" transform="rotate(-0 511.92 91.250691)">85%</text>
+   </g>
+   <g id="text_9">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #182f40" x="628.56" y="91.250691" transform="rotate(-0 628.56 91.250691)">6,031 / 7,134</text>
+   </g>
+   <g id="text_10">
+    <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #182f40" x="12.96" y="113.262047" transform="rotate(-0 12.96 113.262047)">Other mammals</text>
+   </g>
+   <g id="text_11">
+    <text style="font-weight: 700; font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #182f40" x="511.92" y="113.001891" transform="rotate(-0 511.92 113.001891)">45%</text>
+   </g>
+   <g id="text_12">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #182f40" x="628.56" y="113.001891" transform="rotate(-0 628.56 113.001891)">3,329 / 7,418</text>
+   </g>
+   <g id="text_13">
+    <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #182f40" x="12.96" y="135.013247" transform="rotate(-0 12.96 135.013247)">Birds</text>
+   </g>
+   <g id="text_14">
+    <text style="font-weight: 700; font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #182f40" x="511.92" y="134.753091" transform="rotate(-0 511.92 134.753091)">11%</text>
+   </g>
+   <g id="text_15">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #182f40" x="628.56" y="134.753091" transform="rotate(-0 628.56 134.753091)">1,061 / 9,309</text>
+   </g>
+   <g id="text_16">
+    <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #182f40" x="12.96" y="156.764447" transform="rotate(-0 12.96 156.764447)">Fish</text>
+   </g>
+   <g id="text_17">
+    <text style="font-weight: 700; font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #182f40" x="511.92" y="156.504291" transform="rotate(-0 511.92 156.504291)">42%</text>
+   </g>
+   <g id="text_18">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #182f40" x="628.56" y="156.504291" transform="rotate(-0 628.56 156.504291)">2,027 / 4,838</text>
+   </g>
+   <g id="text_19">
+    <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #182f40" x="12.96" y="178.515647" transform="rotate(-0 12.96 178.515647)">Other vertebrates</text>
+   </g>
+   <g id="text_20">
+    <text style="font-weight: 700; font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #182f40" x="511.92" y="178.255491" transform="rotate(-0 511.92 178.255491)">38%</text>
+   </g>
+   <g id="text_21">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #182f40" x="628.56" y="178.255491" transform="rotate(-0 628.56 178.255491)">429 / 1,136</text>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="p0a747a3595">
+   <rect x="0" y="0" width="648" height="190.8"/>
+  </clipPath>
+ </defs>
+</svg>

@@ -223,4 +223,4 @@ attribution to the UniProt Consortium.
 
 ## Frozen benchmark regeneration
 
-From a source checkout, run `python -m scripts.regenerate_sp_benchmark` to install the pinned r3 evidence and check all four tables using the current parser. See the [benchmark whitepaper](whitepaper.md) for cohort definitions, figures and reproduction instructions.
+From a source checkout, run `python -m scripts.regenerate_sp_benchmark` to install the pinned r3 evidence and check all four tables using the current parser. See the [MHC groove whitepaper](whitepaper.md#reproducing-the-cleavage-validation-cohort) for cohort definitions, figures and reproduction instructions.

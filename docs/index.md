@@ -80,6 +80,8 @@ Roughly in reading order:
 5. [Datasets and columns](data.md): what the build contains, what each column
    means, and the independently versioned `mhc-proteins` record layer.
 
+Read the [whitepaper on aligning vertebrate MHC binding grooves](whitepaper.md) for the catalog coverage, domain maps and a worked cross-species alignment.
+
 ## Project links
 
 - Repository: <https://github.com/pirl-unc/mhcseqs>

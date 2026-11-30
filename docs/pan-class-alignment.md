@@ -1,8 +1,10 @@
 # Pan-Class Joint MHC-I / MHC-II IMGT Alignment
 
-`mhcseqs.imgt` projects both MHC Class I (`G-ALPHA1` / `G-ALPHA2`) and MHC Class II (`G-ALPHA` / `G-BETA`) peptide-binding grooves onto a single 3D-homologous 202-slot IMGT G-DOMAIN coordinate system (`IMGT_PAN_CLASS_GROOVE_SLOTS`: 100 `HALF1` slots + 102 `HALF2` slots), following [Lefranc et al. (2005)](https://pubmed.ncbi.nlm.nih.gov/15996672/) and verified via Kabsch 3D superposition of PDB `1HHK` (HLA-A\*02:01) against `1DLH` (HLA-DRA\*01:01 / DRB1\*01:01), `1JK8` (HLA-DQA1\*03:01), and `3LQZ` (HLA-DPB1\*02:01).
+`mhcseqs.imgt` projects both MHC Class I (`G-ALPHA1` / `G-ALPHA2`) and MHC Class II (`G-ALPHA` / `G-BETA`) peptide-binding grooves onto a single 3D-homologous 202-slot IMGT G-DOMAIN coordinate system (`IMGT_PAN_CLASS_GROOVE_SLOTS`: 100 `HALF1` slots + 102 `HALF2` slots), following [Lefranc et al. (2005)](https://pubmed.ncbi.nlm.nih.gov/15936075/) and verified via Kabsch 3D superposition of PDB `1HHK` (HLA-A\*02:01) against `1DLH` (HLA-DRA\*01:01 / DRB1\*01:01), `1JK8` (HLA-DQA1\*03:01), and `3LQZ` (HLA-DPB1\*02:01).
 
-This page summarizes our quantitative audit across all **36,693** `status="ok"` vertebrate grooves (`26,588` Class I across 233 species; `2,465` Class II α and `7,637` Class II β across 240 species) and evaluates suitability for a joint pan-class MHC-I / MHC-II binding predictor.
+This page summarizes an earlier quantitative audit of **36,693** `status="ok"` vertebrate grooves (`26,588` Class I across 233 species; `2,465` Class II α and `7,637` Class II β across 240 species) and evaluates suitability for a joint pan-class MHC-I / MHC-II binding predictor.
+
+The [groove whitepaper](whitepaper.md#comparing-homologous-groove-positions) reports a separate v2.41.0 analysis of 36,846 chain records with an `ok` parse.
 
 ## Verdict for Joint MHC-I / MHC-II Predictors
 
