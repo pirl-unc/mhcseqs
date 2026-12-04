@@ -522,6 +522,9 @@ class CatalogEntry:
     source_successor: str = ""
     source_sequence_match: str = ""
     source_successor_sequence_match: str = ""
+    source_is_fragment: str = ""
+    source_signal_evidence: str = ""
+    source_signal_evidence_source: str = ""
 
     @property
     def allele(self) -> str:
@@ -559,6 +562,9 @@ class CatalogEntry:
             "source_successor": self.source_successor,
             "source_sequence_match": self.source_sequence_match,
             "source_successor_sequence_match": self.source_successor_sequence_match,
+            "source_is_fragment": self.source_is_fragment,
+            "source_signal_evidence": self.source_signal_evidence,
+            "source_signal_evidence_source": self.source_signal_evidence_source,
             "seq_len": str(self.seq_len),
             "sequence": self.sequence,
             "mature_start": str(self.mature_start),
@@ -669,6 +675,9 @@ def _entry_from_mapping(row: Mapping[str, Any]) -> CatalogEntry:
         source_successor=_s("source_successor"),
         source_sequence_match=_s("source_sequence_match"),
         source_successor_sequence_match=_s("source_successor_sequence_match"),
+        source_is_fragment=_s("source_is_fragment"),
+        source_signal_evidence=_s("source_signal_evidence"),
+        source_signal_evidence_source=_s("source_signal_evidence_source"),
         seq_len=_parse_int(seq_len_raw) if seq_len_raw else len(seq),
         sequence=seq,
         mature_start=_parse_int(_s("mature_start")),
@@ -837,6 +846,9 @@ class AlleleCatalog:
             i_source_successor = col.get("source_successor", -1)
             i_source_sequence_match = col.get("source_sequence_match", -1)
             i_source_successor_sequence_match = col.get("source_successor_sequence_match", -1)
+            i_source_is_fragment = col.get("source_is_fragment", -1)
+            i_source_signal_evidence = col.get("source_signal_evidence", -1)
+            i_source_signal_evidence_source = col.get("source_signal_evidence_source", -1)
             i_slen = col.get("seq_len", -1)
             i_seq = col.get("sequence", -1)
             i_ms = col.get("mature_start", -1)
@@ -901,6 +913,9 @@ class AlleleCatalog:
                         source_successor=_get(i_source_successor),
                         source_sequence_match=_get(i_source_sequence_match),
                         source_successor_sequence_match=_get(i_source_successor_sequence_match),
+                        source_is_fragment=_get(i_source_is_fragment),
+                        source_signal_evidence=_get(i_source_signal_evidence),
+                        source_signal_evidence_source=_get(i_source_signal_evidence_source),
                         seq_len=_parse_int(slen_s) if slen_s else len(seq),
                         sequence=seq,
                         mature_start=_parse_int(_get(i_ms)),

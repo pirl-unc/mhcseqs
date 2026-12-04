@@ -90,6 +90,14 @@ allele, with the structural decomposition added.
 
 B2M signal boundaries come from exact-sequence UniProtKB 2026_04 signal annotations.
 An empty raw signal field on a B2M reference means the curated boundary is unknown.
+Both catalog CSVs also preserve the source UniProtKB entry fragment status in
+`source_is_fragment` (`True`, `False`, or empty when the accession has no active
+UniProtKB record) and the `SIGNAL` feature evidence in `source_signal_evidence`
+(e.g. `ECO:0000269` for experimental PubMed annotations such as human `P61769`,
+`ECO:0000256` for automatic SignalP predictions) and `source_signal_evidence_source`
+(e.g. `PubMed`, `SAM:SignalP`). Validation keeps all non-methionine B2M leaders
+visible with their original coordinates while distinguishing predicted boundaries
+on UniProt fragments from unflagged entries such as bat `G1P4M9`.
 The mouse `H2-K*bm8` precursor is reconstructed from UniProt P01901 with the four
 mature-chain substitutions recorded in `mouse_h2_sequences.csv`. PDB 2CLZ
 supports residues 22–300 of the precursor.

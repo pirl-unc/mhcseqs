@@ -905,3 +905,43 @@ def test_catalog_issue_238_chicken_class_ii_and_mouse_h2_eap():
     no_bla_cat = AlleleCatalog.from_rows([blb_row])
     with pytest.raises(KeyError, match="No canonical BLA alpha entry found"):
         no_bla_cat.resolve_pair("Gaga-BLB1*02:01", allow_default_dra=True)
+
+
+def test_b2m_issue_230_signal_evidence_and_fragment_survive_catalog_loading(tmp_path):
+    """Issue #230: source_is_fragment and source_signal_evidence survive CatalogEntry & CSV round-trip."""
+    from mhcseqs.pipeline import FULL_FIELDS, emit_full_row, load_b2m_references
+
+    refs = {r["source_id"]: r for r in load_b2m_references()}
+    full_rows = [
+        emit_full_row(refs[acc]["two_field_allele"], refs[acc], "unique", refs[acc]["sequence"], None) for acc in ("P61769", "A0A7L0VXT1", "G1P4M9")
+    ]
+    path = tmp_path / "b2m-full.csv"
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=FULL_FIELDS)
+        writer.writeheader()
+        writer.writerows(full_rows)
+
+    for catalog in (AlleleCatalog.from_rows(full_rows), AlleleCatalog.from_csv(path)):
+        human = catalog.get("P61769")
+        turkey = catalog.get("A0A7L0VXT1")
+        bat = catalog.get("G1P4M9")
+        assert (human.mature_start, human.source_is_fragment, human.source_signal_evidence, human.source_signal_evidence_source) == (
+            20,
+            "False",
+            "ECO:0000269",
+            "PubMed",
+        )
+        assert (turkey.mature_start, turkey.source_is_fragment, turkey.source_signal_evidence, turkey.source_signal_evidence_source) == (
+            20,
+            "True",
+            "ECO:0000256",
+            "SAM:SignalP",
+        )
+        assert (bat.mature_start, bat.source_is_fragment, bat.source_signal_evidence, bat.source_signal_evidence_source) == (
+            26,
+            "False",
+            "ECO:0000256",
+            "SAM:SignalP",
+        )
+        assert bat.to_dict()["source_signal_evidence"] == "ECO:0000256"
+        assert bat.to_dict()["source_is_fragment"] == "False"
