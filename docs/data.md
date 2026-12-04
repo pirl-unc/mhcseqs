@@ -57,7 +57,7 @@ allele, with the structural decomposition added.
 | `two_field_allele` | Canonical mhcgnomes-parseable allele name at two-field resolution (or whitespace-free accession-backed `<SpeciesPrefix>-<Gene>*uniprot:<ACC>` / `<SpeciesPrefix>-uniprot:<ACC>` for uncurated UniProt rows) |
 | `representative_allele` | Full-resolution allele chosen as the representative |
 | `protein_seq_selection` | How the representative was chosen (`unique`, `nested_longest`, ...) |
-| `gene`, `mhc_class`, `chain`, `species`, `species_category`, `species_prefix`, `source`, `source_id` | As in [key columns](#key-columns); `species_prefix` is the full-binomial prefix, e.g. `HomoSapiens` |
+| `gene`, `mhc_class`, `chain`, `species`, `species_category`, `species_prefix`, `source`, `source_id` | As in [key columns](#key-columns); `species_prefix` uses the canonical source-attested MHC prefix (e.g. `HLA`, `H2`, `Gaga`, `Mamu`, `Saha`, `FLA`, `BoLA`, `DLA`, `SLA`) or full binomial alias when no attested prefix exists |
 | `seq_len`, `sequence` | Length and sequence of the full protein |
 | `mature_start` | Offset where the mature protein begins (signal peptide length) |
 | `mature_sequence` | Protein with the signal peptide removed |
@@ -134,8 +134,11 @@ values:
 
 ## Species prefixes
 
-mhcseqs emits full-binomial species aliases such as `HomoSapiens-A*02:01`
-and `MusMusculus-K*b`. Its input registry accepts 476 current, historical, and
+mhcseqs emits canonical source-attested `mhcgnomes` MHC species prefixes such as
+`HLA-A*02:01`, `H2-K*b`, `Gaga-BF2*21:01`, `Mamu-A1*001:01`, `Saha-I*27`, and
+`FLA-E*003:01`, falling back to full-binomial aliases such as
+`AnasPlatyrhynchos-UAA*01` and `CyanistesCaeruleus-DAB1` for species without an
+attested MHC prefix. Its input registry accepts 476 current, historical, and
 external-database prefix assignments—including all 137 designation tokens in
 the current 125-organism IPD-MHC taxonomy register—and records an evidence URL
 for every one. Colliding short codes require explicit species context. mhcseqs

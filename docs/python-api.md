@@ -53,8 +53,8 @@ c1_complete = catalog.filter(mhc_class="I", functional_only=True, complete_only=
 
 # Class II Pair resolution & unified 202-slot / 46-slot pan-class IMGT features
 alpha_entry, beta_entry = catalog.resolve_pair("HLA-DQA1*01:02/DQB1*06:02")
-dr_alpha, dr_beta = catalog.resolve_pair("HLA-DRB1*01:01")  # pairs with HomoSapiens-DRA*01:01
-bl_alpha, bl_beta = catalog.resolve_pair("Gaga-BLB1*02:01")  # pairs with GallusGallus-BLA
+dr_alpha, dr_beta = catalog.resolve_pair("HLA-DRB1*01:01")  # pairs with HLA-DRA*01:01
+bl_alpha, bl_beta = catalog.resolve_pair("Gaga-BLB1*02:01")  # pairs with Gaga-BLA
 mut_a, mut_b = catalog.resolve_pair("HLA-DRA*01:01/DRB1*01:01 C30S mutant")
 c1_feats = catalog.pan_class_features("HLA-A*02:01")
 c2_feats = catalog.pan_class_features("HLA-DQA1*01:02", "HLA-DQB1*06:02")
@@ -71,7 +71,7 @@ rows = mhcseqs.load_sequences_dict()
 ```python
 >>> import mhcseqs
 >>> mhcseqs.normalize_allele_name("A0201")
-'HomoSapiens-A*02:01'
+'HLA-A*02:01'
 >>> mhcseqs.infer_gene("HLA-A*02:01")
 'A'
 >>> mhcseqs.infer_mhc_class("HLA-A*02:01")

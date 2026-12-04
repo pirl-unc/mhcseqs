@@ -60,19 +60,19 @@ def test_header_tokens_splits_delimiters():
 
 
 def test_resolve_header_allele_picks_allele_over_bare_gene_word():
-    """Header resolution delegates to mhcgnomes without prefix hacks (#95)."""
+    """Header resolution delegates to mhcgnomes without prefix hacks (#95, #237)."""
     resolved = resolve_header_allele("a protein H-2-Kb 200 prot")
-    assert resolved.allele_normalized == "MusMusculus-K*b"
-    assert resolved.two_field_allele == "MusMusculus-K*b"
+    assert resolved.allele_normalized == "H2-K*b"
+    assert resolved.two_field_allele == "H2-K*b"
     assert resolved.gene == "K"
     assert resolved.species == "Mus musculus"
-    assert resolved.species_prefix == "MusMusculus"
+    assert resolved.species_prefix == "H2"
     assert resolved.allele_raw == "H-2-Kb"
 
 
 def test_resolve_header_allele_marks_gene_level_pseudogenes():
     resolved = resolve_header_allele("HLA:HLA00001 H*01:01:01:01 365 bp")
-    assert resolved.allele_normalized == "HomoSapiens-H*01:01:01:01"
+    assert resolved.allele_normalized == "HLA-H*01:01:01:01"
     assert resolved.is_pseudogene is True
     assert resolved.is_null is False
 
@@ -197,12 +197,12 @@ def test_extract_source_id_unknown():
 
 def test_resolve_official_imgt_header_with_bare_hla_allele():
     result = resolve_header_allele("HLA:HLA00001 A*01:01:01:01 365 bp")
-    assert result.allele_normalized == "HomoSapiens-A*01:01:01:01"
-    assert result.two_field_allele == "HomoSapiens-A*01:01"
+    assert result.allele_normalized == "HLA-A*01:01:01:01"
+    assert result.two_field_allele == "HLA-A*01:01"
     assert result.gene == "A"
     assert result.mhc_class == "I"
     assert result.species == "Homo sapiens"
-    assert result.species_prefix == "HomoSapiens"
+    assert result.species_prefix == "HLA"
     assert result.allele_raw == "A*01:01:01:01"
     assert result.is_null is False
     assert result.is_questionable is False
@@ -211,18 +211,18 @@ def test_resolve_official_imgt_header_with_bare_hla_allele():
 
 def test_load_mouse_h2_references():
     rows = load_mouse_h2_references()
-    assert len(rows) == 44
+    assert len(rows) == 45
     genes = {r["gene"] for r in rows}
-    assert {"K", "D", "L", "T23", "Aa", "Ab1", "Ea", "Eb1"} <= genes
+    assert {"K", "D", "L", "Q7", "T23", "Aa", "Ab1", "Ea", "Eb1"} <= genes
 
 
 def test_mouse_h2_class_i():
     rows = load_mouse_h2_references()
     class_i = [r for r in rows if r["mhc_class"] == "I"]
-    assert len(class_i) == 15
+    assert len(class_i) == 16
     assert all(r["chain"] == "alpha" for r in class_i)
     alleles = {r["allele_normalized"] for r in class_i}
-    assert {"H2-K*b", "H2-K*bm8", "H2-K*wm7", "H2-K*s", "H2-D*b", "H2-L*d", "H2-T23*a", "H2-T23*b"} <= alleles
+    assert {"H2-K*b", "H2-K*bm8", "H2-K*wm7", "H2-K*s", "H2-D*b", "H2-L*d", "H2-Q7*b", "H2-T23*a", "H2-T23*b"} <= alleles
 
 
 def test_mouse_h2_class_ii():
@@ -324,21 +324,22 @@ def test_diverse_references_include_felis_catus_and_curated_alleles(diverse_mhc_
         assert row["two_field_allele"] != acc
         assert row["species_prefix"]
 
-    # Spot-check key benchmark alleles from #117 and #119
+    # Spot-check key benchmark alleles from #117, #119, and #237
     expected = {
         "Q95IT0": ("TrichosurusVulpecula-UB*01:01", "TrichosurusVulpecula", "other_mammal"),
-        "A0A125R585": ("PteropusAlecto-N*01:01", "PteropusAlecto", "other_mammal"),
+        "A0A125R585": ("Ptal-N*01:01", "Ptal", "other_mammal"),
         "Q6I7L2": ("AnasPlatyrhynchos-UAA*01", "AnasPlatyrhynchos", "bird"),
         "A0A6M3RI17": ("AnasPlatyrhynchos-UAA*76", "AnasPlatyrhynchos", "bird"),
-        "Q95482": ("FelisCatus-E*003:01", "FelisCatus", "carnivore"),
-        "C6ZK69": ("FelisCatus-K*007:01", "FelisCatus", "carnivore"),
-        "C6ZK72": ("FelisCatus-E*018:01", "FelisCatus", "carnivore"),
-        "A0A7H1D3E9": ("FelisCatus-E*001:01", "FelisCatus", "carnivore"),
-        "A0A516V164": ("FelisCatus-E*005:01", "FelisCatus", "carnivore"),
-        "A0A7H1D3F5": ("FelisCatus-K*012:02", "FelisCatus", "carnivore"),
-        "P01898": ("MusMusculus-Q10", "MusMusculus", "murine"),
-        "P06339": ("MusMusculus-T23*b", "MusMusculus", "murine"),
-        "P14429": ("MusMusculus-Q7", "MusMusculus", "murine"),
+        "Q95482": ("FLA-E*003:01", "FLA", "carnivore"),
+        "C6ZK69": ("FLA-K*007:01", "FLA", "carnivore"),
+        "C6ZK72": ("FLA-E*018:01", "FLA", "carnivore"),
+        "A0A7H1D3E9": ("FLA-E*001:01", "FLA", "carnivore"),
+        "A0A516V164": ("FLA-E*005:01", "FLA", "carnivore"),
+        "A0A7H1D3F5": ("FLA-K*012:02", "FLA", "carnivore"),
+        "P01898": ("H2-Q10", "H2", "murine"),
+        "P06339": ("H2-T23*b", "H2", "murine"),
+        "P14429": ("H2-Q7", "H2", "murine"),
+        "A0ZXL5": ("Gaga-BF1*21:01", "Gaga", "bird"),
     }
     for acc, (allele_canon, sp_prefix, sp_cat) in expected.items():
         row = by_source_id[acc]
@@ -356,19 +357,19 @@ def test_diverse_references_include_felis_catus_and_curated_alleles(diverse_mhc_
         assert parsed is not None and parsed.ok and parsed.groove1 and parsed.groove2
 
     # Felis catus Class I heavy-chain coverage (#117)
-    fla_ci = [r for r in rows if r["species_prefix"] == "FelisCatus" and r["mhc_class"] == "I" and r["chain"] == "alpha"]
+    fla_ci = [r for r in rows if r["species_prefix"] == "FLA" and r["mhc_class"] == "I" and r["chain"] == "alpha"]
     assert len(fla_ci) >= 15
 
-    # Curated chicken Class II alleles (#238): monomorphic BLA + Hosomichi B-haplotype BLB1/BLB2
+    # Curated chicken Class II alleles (#238, #237): monomorphic BLA + Hosomichi B-haplotype BLB1/BLB2
     expected_chicken_ii = {
-        "Q4U5Z6": ("GallusGallus-BLA", "BLA", "alpha"),
-        "B5BS98": ("GallusGallus-BLB1*02:01", "BLB1", "beta"),
-        "B5BSA0": ("GallusGallus-BLB2*02:01", "BLB2", "beta"),
-        "Q31410": ("GallusGallus-BLB2*12:01", "BLB2", "beta"),
-        "Q4U5Z8": ("GallusGallus-BLB2*15:01", "BLB2", "beta"),
-        "Q4U600": ("GallusGallus-BLB2*19:01", "BLB2", "beta"),
-        "A5HUL2": ("GallusGallus-BLB1*21:01", "BLB1", "beta"),
-        "A5HUL4": ("GallusGallus-BLB2*21:01", "BLB2", "beta"),
+        "Q4U5Z6": ("Gaga-BLA", "BLA", "alpha"),
+        "B5BS98": ("Gaga-BLB1*02:01", "BLB1", "beta"),
+        "B5BSA0": ("Gaga-BLB2*02:01", "BLB2", "beta"),
+        "Q31410": ("Gaga-BLB2*12:01", "BLB2", "beta"),
+        "Q4U5Z8": ("Gaga-BLB2*15:01", "BLB2", "beta"),
+        "Q4U600": ("Gaga-BLB2*19:01", "BLB2", "beta"),
+        "A5HUL2": ("Gaga-BLB1*21:01", "BLB1", "beta"),
+        "A5HUL4": ("Gaga-BLB2*21:01", "BLB2", "beta"),
     }
     for acc, (allele_canon, gene_name, chain) in expected_chicken_ii.items():
         row = by_source_id[acc]
@@ -377,7 +378,7 @@ def test_diverse_references_include_felis_catus_and_curated_alleles(diverse_mhc_
         assert row["mhc_class"] == "II"
         assert row["chain"] == chain
         assert row["species"] == "Gallus gallus"
-        assert row["species_prefix"] == "GallusGallus"
+        assert row["species_prefix"] == "Gaga"
         assert row["species_category"] == "bird"
         parsed = parse_domain_record(
             row["sequence"],
@@ -438,14 +439,14 @@ def test_diverse_references_emit_roundtrippable_accessioned_alleles(diverse_mhc_
 
 
 def test_genbank_saha_references_use_canonical_names():
-    """Issue #119: genbank_saha_sequences.csv alleles normalize to SarcophilusHarrisii-I*..."""
+    """Issue #119 / #237: genbank_saha_sequences.csv alleles normalize to Saha-I*..."""
     rows = load_genbank_saha_references()
     assert len(rows) >= 60
     by_raw = {r["allele_raw"]: r for r in rows}
-    assert by_raw["SahaI*27"]["two_field_allele"] == "SarcophilusHarrisii-I*27"
-    assert by_raw["SahaI*27"]["species_prefix"] == "SarcophilusHarrisii"
+    assert by_raw["SahaI*27"]["two_field_allele"] == "Saha-I*27"
+    assert by_raw["SahaI*27"]["species_prefix"] == "Saha"
     assert by_raw["SahaI*27"]["gene"] == "I"
-    assert all(r["species_prefix"] == "SarcophilusHarrisii" for r in rows)
+    assert all(r["species_prefix"] == "Saha" for r in rows)
 
 
 def test_load_diverse_references_signal_peptide_metadata_is_consistent(diverse_mhc_reference_rows):
@@ -636,10 +637,10 @@ def test_diverse_references_filter_non_mhc_gene_rows():
     assert by_acc["P01915"]["chain"] == "beta"
     assert by_acc["Q9TQA7"]["mhc_class"] == "II"
     assert by_acc["Q9TQA7"]["chain"] == "beta"
-    # Issue #141: curated mouse H2-D*q / H2-L*q mappings for UniProt Q31145 / Q31151
-    assert by_acc["Q31145"]["two_field_allele"] == "MusMusculus-D*q"
+    # Issue #141 / #237: curated mouse H2-D*q / H2-L*q mappings for UniProt Q31145 / Q31151
+    assert by_acc["Q31145"]["two_field_allele"] == "H2-D*q"
     assert by_acc["Q31145"]["gene"] == "D"
-    assert by_acc["Q31151"]["two_field_allele"] == "MusMusculus-L*q"
+    assert by_acc["Q31151"]["two_field_allele"] == "H2-L*q"
     assert by_acc["Q31151"]["gene"] == "L"
     # Issue #143: reclassified mislabeled & unknown-class rodent/rabbit MHC chains
     assert (by_acc["A0A091CXW4"]["mhc_class"], by_acc["A0A091CXW4"]["chain"]) == ("II", "beta")
