@@ -1661,6 +1661,70 @@ def test_reference_boundaries_and_reconstructed_mouse_source():
     assert (mouse["source"], mouse["source_id"]) == ("reconstructed", "PDB:2CLZ")
 
 
+def test_b2m_issue_230_signal_evidence_and_fragment_status():
+    """Issue #230: preserve UniProt SIGNAL evidence and fragment flag on B2M boundaries."""
+    from mhcseqs.pipeline import emit_full_row
+
+    rows = load_b2m_references()
+    refs = {row["source_id"]: row for row in rows}
+
+    # Experimentally annotated human P61769: complete precursor with PubMed ECO:0000269
+    human = refs["P61769"]
+    assert human["signal_peptide_len"] == "20"
+    assert human["sequence"].startswith("M")
+    assert human["source_is_fragment"] == "False"
+    assert human["source_signal_evidence"] == "ECO:0000269"
+    assert human["source_signal_evidence_source"] == "PubMed"
+    human_full = emit_full_row(human["two_field_allele"], human, "unique", human["sequence"], None)
+    assert (
+        human_full["mature_start"],
+        human_full["source_is_fragment"],
+        human_full["source_signal_evidence"],
+        human_full["source_signal_evidence_source"],
+    ) == ("20", "False", "ECO:0000269", "PubMed")
+
+    # Australian brushturkey A0A7L0VXT1: non-M fragment with SignalP ECO:0000256
+    turkey = refs["A0A7L0VXT1"]
+    assert turkey["signal_peptide_len"] == "20"
+    assert not turkey["sequence"].startswith("M")
+    assert turkey["source_is_fragment"] == "True"
+    assert turkey["source_signal_evidence"] == "ECO:0000256"
+    assert turkey["source_signal_evidence_source"] == "SAM:SignalP"
+
+    # Bat G1P4M9: non-M leader with SignalP ECO:0000256 and NO UniProt fragment flag
+    bat = refs["G1P4M9"]
+    assert bat["signal_peptide_len"] == "26"
+    assert not bat["sequence"].startswith("M")
+    assert bat["source_is_fragment"] == "False"
+    assert bat["source_signal_evidence"] == "ECO:0000256"
+    assert bat["source_signal_evidence_source"] == "SAM:SignalP"
+    bat_full = emit_full_row(bat["two_field_allele"], bat, "unique", bat["sequence"], None)
+    assert (
+        bat_full["mature_start"],
+        bat_full["source_is_fragment"],
+        bat_full["source_signal_evidence"],
+        bat_full["source_signal_evidence_source"],
+    ) == ("26", "False", "ECO:0000256", "SAM:SignalP")
+
+    # All 25 non-methionine B2M leaders retain their coordinates and ECO:0000256 evidence:
+    # 24 marked as UniProt fragments + 1 (G1P4M9) without a fragment flag.
+    non_m = [r for r in rows if r["has_signal_peptide"] == "True" and not r["signal_peptide_seq"].startswith("M")]
+    assert len(non_m) == 25
+    assert all(r["source_signal_evidence"] == "ECO:0000256" for r in non_m)
+    assert all(r["source_signal_evidence_source"] == "SAM:SignalP" for r in non_m)
+    non_m_frags = [r for r in non_m if r["source_is_fragment"] == "True"]
+    non_m_non_frags = [r for r in non_m if r["source_is_fragment"] == "False"]
+    assert len(non_m_frags) == 24
+    assert [r["source_id"] for r in non_m_non_frags] == ["G1P4M9"]
+
+    # Inactive/deleted B2M entry retains empty unknown source_is_fragment and signal evidence
+    deleted = refs["A0A851WUN8"]
+    assert deleted["has_signal_peptide"] == ""
+    assert deleted["source_is_fragment"] == ""
+    assert deleted["source_signal_evidence"] == ""
+    assert deleted["source_signal_evidence_source"] == ""
+
+
 def test_verified_catalog_identities_recover_class_ii_domains(tmp_path, monkeypatch):
     from mhcseqs import pipeline
     from mhcseqs.datafiles import open_text_file

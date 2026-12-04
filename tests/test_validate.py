@@ -155,6 +155,55 @@ def test_all_shipped_b2m_sequences_pass_check_b2m():
     assert warnings == []
 
 
+def test_b2m_issue_230_validation_distinguishes_fragment_and_signal_evidence(tmp_path):
+    """Issue #230: validation keeps all 25 non-M B2M leaders visible and reports fragment + ECO evidence."""
+    from mhcseqs.pipeline import FULL_FIELDS, RAW_FIELDS, emit_full_row, load_b2m_references
+    from mhcseqs.validate import format_validation_report, validate_build
+
+    b2m_rows = load_b2m_references()
+    refs = {r["source_id"]: r for r in b2m_rows}
+
+    # Experimental full-length human P61769 emits no SP warning
+    assert check_signal_peptide(refs["P61769"]) == []
+
+    # Fragment brushturkey A0A7L0VXT1 and non-fragment bat G1P4M9 both warn with distinct provenance
+    w_turkey = check_signal_peptide(refs["A0A7L0VXT1"])
+    assert len(w_turkey) == 1
+    assert "does not start with M" in w_turkey[0]
+    assert "source_is_fragment=True" in w_turkey[0]
+    assert "signal_evidence=ECO:0000256 [SAM:SignalP]" in w_turkey[0]
+
+    w_bat = check_signal_peptide(refs["G1P4M9"])
+    assert len(w_bat) == 1
+    assert "does not start with M" in w_bat[0]
+    assert "source_is_fragment=False" in w_bat[0]
+    assert "signal_evidence=ECO:0000256 [SAM:SignalP]" in w_bat[0]
+
+    # End-to-end validate_build + report across all shipped B2M references
+    raw_csv = tmp_path / "mhc-seqs-raw.csv"
+    full_csv = tmp_path / "mhc-full-seqs.csv"
+    with raw_csv.open("w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=RAW_FIELDS)
+        writer.writeheader()
+        writer.writerows(b2m_rows)
+    with full_csv.open("w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=FULL_FIELDS)
+        writer.writeheader()
+        for r in b2m_rows:
+            writer.writerow(emit_full_row(r["two_field_allele"], r, "unique", r["sequence"], None))
+
+    warnings, stats = validate_build(raw_csv, full_csv)
+    sp_non_m_warnings = [w for w in warnings if "signal peptide does not start with M" in w]
+    assert len(sp_non_m_warnings) == 25
+    assert stats["sp_non_met_total"] == 25
+    assert stats["sp_non_met_fragment_predicted"] == 24
+    assert stats["sp_non_met_non_fragment_predicted"] == 1
+    assert stats["sp_non_met_other"] == 0
+
+    report = format_validation_report(warnings, stats)
+    assert "Non-M leaders: 25 (fragment+predicted=24, non-fragment+predicted=1, other=0)" in report
+
+
 def test_check_b2m_empty():
     row = {"sequence": "", "allele_normalized": "B2M_test"}
     warnings = check_b2m(row)

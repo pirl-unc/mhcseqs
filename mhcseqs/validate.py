@@ -74,6 +74,22 @@ def check_valid_aa(seq: str, label: str) -> List[str]:
     return []
 
 
+def _format_signal_provenance(row: dict) -> str:
+    """Format optional source fragment and SIGNAL evidence provenance for validation warnings."""
+    parts: List[str] = []
+    source_is_fragment = (row.get("source_is_fragment") or "").strip()
+    if source_is_fragment:
+        parts.append(f"source_is_fragment={source_is_fragment}")
+    signal_evidence = (row.get("source_signal_evidence") or "").strip()
+    signal_source = (row.get("source_signal_evidence_source") or "").strip()
+    if signal_evidence:
+        ev_label = f"{signal_evidence} [{signal_source}]" if signal_source else signal_evidence
+        parts.append(f"signal_evidence={ev_label}")
+    elif signal_source:
+        parts.append(f"signal_evidence_source={signal_source}")
+    return f" ({', '.join(parts)})" if parts else ""
+
+
 def check_signal_peptide(row: dict) -> List[str]:
     """Validate signal peptide properties for a raw CSV row."""
     warnings = []
@@ -89,7 +105,8 @@ def check_signal_peptide(row: dict) -> List[str]:
 
     # SP should start with M (methionine)
     if sp_seq and not sp_seq.upper().startswith("M"):
-        warnings.append(f"SP({allele}): signal peptide does not start with M: '{sp_seq[:5]}...'")
+        prov = _format_signal_provenance(row)
+        warnings.append(f"SP({allele}): signal peptide does not start with M: '{sp_seq[:5]}...'{prov}")
 
     # SP length should be in expected range
     if mhc_class == "I" and chain == "alpha":
@@ -419,6 +436,20 @@ def validate_build(
             sp_seq = row.get("signal_peptide_seq", "")
             if sp_seq:
                 sp_sequences.append(sp_seq)
+                if not sp_seq.upper().startswith("M"):
+                    stats["sp_non_met_total"] += 1
+                    stats.setdefault("sp_non_met_fragment_predicted", 0)
+                    stats.setdefault("sp_non_met_non_fragment_predicted", 0)
+                    stats.setdefault("sp_non_met_other", 0)
+                    is_frag = (row.get("source_is_fragment") or "").strip()
+                    sig_ev = (row.get("source_signal_evidence") or "").strip()
+                    is_predicted = "ECO:0000256" in sig_ev
+                    if is_frag == "True" and is_predicted:
+                        stats["sp_non_met_fragment_predicted"] += 1
+                    elif is_frag == "False" and is_predicted:
+                        stats["sp_non_met_non_fragment_predicted"] += 1
+                    else:
+                        stats["sp_non_met_other"] += 1
 
         # B2M checks
         if row.get("gene", "").upper() == "B2M":
@@ -562,6 +593,14 @@ def format_validation_report(
         lines.append(f"Signal peptide lengths: min={sp_min}, max={sp_max}, mean={sp_mean}")
         m_start = stats.get("sp_start_with_M", 0)
         lines.append(f"  Start with M: {m_start}/{sp_total} ({m_start / sp_total * 100:.1f}%)")
+        non_met_total = stats.get("sp_non_met_total", 0)
+        if non_met_total:
+            lines.append(
+                f"  Non-M leaders: {non_met_total} "
+                f"(fragment+predicted={stats.get('sp_non_met_fragment_predicted', 0)}, "
+                f"non-fragment+predicted={stats.get('sp_non_met_non_fragment_predicted', 0)}, "
+                f"other={stats.get('sp_non_met_other', 0)})"
+            )
         hydro = stats.get("sp_hydrophobic_fraction", 0)
         if hydro:
             lines.append(f"  Hydrophobic fraction: {hydro}%")

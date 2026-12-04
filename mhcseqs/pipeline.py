@@ -153,6 +153,9 @@ RAW_FIELDS = [
     "source_successor",
     "source_sequence_match",
     "source_successor_sequence_match",
+    "source_is_fragment",
+    "source_signal_evidence",
+    "source_signal_evidence_source",
 ]
 
 FULL_FIELDS = [
@@ -195,6 +198,9 @@ FULL_FIELDS = [
     "source_successor",
     "source_sequence_match",
     "source_successor_sequence_match",
+    "source_is_fragment",
+    "source_signal_evidence",
+    "source_signal_evidence_source",
 ]
 
 
@@ -360,6 +366,9 @@ def load_b2m_references() -> List[dict]:
             category = row.get("species_category", "") or normalize_mhc_species(organism) or ""
             prefix = get_canonical_prefix(latin)
             signal_end = row["signal_end"]
+            source_is_fragment = row.get("is_fragment", "")
+            source_signal_evidence = row.get("signal_evidence", "") if signal_end else ""
+            source_signal_evidence_source = row.get("signal_evidence_source", "") if signal_end else ""
             rows.append(
                 {
                     "allele_raw": accession or allele_name,
@@ -381,6 +390,9 @@ def load_b2m_references() -> List[dict]:
                     "is_null": "False",
                     "is_questionable": "False",
                     "is_pseudogene": "False",
+                    "source_is_fragment": source_is_fragment,
+                    "source_signal_evidence": source_signal_evidence,
+                    "source_signal_evidence_source": source_signal_evidence_source,
                 }
             )
     return rows
@@ -1866,6 +1878,9 @@ def emit_full_row(
         "is_questionable": str(is_questionable),
         "is_pseudogene": str(is_pseudogene),
         "is_functional": str(is_functional),
+        "source_is_fragment": representative.get("source_is_fragment", ""),
+        "source_signal_evidence": representative.get("source_signal_evidence", ""),
+        "source_signal_evidence_source": representative.get("source_signal_evidence_source", ""),
         **uniprot_provenance(representative.get("source", ""), representative.get("source_id", ""), seq),
     }
 
