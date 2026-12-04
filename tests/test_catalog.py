@@ -803,3 +803,105 @@ def test_archived_uniprot_status_survives_catalog_loading(tmp_path):
         writer.writerow(row)
     for catalog in (AlleleCatalog.from_rows([row]), AlleleCatalog.from_csv(path)):
         assert catalog.entries[0].to_dict()["source_uniparc_id"] == "UPI00024BEB09"
+
+
+def test_catalog_issue_238_chicken_class_ii_and_mouse_h2_eap():
+    """Issue #238: Gaga-BLA/BLB1/BLB2 curation, avian BLB->BLA default pairing, and H2-Ea*p."""
+    from mhcseqs.imgt import IMGT_PAN_CLASS_GROOVE_SLOTS, IMGT_PAN_CLASS_POCKET_SLOTS
+    from mhcseqs.pipeline import load_diverse_mhc_references, load_mouse_h2_references, parse_domain_record
+
+    target_accs = {"Q4U5Z6", "B5BS98", "B5BSA0", "Q4U600", "A5HUL2", "A5HUL4"}
+    selected_raw = [r for r in load_diverse_mhc_references() if r["source_id"] in target_accs]
+    selected_raw.extend(r for r in load_mouse_h2_references() if r["two_field_allele"] in {"H2-Ea*p", "H2-Eb1*p"})
+
+    catalog_rows = []
+    for raw in selected_raw:
+        dom = parse_domain_record(
+            raw["sequence"],
+            mhc_class=raw["mhc_class"],
+            gene=raw["gene"],
+            allele=raw["two_field_allele"],
+            chain=raw["chain"],
+            species=raw["species"],
+        )
+        assert dom is not None and dom.ok
+        catalog_rows.append(
+            {
+                "two_field_allele": raw["two_field_allele"],
+                "representative_allele": raw["two_field_allele"],
+                "gene": raw["gene"],
+                "mhc_class": raw["mhc_class"],
+                "chain": raw["chain"],
+                "species": raw["species"],
+                "species_category": raw["species_category"],
+                "species_prefix": raw["species_prefix"],
+                "source": raw["source"],
+                "source_id": raw["source_id"],
+                "sequence": raw["sequence"],
+                "mature_start": str(dom.mature_start),
+                "mature_sequence": dom.mature_sequence,
+                "groove1": dom.groove1,
+                "groove2": dom.groove2,
+                "groove_seq": dom.groove_seq,
+                "groove_status": dom.status,
+                "is_functional": "True",
+            }
+        )
+
+    cat = AlleleCatalog.from_rows(catalog_rows)
+
+    # Canonical Gaga-* lookups (including 2-digit <-> 3-digit zero-padding)
+    assert cat.get("Gaga-BLA").source_id == "Q4U5Z6"
+    assert cat.get("Gaga-BLB1*02:01").source_id == "B5BS98"
+    assert cat.get("Gaga-BLB1*002:01").source_id == "B5BS98"
+    assert cat.get("Gaga-BLB2*02:01").source_id == "B5BSA0"
+    assert cat.get("Gaga-BLB2*19:01").source_id == "Q4U600"
+    assert cat.get("Gaga-BLB1*21:01").source_id == "A5HUL2"
+    assert cat.get("Gaga-BLB2*21:01").source_id == "A5HUL4"
+
+    # Explicit pair and default avian BLB -> BLA pairing
+    a1, b1 = cat.resolve_pair("Gaga-BLA/BLB1*02:01")
+    a2, b2 = cat.resolve_pair("Gaga-BLB1*02:01", allow_default_dra=True)
+    a3, b3 = cat.resolve_pair("Gaga-BLB2*02:01", allow_default_dra=True)
+    assert (a1.two_field_allele, b1.two_field_allele) == ("GallusGallus-BLA", "GallusGallus-BLB1*02:01")
+    assert (a2.two_field_allele, b2.two_field_allele) == (a1.two_field_allele, b1.two_field_allele)
+    assert (a3.two_field_allele, b3.two_field_allele) == ("GallusGallus-BLA", "GallusGallus-BLB2*02:01")
+
+    with pytest.raises(ValueError, match="explicit alpha chain"):
+        cat.resolve_pair("Gaga-BLB1*02:01", allow_default_dra=False)
+
+    # Pan-class alignment auto-pairs BLB1/BLB2 with Gaga-BLA
+    f_single = cat.pan_class_features("Gaga-BLB1*02:01")
+    f_pair = cat.pan_class_features("Gaga-BLA/BLB1*02:01")
+    assert f_single["seq"] == f_pair["seq"]
+    assert f_single["pocket_seq"] == f_pair["pocket_seq"]
+    assert len(f_single["seq"]) == len(IMGT_PAN_CLASS_GROOVE_SLOTS) == 202
+    assert len(f_single["pocket_seq"]) == len(IMGT_PAN_CLASS_POCKET_SLOTS) == 46
+
+    # Mouse H2-Ea*p / H2-Eb1*p pair resolution (PMID 16393994)
+    ea_p, eb_p = cat.resolve_pair("H2-EA*p/EB*p")
+    ea_p2, eb_p2 = cat.resolve_pair("H2-IEp")
+    assert (ea_p.two_field_allele, eb_p.two_field_allele) == ("H2-Ea*p", "H2-Eb1*p")
+    assert (ea_p2.two_field_allele, eb_p2.two_field_allele) == ("H2-Ea*p", "H2-Eb1*p")
+    f_iep = cat.pan_class_features("H2-EA*p/EB*p")
+    assert f_iep["mhc_class"] == "II"
+    assert len(f_iep["seq"]) == 202
+    assert len(f_iep["pocket_seq"]) == 46
+
+    # Fallback: uncurated accessioned chicken BLB1/BLA entries with species-prefixed genes still auto-pair
+    bla_row = next(r for r in catalog_rows if r["source_id"] == "Q4U5Z6")
+    blb_row = next(r for r in catalog_rows if r["source_id"] == "B5BS98")
+    uncurated_cat = AlleleCatalog.from_rows(
+        [
+            {**bla_row, "two_field_allele": "GallusGallus-BLA*uniprot:Q4U5Z6", "gene": "GallusGallus-BLA"},
+            {**blb_row, "two_field_allele": "GallusGallus-BLB1*uniprot:B5BS98", "gene": "GallusGallus-BLB1"},
+        ]
+    )
+    ua, ub = uncurated_cat.resolve_pair("GallusGallus-BLB1*uniprot:B5BS98", allow_default_dra=True)
+    assert ua.source_id == "Q4U5Z6"
+    assert ub.source_id == "B5BS98"
+
+    # Missing BLA alpha raises a clear KeyError naming BLA
+    no_bla_cat = AlleleCatalog.from_rows([blb_row])
+    with pytest.raises(KeyError, match="No canonical BLA alpha entry found"):
+        no_bla_cat.resolve_pair("Gaga-BLB1*02:01", allow_default_dra=True)
