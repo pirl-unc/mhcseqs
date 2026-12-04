@@ -144,23 +144,29 @@ def parse_allele_name(
 def canonical_species_prefix(species: Any) -> str:
     """Return the canonical parseable species prefix for an mhcgnomes ``Species``.
 
-    For genus-level taxa (``"<Genus> sp."`` such as ``Bos sp.``, ``Sus sp.``,
-    ``Canis sp.``, ``Felis sp.``), always emits the species' canonical
-    ``mhc_prefix`` (``BoLA``, ``SLA``, ``DLA``, ``FLA``, etc.) so outputs are
-    deterministic and parseable across all mhcgnomes versions.
+    Prefers the species' source-attested ``mhc_prefix`` (e.g. ``HLA``, ``H2``,
+    ``Gaga``, ``Mamu``, ``Mafa``, ``Patr``, ``Saha``, ``FLA``, ``Rano``,
+    ``BoLA``, ``DLA``, ``SLA``, ``RT1``) whenever it is not a mechanically
+    derived shorthand (or is a genus-level ``"<Genus> sp."`` taxon) and
+    round-trips unambiguously through ``mhcgnomes.Species.get()``.
 
-    For binomial species, prefers the full binomial CamelCase alias (e.g.
-    ``HomoSapiens``, ``FelisCatus``) whenever mhcgnomes resolves that alias
-    unambiguously back to the exact same species, falling back to
-    ``species.mhc_prefix`` for trinomial subspecies whose truncated two-word
-    alias does not round-trip.
+    For species whose ``mhc_prefix`` is a mechanically generated shorthand
+    (e.g. ``Cyanistes caeruleus`` -> ``CyanCaer``, ``Anas platyrhynchos`` ->
+    ``AnasPlat``), falls back to the full binomial CamelCase alias
+    (``CyanistesCaeruleus``, ``AnasPlatyrhynchos``) so generated abbreviations
+    never leak into canonical identifiers.
     """
     if species is None:
         return ""
     species_name = getattr(species, "name", None) or ""
     mhc_prefix = getattr(species, "mhc_prefix", None)
-    if species_name.endswith(" sp.") and mhc_prefix:
-        return str(mhc_prefix)
+    if mhc_prefix:
+        prefix_str = str(mhc_prefix)
+        is_derived = bool(species_name and mhcgnomes.species.prefix_is_derived_for(prefix_str, species_name))
+        if not is_derived or species_name.endswith(" sp."):
+            roundtrip = mhcgnomes.Species.get(prefix_str)
+            if roundtrip is not None and roundtrip.name == species_name:
+                return prefix_str
     species_alias = full_species_name_alias(species_name)
     if species_alias and species_name:
         roundtrip = mhcgnomes.Species.get(species_alias)
@@ -174,11 +180,11 @@ def canonical_species_prefix(species: Any) -> str:
 def canonical_allele_name(parsed: Any, allele_fields: Optional[int] = None) -> str:
     """Render an mhcgnomes parse result as an mhcseqs canonical allele name.
 
-    The species is written as its full binomial alias (for example
-    ``HomoSapiens`` rather than ``HLA``) when that alias round-trips
-    unambiguously through mhcgnomes, and falls back to mhcgnomes' canonical
-    species prefix (for example ``SLA``, ``BoLA``, ``DLA``, ``FLA``) for
-    genus-level ``"<Genus> sp."`` entries and subspecies.
+    Uses the species' source-attested canonical MHC prefix (e.g. ``HLA``,
+    ``H2``, ``Gaga``, ``Mamu``, ``Saha``, ``FLA``, ``BoLA``, ``DLA``, ``SLA``)
+    when available, falling back to the full binomial alias (e.g.
+    ``AnasPlatyrhynchos``, ``CyanistesCaeruleus``) for species that only have
+    a mechanically derived shorthand in mhcgnomes.
 
     Parameters
     ----------
@@ -277,10 +283,10 @@ def normalize_allele_name(name: str) -> str:
     """Normalize an allele name to canonical two-field protein resolution.
 
     Examples:
-        "HLA-A*02:01" -> "HomoSapiens-A*02:01"
-        "A*02:01" -> "HomoSapiens-A*02:01"
-        "A0201" -> "HomoSapiens-A*02:01"
-        "HLA-A*02:01:01:02L" -> "HomoSapiens-A*02:01L"
+        "HLA-A*02:01" -> "HLA-A*02:01"
+        "A*02:01" -> "HLA-A*02:01"
+        "A0201" -> "HLA-A*02:01"
+        "HLA-A*02:01:01:02L" -> "HLA-A*02:01L"
     """
     parsed = parse_allele_name(name)
     if parsed is None:

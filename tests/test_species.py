@@ -101,10 +101,12 @@ def test_extract_latin_binomial():
 
 
 def test_canonical_prefix():
-    assert get_canonical_prefix("human") == "HomoSapiens"
-    assert get_canonical_prefix("Macaca mulatta") == "MacacaMulatta"
-    assert get_canonical_prefix("mouse") == "MusMusculus"
-    assert get_canonical_prefix("Bos taurus") == "BosTaurus"
+    assert get_canonical_prefix("human") == "HLA"
+    assert get_canonical_prefix("Macaca mulatta") == "Mamu"
+    assert get_canonical_prefix("mouse") == "H2"
+    assert get_canonical_prefix("Bos taurus") == "Bota"
+    assert get_canonical_prefix("Gallus gallus") == "Gaga"
+    assert get_canonical_prefix("Cyanistes caeruleus") == "CyanistesCaeruleus"
 
 
 def test_full_species_name_alias_does_not_invent_short_codes():

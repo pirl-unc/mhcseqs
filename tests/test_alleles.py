@@ -93,12 +93,12 @@ def test_allele_suffix_flags_unparseable_returns_false():
 
 
 def test_normalize_allele_name_full():
-    assert normalize_allele_name("HLA-A*02:01") == "HomoSapiens-A*02:01"
+    assert normalize_allele_name("HLA-A*02:01") == "HLA-A*02:01"
 
 
 def test_normalize_allele_name_compact():
     result = normalize_allele_name("A0201")
-    assert result == "HomoSapiens-A*02:01"
+    assert result == "HLA-A*02:01"
 
 
 def test_bare_hla_allele_uses_mhcgnomes_default_species():
@@ -113,7 +113,7 @@ def test_bare_hla_allele_can_require_explicit_species():
 
 
 def test_normalize_bare_hla_allele():
-    assert normalize_allele_name("A*02:01") == "HomoSapiens-A*02:01"
+    assert normalize_allele_name("A*02:01") == "HLA-A*02:01"
 
 
 def test_generated_short_alias_is_not_accepted_without_external_evidence():
@@ -309,20 +309,28 @@ def test_parse_gene_class_propagates_unexpected_errors(monkeypatch):
         parse_gene_class("HLA-A*02:01")
 
 
-def test_canonical_allele_name_uses_full_binomial_species_alias():
+def test_canonical_allele_name_uses_source_attested_mhc_prefix():
     parsed = parse_allele_name("HLA-A*02:01:01:02L")
-    assert canonical_allele_name(parsed) == "HomoSapiens-A*02:01:01:02L"
-    assert canonical_allele_name(parsed, allele_fields=2) == "HomoSapiens-A*02:01L"
-    assert canonical_allele_name(parse_allele_name("HLA-DRB1"), allele_fields=2) == "HomoSapiens-DRB1"
+    assert canonical_allele_name(parsed) == "HLA-A*02:01:01:02L"
+    assert canonical_allele_name(parsed, allele_fields=2) == "HLA-A*02:01L"
+    assert canonical_allele_name(parse_allele_name("HLA-DRB1"), allele_fields=2) == "HLA-DRB1"
+    assert normalize_allele_name("Gaga-BF2*21:01") == "Gaga-BF2*21:01"
+    assert normalize_allele_name("H2-K*b") == "H2-K*b"
+    assert normalize_allele_name("Mamu-A1*001:01") == "Mamu-A1*001:01"
+    assert normalize_allele_name("Mafa-A1*063:01") == "Mafa-A1*063:01"
+    assert normalize_allele_name("Patr-A*01:01") == "Patr-A*01:01"
+    assert normalize_allele_name("Saha-I*27") == "Saha-I*27"
+    assert normalize_allele_name("RT1-A1*c") == "RT1-A1*c"
+    assert normalize_allele_name("Rano-A1*c") == "Rano-A1*c"
 
 
 def test_genus_level_species_emit_roundtrip_mhc_prefix():
-    """Issues #92 and #130: Sus sp./Bos sp./Canis sp. emit SLA/BoLA/DLA; Felis catus emits FelisCatus."""
+    """Issues #92, #130, #237: canonical source-attested MHC prefixes round-trip cleanly."""
     cases = [
         ("SLA-1*01:01:01", "SLA-1*01:01"),
         ("BoLA-1*007:01:01:01", "BoLA-1*007:01"),
         ("DLA-12*001:01:02", "DLA-12*001:01"),
-        ("FLA-E*003:01", "FelisCatus-E*003:01"),
+        ("FLA-E*003:01", "FLA-E*003:01"),
     ]
     for raw, expected in cases:
         norm = normalize_allele_name(raw)
@@ -353,14 +361,14 @@ def test_canonical_species_prefix_roundtrips_for_every_mhcgnomes_species():
 
 
 def test_accessioned_alleles_parse_normalize_and_roundtrip():
-    """Issue #150 / mhcgnomes#309 / mhcgnomes#326: AccessionedAllele parsing, canonicalization, and metadata."""
+    """Issue #150 / #237 / mhcgnomes#309 / mhcgnomes#326: AccessionedAllele parsing, canonicalization, and metadata."""
     cases = [
-        ("Saha-UA*uniprot:G3V1L5", "SarcophilusHarrisii-UA*uniprot:G3V1L5", "UA", "I", "other_mammal"),
+        ("Saha-UA*uniprot:G3V1L5", "Saha-UA*uniprot:G3V1L5", "UA", "I", "other_mammal"),
         ("TriakisScyllium-UAA*uniprot:Q863D3", "TriakisScyllium-UAA*uniprot:Q863D3", "UAA", "I", "fish"),
-        ("Saha-uniprot:G3V1L5", "SarcophilusHarrisii-uniprot:G3V1L5", None, None, "other_mammal"),
-        ("Saha-classI*uniprot:G3V1L5", "SarcophilusHarrisii-classI*uniprot:G3V1L5", None, "I", "other_mammal"),
-        ("Saha*uniprot:G3V1L5 class I", "SarcophilusHarrisii-classI*uniprot:G3V1L5", None, "I", "other_mammal"),
-        ("Saha*uniprot:G3V1L5 class II", "SarcophilusHarrisii-classII*uniprot:G3V1L5", None, "II", "other_mammal"),
+        ("Saha-uniprot:G3V1L5", "Saha-uniprot:G3V1L5", None, None, "other_mammal"),
+        ("Saha-classI*uniprot:G3V1L5", "Saha-classI*uniprot:G3V1L5", None, "I", "other_mammal"),
+        ("Saha*uniprot:G3V1L5 class I", "Saha-classI*uniprot:G3V1L5", None, "I", "other_mammal"),
+        ("Saha*uniprot:G3V1L5 class II", "Saha-classII*uniprot:G3V1L5", None, "II", "other_mammal"),
         ("BoLA*uniprot:P12345 class II", "BoLA-classII*uniprot:P12345", None, "II", "ungulate"),
     ]
     for raw, expected, expected_gene, expected_class, expected_species_bucket in cases:
@@ -401,7 +409,7 @@ def test_build_accessioned_allele_handles_gene_and_placeholder_fallbacks():
         mhc_class="I",
     )
     assert isinstance(from_allele_label, mhcgnomes.AccessionedAllele)
-    assert canonical_allele_name(from_allele_label) == "XenopusLaevis-UAA*uniprot:Q9TPA0"
+    assert canonical_allele_name(from_allele_label) == "Xela-UAA*uniprot:Q9TPA0"
 
     placeholder = build_accessioned_allele(
         species="Sarcophilus harrisii",
@@ -411,7 +419,7 @@ def test_build_accessioned_allele_handles_gene_and_placeholder_fallbacks():
         mhc_class="I",
     )
     assert isinstance(placeholder, mhcgnomes.AccessionedAllele)
-    assert canonical_allele_name(placeholder) == "SarcophilusHarrisii-classI*uniprot:G3V1L5"
+    assert canonical_allele_name(placeholder) == "Saha-classI*uniprot:G3V1L5"
     assert placeholder.is_class1
 
     empty_gene = build_accessioned_allele(

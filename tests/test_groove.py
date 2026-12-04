@@ -1289,8 +1289,8 @@ def test_curated_pdb_benchmark_alleles_and_sanitization():
     div_rows = load_diverse_mhc_references()
     by_acc = {row["source_id"]: row for row in div_rows}
     for acc, expected_allele in (
-        ("Q9TPA7", "XenopusLaevis-UAAg"),
-        ("Q860N6", "EquusCaballus-N*006:02"),
+        ("Q9TPA7", "Xela-UAAg"),
+        ("Q860N6", "Eqca-N*006:02"),
         ("B2KT53", "AiluropodaMelanoleuca-128"),
     ):
         assert acc in by_acc

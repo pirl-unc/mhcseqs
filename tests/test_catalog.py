@@ -863,9 +863,9 @@ def test_catalog_issue_238_chicken_class_ii_and_mouse_h2_eap():
     a1, b1 = cat.resolve_pair("Gaga-BLA/BLB1*02:01")
     a2, b2 = cat.resolve_pair("Gaga-BLB1*02:01", allow_default_dra=True)
     a3, b3 = cat.resolve_pair("Gaga-BLB2*02:01", allow_default_dra=True)
-    assert (a1.two_field_allele, b1.two_field_allele) == ("GallusGallus-BLA", "GallusGallus-BLB1*02:01")
+    assert (a1.two_field_allele, b1.two_field_allele) == ("Gaga-BLA", "Gaga-BLB1*02:01")
     assert (a2.two_field_allele, b2.two_field_allele) == (a1.two_field_allele, b1.two_field_allele)
-    assert (a3.two_field_allele, b3.two_field_allele) == ("GallusGallus-BLA", "GallusGallus-BLB2*02:01")
+    assert (a3.two_field_allele, b3.two_field_allele) == ("Gaga-BLA", "Gaga-BLB2*02:01")
 
     with pytest.raises(ValueError, match="explicit alpha chain"):
         cat.resolve_pair("Gaga-BLB1*02:01", allow_default_dra=False)
@@ -945,3 +945,55 @@ def test_b2m_issue_230_signal_evidence_and_fragment_survive_catalog_loading(tmp_
         )
         assert bat.to_dict()["source_signal_evidence"] == "ECO:0000256"
         assert bat.to_dict()["source_is_fragment"] == "False"
+
+
+def test_catalog_issue_237_canonical_prefixes_h2_q7b_and_gaga_bf1_2101():
+    """Issue #237: canonical MHC prefixes, H2-Q7*b, Gaga-BF1*21:01, and legacy binomial bridging."""
+    from mhcseqs.pipeline import load_diverse_mhc_references, load_mouse_h2_references, parse_domain_record
+
+    q7b = next(r for r in load_mouse_h2_references() if r["two_field_allele"] == "H2-Q7*b")
+    bf1_2101 = next(r for r in load_diverse_mhc_references() if r["source_id"] == "A0ZXL5")
+    assert bf1_2101["two_field_allele"] == "Gaga-BF1*21:01"
+    assert bf1_2101["species_prefix"] == "Gaga"
+
+    rows = []
+    for raw in (q7b, bf1_2101):
+        dom = parse_domain_record(
+            raw["sequence"],
+            mhc_class=raw["mhc_class"],
+            gene=raw["gene"],
+            allele=raw["two_field_allele"],
+            chain=raw["chain"],
+            species=raw["species"],
+        )
+        assert dom is not None and dom.ok and dom.groove1 and dom.groove2
+        rows.append(
+            {
+                "two_field_allele": raw["two_field_allele"],
+                "representative_allele": raw["two_field_allele"],
+                "gene": raw["gene"],
+                "mhc_class": raw["mhc_class"],
+                "chain": raw["chain"],
+                "species": raw["species"],
+                "species_category": raw["species_category"],
+                "species_prefix": raw["species_prefix"],
+                "source": raw["source"],
+                "source_id": raw["source_id"],
+                "sequence": raw["sequence"],
+                "mature_start": str(dom.mature_start),
+                "mature_sequence": dom.mature_sequence,
+                "groove1": dom.groove1,
+                "groove2": dom.groove2,
+                "groove_seq": dom.groove_seq,
+                "groove_status": dom.status,
+                "is_functional": "True",
+            }
+        )
+
+    cat = AlleleCatalog.from_rows(rows)
+    for query in ("H2-Q7*b", "MusMusculus-Q7*b", "P14429"):
+        hit = cat.get(query)
+        assert hit is not None and hit.two_field_allele == "H2-Q7*b"
+    for query in ("Gaga-BF1*21:01", "Gaga-BF1*021:01", "GallusGallus-BF1*21:01", "BF1*21:01", "A0ZXL5"):
+        hit = cat.get(query)
+        assert hit is not None and hit.two_field_allele == "Gaga-BF1*21:01"

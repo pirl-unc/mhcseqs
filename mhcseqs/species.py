@@ -764,10 +764,20 @@ def full_species_name_alias(raw: Optional[str]) -> str:
 
 
 def get_canonical_prefix(raw: Optional[str]) -> str:
-    """Return the canonical self-describing species alias.
+    """Return the canonical MHC species prefix when source-attested, else full binomial alias.
 
-    Short MHC codes are accepted as external/source aliases, but canonical
-    mhcseqs output uses the full scientific name so generated abbreviations do
-    not become new species identifiers.
+    Uses ``mhcgnomes`` source-attested MHC prefixes (e.g. ``HLA``, ``H2``,
+    ``Gaga``, ``Mamu``, ``Saha``, ``FLA``, ``BoLA``, ``DLA``, ``SLA``) and
+    falls back to the self-describing full binomial alias (e.g.
+    ``CyanistesCaeruleus``) so mechanically generated short codes are never
+    emitted as canonical identifiers.
     """
+    from .alleles import canonical_species_prefix
+
+    latin = get_latin_name(raw)
+    sp = _lookup_mhcgnomes_species(latin or raw)
+    if sp is not None:
+        prefix = canonical_species_prefix(sp)
+        if prefix:
+            return prefix
     return full_species_name_alias(raw)

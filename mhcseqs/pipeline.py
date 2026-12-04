@@ -725,7 +725,7 @@ def load_genbank_saha_references() -> List[dict]:
     deposited outside IPD-MHC, including the alleles discussed in Caldwell
     et al. 2018 (DFT2). Allele identifiers follow the GenBank convention
     ``SahaI*N`` and are normalized through mhcgnomes to canonical two-field
-    names (e.g. ``SarcophilusHarrisii-I*27``) so ``mhcseqs.lookup()`` resolves
+    names (e.g. ``Saha-I*27``) so ``mhcseqs.lookup()`` resolves
     ``SahaI*27``, ``Saha-I*27``, and ``SarcophilusHarrisii-I*27``.
     """
     if not GENBANK_SAHA_CSV.exists():
@@ -773,7 +773,7 @@ def load_genbank_saha_references() -> List[dict]:
                     "chain": "alpha",
                     "species": "Sarcophilus harrisii",
                     "species_category": "other_mammal",
-                    "species_prefix": "SarcophilusHarrisii",
+                    "species_prefix": canonical_species_prefix(parsed.species) if parsed is not None else "Saha",
                     "source": "genbank",
                     "source_id": accession,
                     "seq_len": str(len(seq)),
@@ -917,7 +917,7 @@ def load_diverse_mhc_references() -> List[dict]:
 
     Verified UniProt accessions listed in ``curated_uniprot_alleles.csv`` are
     assigned their canonical allele names (e.g. ``TrichosurusVulpecula-UB*01:01``,
-    ``PteropusAlecto-N*01:01``, ``AnasPlatyrhynchos-UAA*01``, ``FelisCatus-E*003:01``).
+    ``Ptal-N*01:01``, ``AnasPlatyrhynchos-UAA*01``, ``FLA-E*003:01``).
     All other UniProt entries receive canonical ``mhcgnomes.AccessionedAllele``
     identifiers (``<SpeciesPrefix>-<Gene>*uniprot:<ACC>`` when a canonical gene
     resolves, or ``<SpeciesPrefix>-uniprot:<ACC>`` otherwise) while

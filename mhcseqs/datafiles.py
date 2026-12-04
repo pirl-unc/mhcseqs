@@ -181,6 +181,7 @@ def _cached_query_candidates(token: str) -> frozenset[str]:
     parsed = parse_allele_name(token)
     if parsed is not None:
         restricted = parsed.restrict_allele_fields(2)
+        obj_variants = [parsed, restricted]
         for obj in (parsed, restricted):
             candidates.add(canonical_allele_name(obj).casefold())
             candidates.add(str(obj.to_string()).casefold())
@@ -189,17 +190,21 @@ def _cached_query_candidates(token: str) -> frozenset[str]:
             # so queries with or without class match both older and newer catalogs.
             if isinstance(obj, mhcgnomes.AccessionedAllele) and obj.gene is None and obj.mhc_class is not None:
                 unqualified = obj.copy(mhc_class=None)
+                obj_variants.append(unqualified)
                 candidates.add(canonical_allele_name(unqualified).casefold())
                 candidates.add(str(unqualified.to_string()).casefold())
 
-        # Bridge genus-level prefixes (e.g. FLA -> Felis sp., BoLA -> Bos sp.)
-        # and member species (e.g. Felis catus, Bos taurus) using mhcgnomes'
-        # species hierarchy so lookup("FLA-E*003:01") finds FelisCatus-E*003:01
-        # and lookup("Bota-1*007:01") finds BoLA-1*007:01 (as well as legacy
-        # BosSp-1*007:01 rows).
+        # Bridge genus-level prefixes (e.g. BoLA -> Bos sp., DLA -> Canis sp.)
+        # and member species (e.g. Bos taurus, Felis catus) using mhcgnomes'
+        # species hierarchy so lookup("Bota-1*007:01") finds BoLA-1*007:01,
+        # and canonical MHC prefix queries (e.g. "HLA-A*02:01", "Saha-I*27")
+        # also match legacy pre-v2.44.0 full-binomial CSV rows.
         species = getattr(parsed, "species", None)
         if species is not None and species.name:
             related_prefixes: set[str] = set()
+            own_alias = full_species_name_alias(species.name)
+            if own_alias:
+                related_prefixes.add(own_alias)
             if species.name.endswith(" sp.") and species.mhc_prefix:
                 for sp_obj in mhcgnomes.species.find_matching_species_objects(species.mhc_prefix):
                     if sp_obj.name:
@@ -216,7 +221,7 @@ def _cached_query_candidates(token: str) -> frozenset[str]:
                 if parent_alias:
                     related_prefixes.add(parent_alias)
             for rel_prefix in related_prefixes:
-                for obj in (parsed, restricted):
+                for obj in obj_variants:
                     body = str(obj.to_string(include_species=False))
                     if body:
                         candidates.add(f"{rel_prefix}-{body}".casefold())
