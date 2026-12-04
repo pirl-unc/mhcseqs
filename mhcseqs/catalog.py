@@ -1110,27 +1110,70 @@ class AlleleCatalog:
 
         return pd.DataFrame(self.to_dicts())
 
-    def _find_default_dra_alpha(self, beta_entry: CatalogEntry) -> CatalogEntry | None:
-        """Locate the canonical monomorphic DRA alpha entry for a DRB beta entry's species."""
-        prefix = (beta_entry.species_prefix or "").strip()
-        if not prefix:
+    @staticmethod
+    def _bare_gene_name(entry: CatalogEntry) -> str:
+        """Return uppercase gene symbol stripped of any species prefix."""
+        gene = (entry.gene or "").strip()
+        if not gene or gene.startswith("~"):
+            return ""
+        prefix = (entry.species_prefix or "").strip()
+        if prefix and gene.casefold().startswith(f"{prefix.casefold()}-"):
+            gene = gene[len(prefix) + 1 :]
+        elif "-" in gene:
+            left, right = gene.split("-", 1)
+            # Keep hyphenated avian B-LA / B-LB / B-LBI gene symbols intact,
+            # while stripping species-prefixed tokens like "Gaga-BLB1" or "HLA-DRB1".
+            if left.upper() != "B":
+                gene = right
+        return gene.strip().upper()
+
+    @classmethod
+    def _default_monomorphic_alpha_gene(cls, entry: CatalogEntry) -> str | None:
+        """Return the monomorphic Class II alpha family for *entry*, if any."""
+        gene = cls._bare_gene_name(entry)
+        if gene.startswith("DRB"):
+            return "DRA"
+        if gene.startswith(("BLB", "B-LB")):
+            return "BLA"
+        return None
+
+    def _find_default_monomorphic_alpha(self, beta_entry: CatalogEntry) -> CatalogEntry | None:
+        """Locate the canonical monomorphic alpha entry (``DRA`` for ``DRB``, ``BLA`` for avian ``BLB``)."""
+        alpha_family = self._default_monomorphic_alpha_gene(beta_entry)
+        if alpha_family is None:
             return None
-        for candidate in (f"{prefix}-DRA*01:01", f"{prefix}-DRA*01:02"):
+        prefix = (beta_entry.species_prefix or "").strip()
+        species_cf = (beta_entry.species or "").strip().casefold()
+        if not prefix and not species_cf:
+            return None
+
+        if alpha_family == "DRA":
+            candidates = (f"{prefix}-DRA*01:01", f"{prefix}-DRA*01:02", f"{prefix}-DRA") if prefix else ()
+            gene_matches = ("DRA", "DRA1")
+        else:
+            candidates = (f"{prefix}-BLA", f"{prefix}-BLA*01:01") if prefix else ()
+            gene_matches = ("BLA", "BLA1", "B-LA")
+
+        for candidate in candidates:
             hit = self.get(candidate)
             if hit is not None and hit.mhc_class == "II" and hit.chain == "alpha" and hit.groove1:
                 return hit
-        # Fall back to any complete DRA alpha entry for this species prefix
+
+        # Fall back to any matching alpha entry for this species, preferring complete grooves.
         prefix_cf = prefix.casefold()
+        fallback: CatalogEntry | None = None
         for entry in self._entries:
-            if (
-                entry.species_prefix.casefold() == prefix_cf
-                and entry.mhc_class == "II"
-                and entry.chain == "alpha"
-                and entry.gene.upper() in ("DRA", "DRA1")
-                and entry.groove1
-            ):
-                return entry
-        return None
+            same_species = (prefix_cf and entry.species_prefix.casefold() == prefix_cf) or (species_cf and entry.species.casefold() == species_cf)
+            if same_species and entry.mhc_class == "II" and entry.chain == "alpha" and self._bare_gene_name(entry) in gene_matches and entry.groove1:
+                if entry.is_complete_groove:
+                    return entry
+                if fallback is None:
+                    fallback = entry
+        return fallback
+
+    def _find_default_dra_alpha(self, beta_entry: CatalogEntry) -> CatalogEntry | None:
+        """Backward-compatible alias for :meth:`_find_default_monomorphic_alpha`."""
+        return self._find_default_monomorphic_alpha(beta_entry)
 
     def resolve_pair(
         self,
@@ -1144,9 +1187,11 @@ class AlleleCatalog:
         Accepts:
         - Explicit ``(alpha, beta)`` allele names, e.g. ``("HLA-DQA1*01:02", "HLA-DQB1*06:02")``
         - A pair string parsed via ``mhcgnomes.parse`` into :class:`mhcgnomes.Pair`, e.g.
-          ``"HLA-DQA1*01:02/DQB1*06:02"`` or ``"H2-IAb"``
-        - A single monomorphic-alpha ``DRB`` beta allele (e.g. ``"HLA-DRB1*01:01"``) when
-          ``allow_default_dra=True``, pairing it with that species' canonical ``DRA*01:01`` entry.
+          ``"HLA-DQA1*01:02/DQB1*06:02"``, ``"Gaga-BLA/BLB1*02:01"``, or ``"H2-IAb"``
+        - A single monomorphic-alpha Class II beta allele — mammalian ``DRB``
+          (e.g. ``"HLA-DRB1*01:01"`` -> ``DRA*01:01``) or avian ``BLB``
+          (e.g. ``"Gaga-BLB1*02:01"`` -> ``Gaga-BLA``) — when
+          ``allow_default_dra=True``.
         """
         import mhcgnomes
 
@@ -1176,7 +1221,8 @@ class AlleleCatalog:
                     alpha_query, alpha_muts = self._split_inline_mutations(parts[0])
                     beta_query, beta_muts = self._split_inline_mutations(parts[1])
             if alpha_query is None:
-                # Single-allele query: allow default DRA pairing for DRB beta chains only
+                # Single-allele query: allow default monomorphic alpha pairing
+                # for mammalian DRB -> DRA and avian BLB -> BLA beta chains.
                 base_raw, single_muts = self._split_inline_mutations(raw)
                 entry = self.get(base_raw)
                 if entry is None:
@@ -1186,12 +1232,13 @@ class AlleleCatalog:
                         f"Cannot resolve single allele {raw!r} (class={entry.mhc_class!r}, chain={entry.chain!r}) "
                         "as a Class II pair without an explicit partner."
                     )
-                if not allow_default_dra or not entry.gene.upper().startswith("DRB"):
+                alpha_gene = self._default_monomorphic_alpha_gene(entry)
+                if not allow_default_dra or alpha_gene is None:
                     raise ValueError(f"Class II beta allele {raw!r} (gene={entry.gene!r}) requires an explicit alpha chain.")
-                dra = self._find_default_dra_alpha(entry)
-                if dra is None:
-                    raise KeyError(f"No canonical DRA alpha entry found for {entry.species_prefix!r} to pair with {raw!r}")
-                return dra, (entry.with_mutations(single_muts) if single_muts else entry)
+                default_alpha = self._find_default_monomorphic_alpha(entry)
+                if default_alpha is None:
+                    raise KeyError(f"No canonical {alpha_gene} alpha entry found for {entry.species_prefix!r} to pair with {raw!r}")
+                return default_alpha, (entry.with_mutations(single_muts) if single_muts else entry)
 
         alpha_entry = self.get(alpha_query)
         if alpha_entry is None:
@@ -1246,10 +1293,10 @@ class AlleleCatalog:
 
         if entry.mhc_class == "I":
             return align_groove_to_imgt(entry.groove1, entry.groove2, mhc_class="I")
-        if entry.mhc_class == "II" and entry.chain == "beta" and allow_default_dra and entry.gene.upper().startswith("DRB"):
-            dra = self._find_default_dra_alpha(entry)
-            if dra is not None:
-                return align_groove_to_imgt(dra.groove1, entry.groove2, mhc_class="II")
+        if entry.mhc_class == "II" and entry.chain == "beta" and allow_default_dra and self._default_monomorphic_alpha_gene(entry) is not None:
+            default_alpha = self._find_default_monomorphic_alpha(entry)
+            if default_alpha is not None:
+                return align_groove_to_imgt(default_alpha.groove1, entry.groove2, mhc_class="II")
         return align_groove_to_imgt(entry.groove1, entry.groove2, mhc_class=entry.mhc_class or "II")
 
     def pan_class_features(

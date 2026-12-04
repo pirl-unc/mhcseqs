@@ -211,7 +211,7 @@ def test_resolve_official_imgt_header_with_bare_hla_allele():
 
 def test_load_mouse_h2_references():
     rows = load_mouse_h2_references()
-    assert len(rows) == 43
+    assert len(rows) == 44
     genes = {r["gene"] for r in rows}
     assert {"K", "D", "L", "T23", "Aa", "Ab1", "Ea", "Eb1"} <= genes
 
@@ -228,13 +228,13 @@ def test_mouse_h2_class_i():
 def test_mouse_h2_class_ii():
     rows = load_mouse_h2_references()
     class_ii = [r for r in rows if r["mhc_class"] == "II"]
-    assert len(class_ii) == 28
+    assert len(class_ii) == 29
     alpha = [r for r in class_ii if r["chain"] == "alpha"]
     beta = [r for r in class_ii if r["chain"] == "beta"]
-    assert len(alpha) == 11
+    assert len(alpha) == 12
     assert len(beta) == 17
     alleles = {r["allele_normalized"] for r in class_ii}
-    assert {"H2-Ab1*g7", "H2-Ab1*u", "H2-Ea*k", "H2-Eb1*d", "H2-Eb1*g7", "H2-Eb1*p", "H2-Eb1*q", "H2-Eb1*r"} <= alleles
+    assert {"H2-Ab1*g7", "H2-Ab1*u", "H2-Ea*k", "H2-Ea*p", "H2-Eb1*d", "H2-Eb1*g7", "H2-Eb1*p", "H2-Eb1*q", "H2-Eb1*r"} <= alleles
 
 
 def test_load_rat_rt1_references():
@@ -358,6 +358,40 @@ def test_diverse_references_include_felis_catus_and_curated_alleles(diverse_mhc_
     # Felis catus Class I heavy-chain coverage (#117)
     fla_ci = [r for r in rows if r["species_prefix"] == "FelisCatus" and r["mhc_class"] == "I" and r["chain"] == "alpha"]
     assert len(fla_ci) >= 15
+
+    # Curated chicken Class II alleles (#238): monomorphic BLA + Hosomichi B-haplotype BLB1/BLB2
+    expected_chicken_ii = {
+        "Q4U5Z6": ("GallusGallus-BLA", "BLA", "alpha"),
+        "B5BS98": ("GallusGallus-BLB1*02:01", "BLB1", "beta"),
+        "B5BSA0": ("GallusGallus-BLB2*02:01", "BLB2", "beta"),
+        "Q31410": ("GallusGallus-BLB2*12:01", "BLB2", "beta"),
+        "Q4U5Z8": ("GallusGallus-BLB2*15:01", "BLB2", "beta"),
+        "Q4U600": ("GallusGallus-BLB2*19:01", "BLB2", "beta"),
+        "A5HUL2": ("GallusGallus-BLB1*21:01", "BLB1", "beta"),
+        "A5HUL4": ("GallusGallus-BLB2*21:01", "BLB2", "beta"),
+    }
+    for acc, (allele_canon, gene_name, chain) in expected_chicken_ii.items():
+        row = by_source_id[acc]
+        assert row["two_field_allele"] == allele_canon
+        assert row["gene"] == gene_name
+        assert row["mhc_class"] == "II"
+        assert row["chain"] == chain
+        assert row["species"] == "Gallus gallus"
+        assert row["species_prefix"] == "GallusGallus"
+        assert row["species_category"] == "bird"
+        parsed = parse_domain_record(
+            row["sequence"],
+            mhc_class=row["mhc_class"],
+            gene=row["gene"],
+            allele=row["two_field_allele"],
+            chain=row["chain"],
+            species=row["species"],
+        )
+        assert parsed is not None and parsed.ok
+        if chain == "alpha":
+            assert parsed.groove1 and not parsed.groove2
+        else:
+            assert parsed.groove2 and not parsed.groove1
 
 
 def test_diverse_references_emit_roundtrippable_accessioned_alleles(diverse_mhc_reference_rows):

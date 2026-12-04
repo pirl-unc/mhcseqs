@@ -27,3 +27,23 @@ P14429,H2-Q7,Q7,I,alpha,Mus musculus,1K8D,PDB 1K8D; SwissProt P14429 (H-2 class 
 Q9TPA7,Xela-UAAg,UAAg,I,alpha,Xenopus laevis,6A2B,PDB 6A2B; Ma et al. 2020; EMBL AF185579; UniProt Q9TPA7
 Q860N6,Eqca-N*006:02,N,I,alpha,Equus caballus,4ZUS;4ZUT;4ZUU;4ZUV;4ZUW,PDB 4ZUU; Yao et al. J Immunol 2016; EMBL AY225155; UniProt Q860N6
 B2KT53,Aime-128,128,I,alpha,Ailuropoda melanoleuca,7DC6,PDB 7DC6; Ni et al. J Immunol 2021; EMBL EU162659; UniProt B2KT53
+Q4U5Z6,Gaga-BLA,BLA,II,alpha,Gallus gallus,6T3Y;7APZ;6KVM;6ZWA;7PDY,PDB 6T3Y/7APZ/6KVM/6ZWA; Halabi et al. PLoS Biol 2021 (PMID 33901176); EMBL DQ008587/DQ008588/EF554695; UniProt Q4U5Z6
+B5BS98,Gaga-BLB1*02:01,BLB1,II,beta,Gallus gallus,,Hosomichi et al. J Immunol 2008 (PMID 18606673); Halabi et al. PLoS Biol 2021 (PMID 33901176); EMBL AB426141 (B2 haplotype); UniProt B5BS98
+B5BSA0,Gaga-BLB2*02:01,BLB2,II,beta,Gallus gallus,6T3Y;7APZ,PDB 6T3Y/7APZ; Hosomichi et al. J Immunol 2008 (PMID 18606673); Halabi et al. PLoS Biol 2021 (PMID 33901176); EMBL AB426141 (B2 haplotype); UniProt B5BSA0
+B5BSB2,Gaga-BLB1*05:01,BLB1,II,beta,Gallus gallus,,Hosomichi et al. J Immunol 2008 (PMID 18606673); EMBL AB426142 (B5 haplotype); UniProt B5BSB2 (UniParc UPI00017C2875)
+B5BSB4,Gaga-BLB2*05:01,BLB2,II,beta,Gallus gallus,,Hosomichi et al. J Immunol 2008 (PMID 18606673); EMBL AB426142 (B5 haplotype); UniProt B5BSB4 (UniParc UPI00017C2877)
+B5BSE2,Gaga-BLB2*08:01,BLB2,II,beta,Gallus gallus,,Hosomichi et al. J Immunol 2008 (PMID 18606673); EMBL AB426144 (B8 haplotype)/EF554711; UniProt B5BSE2
+B5BSF4,Gaga-BLB1*09:01,BLB1,II,beta,Gallus gallus,,Hosomichi et al. J Immunol 2008 (PMID 18606673); EMBL AB426145 (B9 haplotype); UniProt B5BSF4 (UniParc UPI00017C288C)
+B5BSF6,Gaga-BLB2*09:01,BLB2,II,beta,Gallus gallus,,Hosomichi et al. J Immunol 2008 (PMID 18606673); EMBL AB426145 (B9 haplotype); UniProt B5BSF6 (UniParc UPI00017C288E)
+B5BSI2,Gaga-BLB1*12:01,BLB1,II,beta,Gallus gallus,,Hosomichi et al. J Immunol 2008 (PMID 18606673); EMBL AB426147 (B12 haplotype); UniProt B5BSI2 (UniParc UPI000011F640)
+Q31410,Gaga-BLB2*12:01,BLB2,II,beta,Gallus gallus,,Hosomichi et al. J Immunol 2008 (PMID 18606673); EMBL M29763/AB426147 (B12 haplotype); UniProt Q31410
+B5BSJ6,Gaga-BLB1*13:01,BLB1,II,beta,Gallus gallus,,Hosomichi et al. J Immunol 2008 (PMID 18606673); EMBL AB426148 (B13 haplotype); UniProt B5BSJ6 (UniParc UPI00017C2862)
+B5BSJ8,Gaga-BLB2*13:01,BLB2,II,beta,Gallus gallus,,Hosomichi et al. J Immunol 2008 (PMID 18606673); EMBL AB426148 (B13 haplotype); UniProt B5BSJ8 (UniParc UPI00017C2899)
+B5BSL0,Gaga-BLB1*15:01,BLB1,II,beta,Gallus gallus,,Hosomichi et al. J Immunol 2008 (PMID 18606673); EMBL AB426149 (B15 haplotype); UniProt B5BSL0 (UniParc UPI00017C28A1)
+Q4U5Z8,Gaga-BLB2*15:01,BLB2,II,beta,Gallus gallus,,Hosomichi et al. J Immunol 2008 (PMID 18606673); EMBL DQ008586/AB426149 (B15 haplotype); UniProt Q4U5Z8
+B5BSM3,Gaga-BLB1*17:01,BLB1,II,beta,Gallus gallus,,Hosomichi et al. J Immunol 2008 (PMID 18606673); EMBL AB426150 (B17 haplotype); UniProt B5BSM3 (UniParc UPI00017C28A7)
+B5BSM5,Gaga-BLB2*17:01,BLB2,II,beta,Gallus gallus,,Hosomichi et al. J Immunol 2008 (PMID 18606673); EMBL AB426150 (B17 haplotype); UniProt B5BSM5 (UniParc UPI00017C28A9)
+Q4U600,Gaga-BLB2*19:01,BLB2,II,beta,Gallus gallus,6KVM;6ZWA,PDB 6KVM/6ZWA; Hosomichi et al. J Immunol 2008 (PMID 18606673); EMBL DQ008584/AB426151 (B19 haplotype); UniProt Q4U600
+A5HUL2,Gaga-BLB1*21:01,BLB1,II,beta,Gallus gallus,,Hosomichi et al. J Immunol 2008 (PMID 18606673); EMBL AB268588/AB426152 (B21 haplotype); UniProt A5HUL2
+A5HUL4,Gaga-BLB2*21:01,BLB2,II,beta,Gallus gallus,,Hosomichi et al. J Immunol 2008 (PMID 18606673); EMBL AB268588/AB426152 (B21 haplotype); UniProt A5HUL4
+B5BSR6,Gaga-BLB2*23:01,BLB2,II,beta,Gallus gallus,,Hosomichi et al. J Immunol 2008 (PMID 18606673); EMBL AB426153 (B23 haplotype); UniProt B5BSR6 (UniParc UPI00017C2859)
