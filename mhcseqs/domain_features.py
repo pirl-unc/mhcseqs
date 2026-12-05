@@ -958,7 +958,11 @@ def _parse_mutation(mut: object) -> tuple[int, str, str]:
 
     # mhcgnomes Mutation object or similar duck-typed object
     if hasattr(mut, "pos") and hasattr(mut, "aa_mutant"):
-        return (int(mut.pos), str(getattr(mut, "aa_original", "") or "").upper(), str(mut.aa_mutant).upper())  # type: ignore[union-attr]
+        return (
+            int(getattr(mut, "pos")),
+            str(getattr(mut, "aa_original", "") or "").upper(),
+            str(getattr(mut, "aa_mutant")).upper(),
+        )
 
     if isinstance(mut, (tuple, list)):
         if len(mut) == 3:

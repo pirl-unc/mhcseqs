@@ -27,14 +27,14 @@ Before telling the user a change is "complete":
 ## Scripts
 
 - `./develop.sh` — editable install (dev mode)
-- `./lint.sh` — ruff check
+- `./lint.sh` — `ruff check`, `ruff format --check`, and `ty check --error-on-warning`
 - `./test.sh` — pytest (with coverage where configured)
 - `./deploy.sh` — verify clean tree and existing `v<version>` tag → lint → test → build → twine check → twine upload
 
 ## Code Style
 
 - Python 3.11+ (`requires-python` in `pyproject.toml`; CI tests 3.11-3.14)
-- Lint: ruff (config in `pyproject.toml`)
+- Lint: ruff + `ty check --error-on-warning` (config in `pyproject.toml`)
 - Docstrings: numpy style
 - Bugfixes include a regression test where feasible
 
