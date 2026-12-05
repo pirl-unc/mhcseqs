@@ -338,3 +338,114 @@ def test_class_ii_alpha_salvage_without_alpha2_cys_pair():
     assert res_exon2.status == "alpha1_only"
     assert res_exon2.mature_start == 23
     assert res_exon2.groove1_len == 90
+
+
+# ---------------------------------------------------------------------------
+# Regression tests for #242 (Class II salvage override) & #243 (TM guard)
+# ---------------------------------------------------------------------------
+
+
+def test_leaderless_class_ii_alpha_not_overridden_by_salvage():
+    """Leaderless full-domain Class II α chains (#242) must keep their intact
+    g_alpha1 + c1_alpha2 parse instead of being overridden by alpha1_only_salvage.
+    """
+    # H2-Aa*q (UniProt P04227): mature N-term truncated by 6 aa, intact c1_alpha2 + TM
+    h2_aa_q = (
+        "GIVVYQSPGDIGQYTHEFDGDEWFYVDLDKKETVWMLPEFGQLTSFDPQGGLQNIATGKHNLGGWTKRSNFTPATNEAPQATVFPKSPVLLGQPNTLICFVDNIFPPVINITWL"
+        "RNSKSVTDGVYETSFLVNRDHSFHKLSYLTFIPSDDDIYDCKVEHWGLDEPVLKHWEPEIPAPMSELTETVVCALGLSVGLVGIVVGTIFIIQGLRSGGTSRPPGPL"
+    )
+    res_h2 = decompose_class_ii_alpha(h2_aa_q, allele="H2-Aa*q", gene="Aa")
+    assert res_h2.status == "ok"
+    assert res_h2.mature_start == 0
+    assert res_h2.groove1_len == 75
+    assert res_h2.ig_domain_len == 99
+    assert res_h2.domain_architecture == "g_alpha1>c1_alpha2>tail_linker>transmembrane>cytoplasmic_tail"
+
+    # Mafa-DQA1*01:17 (IPD-MHC NHP04710): leaderless mature DQA1 with intact c1_alpha2 + TM
+    mafa_dqa1 = (
+        "GGEDIVADHVASCGVNLYQTYGLSGQYTHEFDGDERFYVDLERKETAWRWPELSKFGGFDPQGALRNLAVLKHTLNIVTKRYNSTAATNEVPEVTVFSKSPVMLGQPNTLICLV"
+        "DNIFPPVVNITWLSNGRSVTEGVSETSFLPKSDHSFFKISYLTFLPSADEIYDCKVEHWGLDELLLKHREPEIPAPLSELTETVVRALGLSVGLVGIVVGTVLIIRGLRSVGAS"
+    )
+    res_mafa = decompose_class_ii_alpha(mafa_dqa1, allele="Mafa-DQA1*01:17", gene="DQA1")
+    assert res_mafa.status == "ok"
+    assert res_mafa.mature_start == 0
+    assert res_mafa.groove1_len == 88
+    assert res_mafa.ig_domain_len == 99
+    assert res_mafa.domain_architecture == "g_alpha1>c1_alpha2>tail_linker>transmembrane>cytoplasmic_tail"
+
+    # HLA-DPA1*01:185 (IMGT HLA38998): leaderless mature DPA1 with intact c1_alpha2 + TM
+    hla_dpa1_185 = (
+        "DHVSTYAAFVQTHRPTGEFMFEFDEDEMFYVDLDKKETVWHLEEFGQAFSFEAQGGLANIAILNNNLNTLIQRSNHTQATNDPSEVTVFPKEPVELGQPNTLICHIDKFFPPVL"
+        "NVTWLCNGELVTEGVAESLFLPRTDYSFHKFHYLTFVPSAEDFYDCRVEHWGLDQPLLKHWEAQEPIQMPETTETVLCALGLVLGLVGIIVGTVLIIKSLRSGHDPRAQGTL"
+    )
+    res_dpa1 = decompose_class_ii_alpha(hla_dpa1_185, allele="HLA-DPA1*01:185", gene="DPA1")
+    assert res_dpa1.status == "ok"
+    assert res_dpa1.mature_start == 0
+    assert res_dpa1.groove1_len == 80
+    assert res_dpa1.ig_domain_len == 99
+    assert res_dpa1.domain_architecture == "g_alpha1>c1_alpha2>tail_linker>transmembrane>cytoplasmic_tail"
+
+
+def test_class_ii_alpha_mutated_ig_cys_still_uses_alpha1_salvage():
+    """Class II α chains with a mutated α2 Cys paired spuriously with a TM Cys
+    (#242) must still fall back to alpha1_only with class_II_alpha_alpha1_only type.
+    """
+    # HLA-DPA1*01:213 (IMGT HLA41292): α2 Cys2 mutated (DRRVEHWGL)
+    hla_dpa1_213 = (
+        "MRPEDRMFHIRAVILRALSLAFLLSLRGAGAIKADHVSTYAAFVQTHRPTGEFMFEFDEDEMFYVDLDKKETVWHLEEFGQAFSFEAQGGLANIAILNNNLNTLIQRSNHTQAT"
+        "NDPPEVTVFPKEPVELGQPNTLICHIDKFFPPVLNVTWLCNGELVTEGVAESLFLPRTDYSFHKFHYLTFVPSAEDFYDRRVEHWGLDQPLLKHWEAQEPIQMPETTETVLCAL"
+        "GLVLGLVGIIVGTVLIIKSLRSGHDPRAQGTL"
+    )
+    res = decompose_class_ii_alpha(hla_dpa1_213, allele="HLA-DPA1*01:213", gene="DPA1")
+    assert res.status == "alpha1_only"
+    assert res.candidate_type == "class_II_alpha_alpha1_only"
+    assert res.ig_domain_len == 0
+    assert res.domain_architecture == "signal_peptide>g_alpha1>tail_region"
+
+
+def test_leaderless_class_ii_beta_not_overridden_by_salvage():
+    """Leaderless full-domain Class II β chains (#242) must keep their intact
+    g_beta1 + c1_beta2 parse instead of being overridden by beta1_only_fallback.
+    """
+    # HLA-DPB1*1148:01Q (IMGT HLA28923): leaderless DPB1 with intact β1 + β2 disulfides
+    hla_dpb1_1148 = (
+        "NYLFQGRQECYAFNGTQRFLERYIYNREEFARFDSDVGEFRAVTELGRPAAEYWNSQKDILEEKRAVPDRMCRHNYELGGPMTLQRRVQPRVNVSPSKGPLQHHNLLVCHVTDF"
+        "YPGSIQVRWFLNGQEETAGVVSTNLIRNGDWTFQILVMLEMTPQQGDVYTCQVEHTSLDSPVTVEWKAQSDSARSKTLTGAGGFVLGLIICGVGIFMHRRSKK"
+    )
+    res = decompose_class_ii_beta(hla_dpb1_1148, allele="HLA-DPB1*1148:01Q", gene="DPB1")
+    assert res.status == "ok"
+    assert res.mature_start == 0
+    assert res.groove2_len == 85
+    assert res.ig_domain_len == 99
+    assert res.domain_architecture == "g_beta1>c1_beta2>tail_linker>transmembrane>cytoplasmic_tail"
+
+
+def test_no_false_transmembrane_when_ig_domain_missing():
+    """When ig_domain_len == 0 (#243), record.tail starts inside the unparsed
+    C-like Ig domain and must emit tail_region rather than a false transmembrane span.
+    """
+    # Gaga-BLB1*15:01 (UniProt B5BSL0): Cys->Trp in c1_beta2 triggers beta1_only_fallback
+    gaga_blb1_1501 = (
+        "MGSGRVPAAGAVLVALLALGARPAAGTRPSAFFFYGVIFECQFLNGTERVRLLERQIYNRQQTSHFDSDVGKYVADTPLDEYQVEIWNSDAEILENRMNEVDTVCRHNYGVDES"
+        "FTVQRSVEPKVRVSALQSGSLPETDRLAWYVTGFYPPEIEVKWFLNGREETERVVSTDVMQNGDWTYQVLVVLETVPRRGDSYACRVEHASLRQPISQAWEPPADAGRSKLLTG"
+        "VGGFVLGLVFLALGLFVFLRGQKGRPVAAAPGMLN"
+    )
+    res_beta = decompose_class_ii_beta(gaga_blb1_1501, allele="Gaga-BLB1*15:01", gene="BLB1")
+    assert res_beta.status == "beta1_only_fallback"
+    assert res_beta.ig_domain_len == 0
+    assert res_beta.groove2_len == 93
+    assert res_beta.domain_architecture == "signal_peptide>g_beta1>tail_region"
+    assert "transmembrane" not in res_beta.domain_architecture
+    assert res_beta.tail_state == "tail_no_tm"
+
+    # Class I α missing c1_alpha3 (UniProt A0A097CK40): partial α3 must not become TM
+    class_i_no_ig = (
+        "VAVSEPSPGIPQYVAMGFVDGIPFVRYDSERGRVEPLTQWVKDSADPEYWDRNTQISVRNQHVYARDLETLRERYNQSGGLHTVLRVVGCELLSDGSIRGSFRDGYDGRDFISF"
+        "DLGSGRFVAADSAAEITRRRWEHEGAEAERWTNYLKHICPEWLQKHVKYGQKELERKEPPDVHVSGKEEHGTLILSCHAYGFYPKTIAVNWMKGDEIWDQETEWGGVVPNSDGT"
+        "FHTWARIEALPEEREQY"
+    )
+    res_ci = decompose_domains(class_i_no_ig, mhc_class="I", chain="alpha", allele="AcrocephalusSchoenobaenus-UA*uniprot:A0A097CK40")
+    assert res_ci.ig_domain_len == 0
+    assert "transmembrane" not in res_ci.domain_architecture
+    assert res_ci.domain_architecture.endswith(">tail_region")
+    assert res_ci.tail_state == "tail_no_tm"

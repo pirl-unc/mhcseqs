@@ -881,7 +881,10 @@ def infer_structural_domains(record: AlleleRecord) -> tuple[StructuralDomain, ..
     cursor = domain_start(record.tail, cursor)
     tail_end = min(total_len, cursor + record.tail_len)
     if tail_end > cursor:
-        tm_start, tm_end = _find_tm_span(record.tail, raw_start=cursor)
+        if record.ig_domain_len > 0:
+            tm_start, tm_end = _find_tm_span(record.tail, raw_start=cursor)
+        else:
+            tm_start, tm_end = 0, 0
         if tm_start > cursor:
             _append_domain(
                 domains,
@@ -924,7 +927,7 @@ def infer_structural_domains(record: AlleleRecord) -> tuple[StructuralDomain, ..
                 role="tail_region",
                 start=cursor,
                 end=tail_end,
-                evidence=("no_tm_detected",),
+                evidence=("no_tm_detected",) if record.ig_domain_len > 0 else ("no_c_like_anchor",),
             )
 
     return tuple(domains)
