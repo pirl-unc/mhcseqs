@@ -283,6 +283,8 @@ def _missing_support_candidate_type(grammar: GrammarSpec) -> str:
 def _candidate_type_for_record(record: AlleleRecord) -> str:
     """Map a parsed record to a structured candidate type."""
     if record.status == "alpha1_only":
+        if record.mhc_class == "II":
+            return "class_II_alpha_alpha1_only"
         return "class_I_alpha1_only"
     if record.status == "alpha2_only":
         return "class_I_alpha2_only"
@@ -342,9 +344,10 @@ def _tail_state_for_record(record: AlleleRecord) -> str:
     """Classify the C-terminal state using the parsed tail/TM evidence."""
     if record.tail_len <= 0:
         return "tail_absent"
-    tm_start, tm_end = _find_tm_span(record.tail, raw_start=0)
-    if tm_end > tm_start:
-        return "tm_present"
+    if record.ig_domain_len > 0:
+        tm_start, tm_end = _find_tm_span(record.tail, raw_start=0)
+        if tm_end > tm_start:
+            return "tm_present"
     if record.status in {"alpha1_only", "alpha2_only", "fragment_fallback"}:
         return "cterm_truncated"
     return "tail_no_tm"
@@ -571,7 +574,7 @@ def _record_candidate_key(record: AlleleRecord) -> tuple[float, ...]:
         type_bonus = 3.0
     elif candidate_type.endswith("_missing_support"):
         type_bonus = 1.5
-    elif candidate_type in {"class_I_alpha3_salvage", "class_II_beta_beta1_only"}:
+    elif candidate_type in {"class_I_alpha3_salvage", "class_II_alpha_alpha1_only", "class_II_beta_beta1_only"}:
         type_bonus = 1.0
     elif candidate_type.endswith("_only") or candidate_type.endswith("_fragment"):
         type_bonus = 2.0

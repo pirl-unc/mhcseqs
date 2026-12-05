@@ -1240,7 +1240,12 @@ def decompose_class_ii_alpha(
                 )
 
     weak_alpha_primary = (
-        best_record is None or best_record.status != "ok" or best_record.candidate_score < 10.0 or _record_has_short_flag(best_record)
+        best_record is None
+        or best_record.status != "ok"
+        or best_record.parse_candidate.support_state != "support_present"
+        or best_record.ig_subscore <= -3.0
+        or best_record.candidate_score <= 0.0
+        or _record_has_short_flag(best_record)
     )
     if weak_alpha_primary:
         _append_record_candidate(
@@ -1358,7 +1363,8 @@ def decompose_class_ii_beta(
         best_record is None
         or best_record.status != "ok"
         or best_record.parse_candidate.support_state != "support_present"
-        or best_record.candidate_score < 10.0
+        or best_record.ig_subscore <= -3.0
+        or best_record.candidate_score <= 0.0
         or _record_has_short_flag(best_record)
         or (beta1_ann is not None and best_record.anchor_cys1 == beta1_ann.c1 and best_record.anchor_cys2 == beta1_ann.c2)
     )
