@@ -242,29 +242,29 @@ def test_load_rat_rt1_references():
     assert len(rows) == 39
     by_allele = {r["allele_normalized"]: r for r in rows}
     for expected in (
-        "RT1-A1*a",
-        "RT1-A1*l",
-        "RT1-A1*u",
-        "RT1-A1*c",
-        "RT1-A2*c",
-        "RT1-A1*n",
-        "RT1-A2*n",
-        "RT1-Ba*l",
-        "RT1-Bb*l",
-        "RT1-Da*l",
-        "RT1-Db1*l",
-        "RT1-Ba*u",
-        "RT1-Bb*u",
-        "RT1-Da*u",
-        "RT1-Db1*u",
-        "RT1-Ba*n",
-        "RT1-Bb*n",
-        "RT1-Da*n",
-        "RT1-Db1*n",
+        "Rano-A1*a",
+        "Rano-A1*l",
+        "Rano-A1*u",
+        "Rano-A1*c",
+        "Rano-A2*c",
+        "Rano-A1*n",
+        "Rano-A2*n",
+        "Rano-Ba*l",
+        "Rano-Bb*l",
+        "Rano-Da*l",
+        "Rano-Db1*l",
+        "Rano-Ba*u",
+        "Rano-Bb*u",
+        "Rano-Da*u",
+        "Rano-Db1*u",
+        "Rano-Ba*n",
+        "Rano-Bb*n",
+        "Rano-Da*n",
+        "Rano-Db1*n",
     ):
         assert expected in by_allele
         assert by_allele[expected]["species"] == "Rattus norvegicus"
-        assert by_allele[expected]["species_prefix"] == "RT1"
+        assert by_allele[expected]["species_prefix"] == "Rano"
         assert by_allele[expected]["source_id"]
 
 
@@ -693,10 +693,14 @@ def test_build_raw_index_filters_non_mhc_tap_genes_and_sanitizes_question_marks(
 
 
 def test_b2m_sequences_are_unique_per_species_and_reasonable_length():
-    """Issue #137: b2m_sequences.csv has one canonical entry per species and no >200 aa non-B2M proteins."""
+    """Issue #137 / #250: b2m_sequences.csv has one canonical entry per species/taxon and no >200 aa non-B2M proteins."""
     rows = load_b2m_references()
     alleles = [r["two_field_allele"] for r in rows]
+    species_names = [r["species"] for r in rows]
     assert len(alleles) == len(set(alleles))
+    assert len(species_names) == len(set(species_names))
+    assert "B2M_chicken" in alleles
+    assert "B2M_gallus_gallus" not in alleles
     assert all(len(r["sequence"]) <= 200 for r in rows)
     by_allele = {r["two_field_allele"]: r for r in rows}
     assert len(by_allele["B2M_oryzias_latipes"]["sequence"]) == 116
@@ -1751,3 +1755,99 @@ def test_verified_catalog_identities_recover_class_ii_domains(tmp_path, monkeypa
             assert record.ok and record.groove_seq
         if accession in {"B2CC08", "B2CC09", "B2CC10"}:
             assert record.groove2 and not record.groove1
+
+
+def test_diverse_uniprot_gene_column_strips_prefixes_and_ref_tags_issue_248(tmp_path, monkeypatch):
+    """Issue #248: load_diverse_mhc_references emits bare gene symbols without
+    PascalCase species prefixes or raw ~ref: tags.
+    """
+    from mhcseqs import pipeline
+
+    seq = "M" + "A" * 250
+    fixture = tmp_path / "diverse_gene_norm.csv"
+    with fixture.open("w", newline="") as handle:
+        writer = csv.DictWriter(
+            handle,
+            fieldnames=["uniprot_accession", "gene", "mhc_class", "chain", "organism", "source_group", "sequence", "is_fragment"],
+        )
+        writer.writeheader()
+        writer.writerow(
+            {
+                "uniprot_accession": "Q99991",
+                "gene": "FelisCatus-DRA1",
+                "mhc_class": "II",
+                "chain": "alpha",
+                "organism": "Felis catus",
+                "source_group": "carnivore",
+                "sequence": seq,
+                "is_fragment": "False",
+            }
+        )
+        writer.writerow(
+            {
+                "uniprot_accession": "Q99992",
+                "gene": "SarcophilusHarrisii-DRA",
+                "mhc_class": "II",
+                "chain": "alpha",
+                "organism": "Sarcophilus harrisii",
+                "source_group": "marsupial",
+                "sequence": seq,
+                "is_fragment": "False",
+            }
+        )
+        writer.writerow(
+            {
+                "uniprot_accession": "Q99993",
+                "gene": "~ref:RattusSp|Q99993:MHC RT1.DOalpha",
+                "mhc_class": "II",
+                "chain": "alpha",
+                "organism": "Rattus sp.",
+                "source_group": "murine",
+                "sequence": seq,
+                "is_fragment": "False",
+            }
+        )
+    monkeypatch.setattr(pipeline, "_DIVERSE_MHC_CSV", fixture)
+    loaded = {r["source_id"]: r for r in pipeline.load_diverse_mhc_references()}
+    assert loaded["Q99991"]["gene"] == "DRA1"
+    assert loaded["Q99992"]["gene"] == "DRA"
+    assert "~ref:" not in loaded["Q99993"]["gene"]
+    assert "|" not in loaded["Q99993"]["gene"]
+
+
+def test_rat_rt1_and_rano_queries_resolve_unified_rano_entries_issue_249():
+    """Issue #249: curated rat alleles emit canonical Rano-* and resolve both RT1-* and Rano-* queries."""
+    from mhcseqs.catalog import AlleleCatalog
+
+    rat_rows = load_rat_rt1_references()
+    cat = AlleleCatalog.from_rows(
+        [
+            {
+                "two_field_allele": r["two_field_allele"],
+                "representative_allele": r["allele_normalized"],
+                "gene": r["gene"],
+                "mhc_class": r["mhc_class"],
+                "chain": r["chain"],
+                "species": r["species"],
+                "species_category": r["species_category"],
+                "species_prefix": r["species_prefix"],
+                "source": r["source"],
+                "source_id": r["source_id"],
+                "seq_len": r["seq_len"],
+                "sequence": r["sequence"],
+                "groove_status": "ok",
+            }
+            for r in rat_rows
+        ]
+    )
+    for query, expected in (
+        ("RT1-A1*c", "Rano-A1*c"),
+        ("Rano-A1*c", "Rano-A1*c"),
+        ("RT1-Ba*l", "Rano-Ba*l"),
+        ("Rano-Ba*l", "Rano-Ba*l"),
+        ("RT1-Db1*u", "Rano-Db1*u"),
+        ("Rano-Db1*u", "Rano-Db1*u"),
+    ):
+        hit = cat.get(query)
+        assert hit is not None, f"Failed to resolve {query}"
+        assert hit.two_field_allele == expected
