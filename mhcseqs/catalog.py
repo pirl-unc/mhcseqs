@@ -756,6 +756,11 @@ class AlleleCatalog:
             # queries like "H2-IAb" and "H2-IEk" resolve in O(1) time.
             if tfa.startswith(("H2-", "RT1-", "Rano-")) and "*uniprot:" not in tfa and "-uniprot:" not in tfa:
                 raw_tokens.extend(build_query_candidates(tfa))
+                # The rat a/av1 haplotype expresses a single classical class Ia locus
+                # (RT1-A*a == Rano-A*a == Rano-A1*a). Do not alias multi-locus haplotypes
+                # such as RT1-A*c (ambiguous between A1*c and A2*c).
+                if tfa == "Rano-A1*a":
+                    raw_tokens.extend(build_query_candidates("Rano-A*a"))
             if extra_lookup_tokens and idx in extra_lookup_tokens:
                 raw_tokens.extend(extra_lookup_tokens[idx])
             for token in raw_tokens:

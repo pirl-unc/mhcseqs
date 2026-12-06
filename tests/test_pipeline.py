@@ -211,7 +211,7 @@ def test_resolve_official_imgt_header_with_bare_hla_allele():
 
 def test_load_mouse_h2_references():
     rows = load_mouse_h2_references()
-    assert len(rows) == 47
+    assert len(rows) == 48
     genes = {r["gene"] for r in rows}
     assert {"K", "D", "L", "Q7", "T23", "Aa", "Ab1", "Ea", "Eb1"} <= genes
 
@@ -228,11 +228,11 @@ def test_mouse_h2_class_i():
 def test_mouse_h2_class_ii():
     rows = load_mouse_h2_references()
     class_ii = [r for r in rows if r["mhc_class"] == "II"]
-    assert len(class_ii) == 31
+    assert len(class_ii) == 32
     alpha = [r for r in class_ii if r["chain"] == "alpha"]
     beta = [r for r in class_ii if r["chain"] == "beta"]
     assert len(alpha) == 14
-    assert len(beta) == 17
+    assert len(beta) == 18
     alleles = {r["allele_normalized"] for r in class_ii}
     assert {
         "H2-Ab1*g7",
@@ -246,6 +246,7 @@ def test_mouse_h2_class_ii():
         "H2-Eb1*p",
         "H2-Eb1*q",
         "H2-Eb1*r",
+        "H2-Eb1*u",
     } <= alleles
 
 
@@ -1855,6 +1856,8 @@ def test_rat_rt1_and_rano_queries_resolve_unified_rano_entries_issue_249():
     for query, expected in (
         ("RT1-A1*c", "Rano-A1*c"),
         ("Rano-A1*c", "Rano-A1*c"),
+        ("RT1-A*a", "Rano-A1*a"),
+        ("Rano-A*a", "Rano-A1*a"),
         ("RT1-Ba*l", "Rano-Ba*l"),
         ("Rano-Ba*l", "Rano-Ba*l"),
         ("RT1-Db1*u", "Rano-Db1*u"),
@@ -1863,3 +1866,83 @@ def test_rat_rt1_and_rano_queries_resolve_unified_rano_entries_issue_249():
         hit = cat.get(query)
         assert hit is not None, f"Failed to resolve {query}"
         assert hit.two_field_allele == expected
+    # Ambiguous multi-locus RT1-A*c / Rano-A*c must not alias to A1*c or A2*c (#255)
+    assert cat.get("RT1-A*c") is None
+    assert cat.get("Rano-A*c") is None
+
+
+def test_build_raw_index_replaces_shorter_ipd_rat_fragments_issue_255(tmp_path, monkeypatch):
+    """Issue #255: build_raw_index replaces shorter/empty IPD-MHC rat fragments
+    with full-length curated rat_rt1_sequences.csv entries.
+    """
+    from mhcseqs import pipeline
+
+    ipd_fasta = tmp_path / "ipd_mhc_prot.fasta"
+    ipd_fasta.write_text(
+        ">IPD-MHC:RT108418 Rano-Ba*l 78 bp\n"
+        "ADHVGSYGITVYQSPGDIGQYTHEFDGDEWFYVDLDKKETVWMLPEFGQLTSFDPQGGLQNIATGKHNLGGWTKRSNF\n"
+        ">IPD-MHC:RT108420 Rano-Ba*u 0 bp\n"
+        "\n",
+        encoding="utf-8",
+    )
+    out_csv = tmp_path / "raw.csv"
+    monkeypatch.setattr(pipeline, "load_b2m_references", lambda: [])
+    monkeypatch.setattr(pipeline, "load_mouse_h2_references", lambda: [])
+    monkeypatch.setattr(pipeline, "load_diverse_mhc_references", lambda: [])
+    monkeypatch.setattr(pipeline, "load_genbank_saha_references", lambda: [])
+    monkeypatch.setattr(pipeline, "load_curated_genbank_references", lambda: [])
+
+    pipeline.build_raw_index([(ipd_fasta, "ipd_mhc")], out_csv)
+    with out_csv.open("r", encoding="utf-8") as handle:
+        by_allele = {row["allele_normalized"]: row for row in csv.DictReader(handle)}
+
+    assert len(by_allele["Rano-Ba*l"]["sequence"]) == 256
+    assert by_allele["Rano-Ba*l"]["source_id"] == "AY626196"
+    assert len(by_allele["Rano-Ba*u"]["sequence"]) == 256
+    assert by_allele["Rano-Ba*u"]["source_id"] == "AY626198"
+
+
+def test_mouse_h2_eb1_u_curation_and_ieu_pair_issue_255():
+    """Issue #255: H2-Eb1*u (UniProt Q31124) parses cleanly and pairs in H2-IEu."""
+    from mhcseqs.catalog import AlleleCatalog
+    from mhcseqs.pipeline import parse_domain_record
+
+    h2 = {r["two_field_allele"]: r for r in load_mouse_h2_references()}
+    rows = []
+    for allele in ("H2-Ea*u", "H2-Eb1*u"):
+        raw = h2[allele]
+        dom = parse_domain_record(
+            raw["sequence"],
+            mhc_class=raw["mhc_class"],
+            gene=raw["gene"],
+            allele=raw["two_field_allele"],
+            chain=raw["chain"],
+            species=raw["species"],
+        )
+        assert dom is not None and dom.ok and dom.ig_domain_len == 99
+        rows.append(
+            {
+                "two_field_allele": raw["two_field_allele"],
+                "representative_allele": raw["two_field_allele"],
+                "gene": raw["gene"],
+                "mhc_class": raw["mhc_class"],
+                "chain": raw["chain"],
+                "species": raw["species"],
+                "species_category": raw["species_category"],
+                "species_prefix": raw["species_prefix"],
+                "source": raw["source"],
+                "source_id": raw["source_id"],
+                "sequence": raw["sequence"],
+                "mature_start": str(dom.mature_start),
+                "mature_sequence": dom.mature_sequence,
+                "groove1": dom.groove1,
+                "groove2": dom.groove2,
+                "groove_seq": dom.groove_seq,
+                "groove_status": dom.status,
+                "is_functional": "True",
+            }
+        )
+    cat = AlleleCatalog.from_rows(rows)
+    a, b = cat.resolve_pair("H2-IEu")
+    assert (a.two_field_allele, b.two_field_allele) == ("H2-Ea*u", "H2-Eb1*u")
+    assert b.source_id == "Q31124"

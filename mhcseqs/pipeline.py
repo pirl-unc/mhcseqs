@@ -1212,6 +1212,9 @@ def build_raw_index(
             records[key] = h2
             stats["parsed"] += 1
             stats["h2_references"] = stats.get("h2_references", 0) + 1
+        elif len(h2["sequence"]) > len(records[key]["sequence"]):
+            records[key] = h2
+            stats["replaced"] += 1
 
     # Inject curated rat RT1 reference sequences
     rt1_rows = load_rat_rt1_references()
@@ -1221,6 +1224,9 @@ def build_raw_index(
             records[key] = rt1
             stats["parsed"] += 1
             stats["rt1_references"] = stats.get("rt1_references", 0) + 1
+        elif len(rt1["sequence"]) > len(records[key]["sequence"]):
+            records[key] = rt1
+            stats["replaced"] += 1
 
     # Inject curated supplemental UniProt MHC sequences for underrepresented taxa.
     diverse_rows = load_diverse_mhc_references()
@@ -1251,6 +1257,9 @@ def build_raw_index(
             records[key] = gr
             stats["parsed"] += 1
             stats["curated_genbank_references"] = stats.get("curated_genbank_references", 0) + 1
+        elif len(gr["sequence"]) > len(records[key]["sequence"]):
+            records[key] = gr
+            stats["replaced"] += 1
 
     out_csv.parent.mkdir(parents=True, exist_ok=True)
     with open(out_csv, "w", newline="", encoding="utf-8") as f:
