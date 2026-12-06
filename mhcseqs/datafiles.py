@@ -226,6 +226,19 @@ def _cached_query_candidates(token: str) -> frozenset[str]:
                     if body:
                         candidates.add(f"{rel_prefix}-{body}".casefold())
 
+        # Bridge single-locus rat Class Ia haplotype 'a' (DA strain: RT1-A*a /
+        # Rano-A*a -> curated full-length Rano-A1*a / RT1-A1*a, UniProt P16391).
+        # Multi-locus haplotypes such as 'c' (PVG: both RT1-A1*c and RT1-A2*c)
+        # are intentionally left un-aliased to avoid misattribution (#255).
+        if (
+            isinstance(restricted, mhcgnomes.Allele)
+            and species is not None
+            and getattr(species, "mhc_prefix", None) in ("RT1", "Rano")
+            and restricted.gene_name == "A"
+            and restricted.allele_fields == ("a",)
+        ):
+            candidates.update({"rano-a1*a", "rt1-a1*a"})
+
         # Bridge 2-digit <-> 3-digit zero-padded numeric first allele fields
         # (e.g. literature "BF2*21:01" / "Gaga-BF2*21:01" <-> IPD-MHC "GallusGallus-BF2*021:01").
         if isinstance(restricted, mhcgnomes.Allele) and restricted.allele_fields:

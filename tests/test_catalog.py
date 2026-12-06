@@ -1072,3 +1072,56 @@ def test_catalog_issue_247_dla_dra_caja_dra_and_h2_ea_haplotypes():
     assert (ej_a.two_field_allele, ej_b.two_field_allele) == ("H2-Ea*j", "H2-Eb1*j")
     er_a, er_b = cat.resolve_pair("H2-IEr")
     assert (er_a.two_field_allele, er_b.two_field_allele) == ("H2-Ea*r", "H2-Eb1*r")
+
+
+def test_catalog_issue_255_mouse_h2_eb1_u_and_ieu_pair():
+    """Issue #255: curated H2-Eb1*u (UniProt Q31124) resolves H2-EB*u and H2-IEu pairs."""
+    from mhcseqs.pipeline import load_mouse_h2_references, parse_domain_record
+
+    h2 = {r["two_field_allele"]: r for r in load_mouse_h2_references()}
+    assert "H2-Eb1*u" in h2
+    assert h2["H2-Eb1*u"]["source_id"] == "Q31124"
+
+    rows = []
+    for key in ("H2-Ea*u", "H2-Eb1*u"):
+        raw = h2[key]
+        dom = parse_domain_record(
+            raw["sequence"],
+            mhc_class=raw["mhc_class"],
+            gene=raw["gene"],
+            allele=raw["two_field_allele"],
+            chain=raw["chain"],
+            species=raw["species"],
+        )
+        assert dom is not None and dom.ok and dom.ig_domain_len == 99
+        rows.append(
+            {
+                "two_field_allele": raw["two_field_allele"],
+                "representative_allele": raw["two_field_allele"],
+                "gene": raw["gene"],
+                "mhc_class": raw["mhc_class"],
+                "chain": raw["chain"],
+                "species": raw["species"],
+                "species_category": raw["species_category"],
+                "species_prefix": raw["species_prefix"],
+                "source": raw["source"],
+                "source_id": raw["source_id"],
+                "sequence": raw["sequence"],
+                "mature_start": str(dom.mature_start),
+                "mature_sequence": dom.mature_sequence,
+                "groove1": dom.groove1,
+                "groove2": dom.groove2,
+                "groove_seq": dom.groove_seq,
+                "groove_status": dom.status,
+                "is_functional": "True",
+            }
+        )
+
+    cat = AlleleCatalog.from_rows(rows)
+    for query in ("H2-Eb1*u", "H2-EB*u", "Q31124"):
+        hit = cat.get(query)
+        assert hit is not None and hit.two_field_allele == "H2-Eb1*u"
+
+    for pair_query in ("H2-IEu", "H2-EA*u/EB*u"):
+        alpha_e, beta_e = cat.resolve_pair(pair_query)
+        assert (alpha_e.two_field_allele, beta_e.two_field_allele) == ("H2-Ea*u", "H2-Eb1*u")
