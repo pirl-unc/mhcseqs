@@ -762,7 +762,7 @@ def build_parser() -> tuple[HelpArgumentParser, HelpArgumentParser]:
     # lookup
     lookup_parser = subparsers.add_parser("lookup", help="Look up an allele from built CSVs")
     allele_arg = lookup_parser.add_argument("allele", help="Allele name to look up (e.g. HLA-A*02:01)")
-    allele_arg.completer = complete_lookup_allele
+    setattr(allele_arg, "completer", complete_lookup_allele)
     lookup_parser.add_argument(
         "--output-dir",
         type=Path,
@@ -815,7 +815,7 @@ def build_parser() -> tuple[HelpArgumentParser, HelpArgumentParser]:
         default=None,
         help="Release/dataset version (for catalog: defaults to installed mhcseqs version)",
     )
-    install_ver_arg.completer = _complete_dataset_version
+    setattr(install_ver_arg, "completer", _complete_dataset_version)
     install_parser.add_argument("--force", action="store_true", help="Re-download and replace this exact cached version")
     install_parser.add_argument(
         "--include-raw",
@@ -835,7 +835,7 @@ def build_parser() -> tuple[HelpArgumentParser, HelpArgumentParser]:
     path_parser = data_sub.add_parser("path", help="Print the path to an installed catalog or versioned dataset")
     path_parser.add_argument("dataset", choices=[CATALOG_DATASET_NAME, MHC_PROTEIN_DATASET_NAME])
     path_ver_arg = path_parser.add_argument("--version", default=None)
-    path_ver_arg.completer = _complete_dataset_version
+    setattr(path_ver_arg, "completer", _complete_dataset_version)
     path_parser.add_argument("--json", action="store_true", help="Print machine-readable JSON")
     refresh_parser = data_sub.add_parser("refresh", help="Re-download source FASTA(s)")
     refresh_parser.add_argument(

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from functools import lru_cache
-from typing import Optional, Sequence
+from typing import Any, Optional, Sequence
 
 from .domain_features import (
     _find_tm_span,
@@ -390,10 +390,10 @@ def _score_h_region_alignment(
     return score
 
 
-_SP_SEQUENCE_CUE_MODEL_CACHE: Optional[dict[str, object]] = None
+_SP_SEQUENCE_CUE_MODEL_CACHE: Optional[dict[str, Any]] = None
 
 
-def load_sp_sequence_cue_model() -> dict[str, object]:
+def load_sp_sequence_cue_model() -> dict[str, Any]:
     """Load the learned MHC-specific sequence-cue model if present."""
     global _SP_SEQUENCE_CUE_MODEL_CACHE
     if _SP_SEQUENCE_CUE_MODEL_CACHE is not None:
@@ -408,7 +408,7 @@ def load_sp_sequence_cue_model() -> dict[str, object]:
     return _SP_SEQUENCE_CUE_MODEL_CACHE
 
 
-def _cue_config_value(model: dict[str, object], key: str, default: float) -> float:
+def _cue_config_value(model: dict[str, Any], key: str, default: float) -> float:
     """Return one numeric cue-model config value."""
     config = model.get("config", {})
     try:
@@ -419,7 +419,7 @@ def _cue_config_value(model: dict[str, object], key: str, default: float) -> flo
 
 def _score_sp_nterm_state(
     seq: str,
-    model: Optional[dict[str, object]] = None,
+    model: Optional[dict[str, Any]] = None,
 ) -> float:
     """Score the raw N-terminus as SP-like vs mature-like from learned stats."""
     if not seq:
@@ -446,7 +446,7 @@ def _score_sp_nterm_state(
 
 def _exact_sp_shortcut(
     seq: str,
-    model: dict[str, object],
+    model: dict[str, Any],
 ) -> tuple[int, float, str, str]:
     """Return an exact-match early shortcut from learned repeated prefixes."""
     exact = model.get("exact_shortcuts", {})
@@ -489,7 +489,7 @@ def _exact_sp_shortcut(
 def _score_sp_boundary_words(
     seq: str,
     mature_start: int,
-    model: Optional[dict[str, object]] = None,
+    model: Optional[dict[str, Any]] = None,
 ) -> float:
     """Score a candidate cleavage boundary from exact and backed-off words."""
     if mature_start < 3 or mature_start + 3 > len(seq):
@@ -521,7 +521,7 @@ def _score_sp_boundary_words(
 def _rank_sp_word_candidates(
     seq: str,
     *,
-    model: Optional[dict[str, object]] = None,
+    model: Optional[dict[str, Any]] = None,
     max_candidates: int = 5,
 ) -> tuple[tuple[int, float], ...]:
     """Return top lexical boundary candidates in the plausible SP window."""
@@ -1281,10 +1281,10 @@ def refinement_group(species_category: str) -> str:
     return "other_vertebrate"
 
 
-_SP_BOUNDARY_MODEL_CACHE: Optional[dict[str, object]] = None
+_SP_BOUNDARY_MODEL_CACHE: Optional[dict[str, Any]] = None
 
 
-def load_sp_boundary_model() -> dict[str, object]:
+def load_sp_boundary_model() -> dict[str, Any]:
     """Load the learned SP motif-composition model if present."""
     global _SP_BOUNDARY_MODEL_CACHE
     if _SP_BOUNDARY_MODEL_CACHE is not None:

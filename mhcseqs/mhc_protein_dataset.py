@@ -20,7 +20,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from importlib.resources import files
 from pathlib import Path
-from typing import Iterator
+from typing import Any, Iterator
 
 from .datafiles import resolve_data_dir
 
@@ -56,7 +56,7 @@ class ProteinSourceBundlePaths:
     label_curation: Path
 
 
-def _registry() -> dict[str, object]:
+def _registry() -> dict[str, Any]:
     resource = files("mhcseqs").joinpath(_REGISTRY_FILE)
     with resource.open("r", encoding="utf-8") as handle:
         return json.load(handle)
@@ -73,7 +73,7 @@ def default_mhc_protein_dataset_version() -> str:
     return str(_registry()["default_version"])
 
 
-def _version_spec(version: str | None) -> tuple[str, dict[str, object]]:
+def _version_spec(version: str | None) -> tuple[str, dict[str, Any]]:
     registry = _registry()
     resolved = version or str(registry["default_version"])
     try:
@@ -111,7 +111,7 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def validate_asset_file(path: Path, metadata: dict[str, object]) -> None:
+def validate_asset_file(path: Path, metadata: dict[str, Any]) -> None:
     """Check that a file has exactly the byte count and SHA-256 recorded for it.
 
     Parameters
@@ -162,7 +162,7 @@ def _download(url: str, destination: Path) -> None:
     )
 
 
-def _download_asset(base_url: str, metadata: dict[str, object], destination: Path) -> None:
+def _download_asset(base_url: str, metadata: dict[str, Any], destination: Path) -> None:
     filename = str(metadata["filename"])
     destination.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -360,7 +360,7 @@ def publish_staged_directory(staged: Path, destination: Path, *, force: bool) ->
     return True
 
 
-def _validate_records(paths: ProteinDatasetPaths, spec: dict[str, object]) -> None:
+def _validate_records(paths: ProteinDatasetPaths, spec: dict[str, Any]) -> None:
     if not paths.records.parent.exists():
         raise ProteinDatasetNotInstalledError(f"Dataset is not installed: {paths.version}")
     validate_asset_file(paths.records, spec["records"])

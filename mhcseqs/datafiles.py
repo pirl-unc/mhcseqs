@@ -23,7 +23,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Iterator, TextIO
+from typing import Generator, TextIO, cast
 
 from .download import SOURCES
 
@@ -35,7 +35,7 @@ def open_text_file(
     *,
     encoding: str = "utf-8",
     newline: str | None = None,
-) -> Iterator[TextIO]:
+) -> Generator[TextIO, None, None]:
     """Open a plain or ``.gz``-compressed text file transparently.
 
     Writes ``.gz`` files with ``mtime=0`` and an empty internal filename so
@@ -51,10 +51,10 @@ def open_text_file(
                         yield text_out
         else:
             with gzip.open(p, f"{base_mode}t", encoding=encoding, newline=newline) as text_in:
-                yield text_in
+                yield cast(TextIO, text_in)
     else:
         with p.open(mode, encoding=encoding, newline=newline) as handle:
-            yield handle
+            yield cast(TextIO, handle)
 
 
 # Environment variable that overrides the default data directory.

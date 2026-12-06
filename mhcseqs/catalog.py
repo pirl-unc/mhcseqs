@@ -589,7 +589,7 @@ class CatalogEntry:
             "is_functional": str(self.is_functional),
         }
 
-    def as_allele_record(self, *, mutations: str | Sequence[str] = ()) -> AlleleRecord:
+    def as_allele_record(self, *, mutations: str | Sequence[object] = ()) -> AlleleRecord:
         """Run :func:`mhcseqs.decompose_domains` on this entry (with optional mutations)."""
         from .domain_parsing import decompose_domains
 

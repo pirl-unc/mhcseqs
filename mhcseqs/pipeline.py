@@ -1657,7 +1657,7 @@ def _classify_group(
                 m2_rec = rec
                 m2 = mat
                 break
-        if not m2:
+        if m2_rec is None:
             # All nest — shouldn't happen for conflicts, but just compare top two
             m2_rec = mature_sorted_for_mm[1][0]
             m2 = mature_sorted_for_mm[1][1]

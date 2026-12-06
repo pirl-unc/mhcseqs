@@ -1523,7 +1523,7 @@ def decompose_domains(
             AlleleRecord(
                 allele=allele,
                 gene=gene,
-                mhc_class=nc,
+                mhc_class=nc or mhc_class,
                 chain=inferred_chain,
                 sequence=cleaned_seq,
                 seq_len=len(cleaned_seq),

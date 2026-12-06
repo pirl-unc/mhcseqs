@@ -404,14 +404,14 @@ def validate_release_artifact_counts(
 def validate_build(
     raw_csv: Path,
     full_csv: Path,
-) -> Tuple[List[str], Dict[str, int]]:
+) -> Tuple[List[str], Dict[str, int | float]]:
     """Run all sanity checks on the output CSVs.
 
     Returns (warnings, stats) where warnings is a list of warning strings
     and stats is a dict of check counts.
     """
     warnings: List[str] = []
-    stats = Counter()
+    stats: Dict[str, int | float] = {}
 
     # --- Raw CSV checks ---
     raw_rows = []
@@ -432,12 +432,12 @@ def validate_build(
         sp_warnings = check_signal_peptide(row)
         warnings.extend(sp_warnings)
         if row.get("has_signal_peptide") == "True":
-            stats["raw_with_sp"] += 1
+            stats["raw_with_sp"] = stats.get("raw_with_sp", 0) + 1
             sp_seq = row.get("signal_peptide_seq", "")
             if sp_seq:
                 sp_sequences.append(sp_seq)
                 if not sp_seq.upper().startswith("M"):
-                    stats["sp_non_met_total"] += 1
+                    stats["sp_non_met_total"] = stats.get("sp_non_met_total", 0) + 1
                     stats.setdefault("sp_non_met_fragment_predicted", 0)
                     stats.setdefault("sp_non_met_non_fragment_predicted", 0)
                     stats.setdefault("sp_non_met_other", 0)
@@ -563,7 +563,7 @@ def validate_build(
 
 def format_validation_report(
     warnings: List[str],
-    stats: Dict[str, int],
+    stats: Dict[str, int | float],
     *,
     max_warnings_per_type: int | None = None,
 ) -> str:
