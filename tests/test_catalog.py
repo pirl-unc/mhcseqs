@@ -997,3 +997,78 @@ def test_catalog_issue_237_canonical_prefixes_h2_q7b_and_gaga_bf1_2101():
     for query in ("Gaga-BF1*21:01", "Gaga-BF1*021:01", "GallusGallus-BF1*21:01", "BF1*21:01", "A0ZXL5"):
         hit = cat.get(query)
         assert hit is not None and hit.two_field_allele == "Gaga-BF1*21:01"
+
+
+def test_catalog_issue_247_dla_dra_caja_dra_and_h2_ea_haplotypes():
+    """Issue #247: DLA-DRA, Caja-DRA, and mouse H2-Ea*j / H2-Ea*r curation & DR auto-pairing."""
+    from mhcseqs.pipeline import load_curated_genbank_references, load_mouse_h2_references, parse_domain_record
+
+    gb = {r["two_field_allele"]: r for r in load_curated_genbank_references()}
+    h2 = {r["two_field_allele"]: r for r in load_mouse_h2_references()}
+    selected = [gb["DLA-DRA"], gb["Caja-DRA"], h2["H2-Ea*j"], h2["H2-Eb1*j"], h2["H2-Ea*r"], h2["H2-Eb1*r"]]
+
+    rows = []
+    for raw in selected:
+        dom = parse_domain_record(
+            raw["sequence"],
+            mhc_class=raw["mhc_class"],
+            gene=raw["gene"],
+            allele=raw["two_field_allele"],
+            chain=raw["chain"],
+            species=raw["species"],
+        )
+        assert dom is not None and dom.ok and dom.ig_domain_len == 99
+        rows.append(
+            {
+                "two_field_allele": raw["two_field_allele"],
+                "representative_allele": raw["two_field_allele"],
+                "gene": raw["gene"],
+                "mhc_class": raw["mhc_class"],
+                "chain": raw["chain"],
+                "species": raw["species"],
+                "species_category": raw["species_category"],
+                "species_prefix": raw["species_prefix"],
+                "source": raw["source"],
+                "source_id": raw["source_id"],
+                "sequence": raw["sequence"],
+                "mature_start": str(dom.mature_start),
+                "mature_sequence": dom.mature_sequence,
+                "groove1": dom.groove1,
+                "groove2": dom.groove2,
+                "groove_seq": dom.groove_seq,
+                "groove_status": dom.status,
+                "is_functional": "True",
+            }
+        )
+
+    # Add synthetic DRB1 beta entries for DLA and Caja to verify allow_default_dra=True auto-pairing
+    sample_beta = rows[3]
+    for beta_allele, prefix, sp, cat_name in (
+        ("DLA-DRB1*001:01", "DLA", "Canis sp.", "carnivore"),
+        ("Caja-DRB1*03:01", "Caja", "Callithrix jacchus", "nhp"),
+    ):
+        rows.append(
+            {
+                **sample_beta,
+                "two_field_allele": beta_allele,
+                "representative_allele": beta_allele,
+                "gene": "DRB1",
+                "species": sp,
+                "species_category": cat_name,
+                "species_prefix": prefix,
+            }
+        )
+
+    cat = AlleleCatalog.from_rows(rows)
+    dla_a, dla_b = cat.resolve_pair("DLA-DRB1*001:01", allow_default_dra=True)
+    assert dla_a.two_field_allele == "DLA-DRA" and dla_a.source_id == "NP_001011723.1"
+    assert dla_b.two_field_allele == "DLA-DRB1*001:01"
+
+    caja_a, caja_b = cat.resolve_pair("Caja-DRB1*03:01", allow_default_dra=True)
+    assert caja_a.two_field_allele == "Caja-DRA" and caja_a.source_id == "NP_001257840.1"
+    assert caja_b.two_field_allele == "Caja-DRB1*03:01"
+
+    ej_a, ej_b = cat.resolve_pair("H2-EA*j/EB*j")
+    assert (ej_a.two_field_allele, ej_b.two_field_allele) == ("H2-Ea*j", "H2-Eb1*j")
+    er_a, er_b = cat.resolve_pair("H2-IEr")
+    assert (er_a.two_field_allele, er_b.two_field_allele) == ("H2-Ea*r", "H2-Eb1*r")
