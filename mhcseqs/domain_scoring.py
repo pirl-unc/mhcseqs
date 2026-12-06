@@ -1886,24 +1886,32 @@ def build_class_i_secondary_resolver(
     annotated: Sequence[CysPairAnnotation],
     features: Optional[SequenceFeatures] = None,
 ):
-    """Return a resolver for the best downstream class-I C-like support pair."""
+    """Return a resolver for the best downstream class-I C-like support pair.
+
+    Excludes far-downstream non-Ig Cys pairs (``c1 > anchor.c2 + 60`` with weak
+    C-like support ``< 2.0``) so alleles with a mutated α3 Cys1 do not pair α3
+    Cys2 with a cytoplasmic-tail cysteine and swallow the TM helix, while still
+    preserving genuine distant α3 Ig domains (``>= 2.0``) so mis-anchored
+    upstream candidates incur their Ig-offset penalty.
+    """
     ann_scored = sorted(
         [(a, a.ig_score + _cached_topology_support(seq, a.c1, a.c2, "c_like", features)) for a in annotated],
         key=lambda x: x[0].c1,
     )
     if not ann_scored:
         return lambda _ann: None
-    suffix_best: list[tuple[CysPairAnnotation, float]] = [ann_scored[-1]] * len(ann_scored)
-    for i in range(len(ann_scored) - 2, -1, -1):
-        suffix_best[i] = ann_scored[i] if ann_scored[i][1] >= suffix_best[i + 1][1] else suffix_best[i + 1]
     c1_positions = [a.c1 for a, _ in ann_scored]
 
     def resolve(anchor: CysPairAnnotation) -> Optional[tuple[int, int]]:
-        idx = bisect_right(c1_positions, anchor.c2 + 10)
-        if idx < len(suffix_best):
-            best = suffix_best[idx][0]
-            return (best.c1, best.c2)
-        return None
+        lo = bisect_right(c1_positions, anchor.c2 + 10)
+        if lo >= len(ann_scored):
+            return None
+        max_weak_c1 = anchor.c2 + 60
+        candidates = [(a, sc) for a, sc in ann_scored[lo:] if a.c1 <= max_weak_c1 or sc >= 2.0]
+        if not candidates:
+            return None
+        best = max(candidates, key=lambda x: x[1])[0]
+        return (best.c1, best.c2)
 
     return resolve
 

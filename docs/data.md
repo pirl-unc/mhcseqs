@@ -66,7 +66,7 @@ allele, with the structural decomposition added.
 | `groove1_len`, `groove2_len` | Lengths of the groove halves |
 | `ig_domain`, `ig_domain_len` | Ig-like support domain and its length |
 | `tail`, `tail_len` | Linker, transmembrane and cytoplasmic region, and its length |
-| `domain_architecture` | Typed domain grammar, e.g. `signal_peptide>g_alpha1>g_alpha2>c1_alpha3>tail_linker>transmembrane>cytoplasmic_tail` |
+| `domain_architecture` | Typed domain grammar, e.g. `signal_peptide|g_alpha1|g_alpha2|c1_alpha3|tail_linker|transmembrane|cytoplasmic_tail` |
 | `domain_spans` | 1-based domain coordinates in `sequence`, e.g. `signal_peptide:1-24;g_alpha1:25-114;...` |
 | `groove_status` | Parse outcome; see [groove status values](parsing.md#groove-status-values) |
 | `groove_flags` | Comma-separated parser flags (empty for a clean parse) |

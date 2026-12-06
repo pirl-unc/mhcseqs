@@ -149,9 +149,37 @@ def test_class_i_domain_architecture_is_g_to_c_like_to_tm():
     assert "transmembrane" in tokens
     assert tokens[-1] == "cytoplasmic_tail"
     assert "g_alpha2" in result.domain_architecture
+    assert "|" in result.domain_architecture
+    assert ">" not in result.domain_architecture
     assert "c1_alpha3" in result.domain_spans
     alpha2 = next(domain for domain in result.domains if domain.token == "g_alpha2")
     assert any(ev.startswith("g_domain_disulfide=") for ev in alpha2.evidence)
+
+
+def test_class_i_mutated_alpha3_cys1_does_not_swallow_tm_into_ig_domain():
+    """Class I alleles missing α3 Cys1 (#246) must not pair α3 Cys2 with a
+    cytoplasmic-tail Cys and swallow the TM helix into c1_alpha3.
+    """
+    hla_b_08_246 = (
+        "MLVMAPRTVLLLLSAALALTETWAGSHSMRYFDTAMSRPGRGEPRFISVGYVDDTQFVRFDSDAASPREEPRAPWIEQEGPEYWDRNTQIFKTNTQTDRESLRNLRGYYNQSEAG"
+        "SHTLQSMYGCDVGPDGRLLRGHNQYAYDGKDYIALNEDLRSWTAADTAAQITQRKWEAARVAEQDRAYLEGTCVEWLRRYLENGKDTLERADPPKTHVTHHPISDHEATLRRWAL"
+        "GFYPAEITLTWQRDGEDQTQDTELVETRPAGDRTFQKWAAVVVPSGEEQRYTCHVQHEGLPKPLTLRWEPSSQSTVPIVGIVAGLAVLAVVVIGAVVAAVMCRRKSSGGKGGSYS"
+        "QAACSDSAQGSDVSLTA"
+    )
+    hla_c_03_605 = (
+        "MRVMAPRTLILLLSGALALTETWAGSHSMRYFYTAVSRPGRGEPHFIAVGYVDDTQFVRFDSDAASPRGEPRAPWVEQEGPEYWDRETQKYKRQAQTDRVSLRNLRGYYNQSEAG"
+        "SHIIQRMYGCDVGPDGRLLRGYDQYAYDGKDYIALNEDLRSWTAADTAAQITQRKWEAAREAEQLRAYLEGLCVEWLRRYLKNGKETLQRAEHPKTHVTHHPVSDHEATLRFWAL"
+        "GFYPAEITLTWQWDGEDQTQDTELVETRPAGDGTFQKWAAVVVPSGEEQRYTCHVQHEGLPEPLTLRWEPSSQPTIPIVGIVAGLAVLAVLAVLGAVVAVVMCRRKSSGGKGGSC"
+        "SQAASSNSAQGSDESLIACKA"
+    )
+    for allele, seq in [("HLA-B*08:246", hla_b_08_246), ("HLA-C*03:605", hla_c_03_605)]:
+        res = decompose_class_i(seq, allele=allele)
+        assert res.ok
+        assert res.groove1_len == 90
+        assert res.groove2_len == 93
+        assert res.ig_domain_len == 0
+        assert "missing_support_anchor" in res.flags
+        assert res.domain_architecture == "signal_peptide|g_alpha1|g_alpha2|tail_region"
 
 
 def test_decompose_class_i_too_short():
