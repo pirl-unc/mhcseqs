@@ -211,7 +211,7 @@ def test_resolve_official_imgt_header_with_bare_hla_allele():
 
 def test_load_mouse_h2_references():
     rows = load_mouse_h2_references()
-    assert len(rows) == 47
+    assert len(rows) == 48
     genes = {r["gene"] for r in rows}
     assert {"K", "D", "L", "Q7", "T23", "Aa", "Ab1", "Ea", "Eb1"} <= genes
 
@@ -228,11 +228,11 @@ def test_mouse_h2_class_i():
 def test_mouse_h2_class_ii():
     rows = load_mouse_h2_references()
     class_ii = [r for r in rows if r["mhc_class"] == "II"]
-    assert len(class_ii) == 31
+    assert len(class_ii) == 32
     alpha = [r for r in class_ii if r["chain"] == "alpha"]
     beta = [r for r in class_ii if r["chain"] == "beta"]
     assert len(alpha) == 14
-    assert len(beta) == 17
+    assert len(beta) == 18
     alleles = {r["allele_normalized"] for r in class_ii}
     assert {
         "H2-Ab1*g7",
@@ -246,6 +246,7 @@ def test_mouse_h2_class_ii():
         "H2-Eb1*p",
         "H2-Eb1*q",
         "H2-Eb1*r",
+        "H2-Eb1*u",
     } <= alleles
 
 
@@ -1859,7 +1860,50 @@ def test_rat_rt1_and_rano_queries_resolve_unified_rano_entries_issue_249():
         ("Rano-Ba*l", "Rano-Ba*l"),
         ("RT1-Db1*u", "Rano-Db1*u"),
         ("Rano-Db1*u", "Rano-Db1*u"),
+        ("RT1-A*a", "Rano-A1*a"),
+        ("RT1-Aa", "Rano-A1*a"),
+        ("Rano-A*a", "Rano-A1*a"),
     ):
         hit = cat.get(query)
         assert hit is not None, f"Failed to resolve {query}"
         assert hit.two_field_allele == expected
+
+    # Multi-locus RT1^c expresses both A1*c and A2*c and must not silently alias (#255).
+    for ambiguous in ("RT1-A*c", "RT1-Ac", "Rano-A*c"):
+        assert cat.get(ambiguous) is None
+
+
+def test_build_raw_index_replaces_shorter_ipd_rat_fragments_issue_255(tmp_path, monkeypatch):
+    """Issue #255: full-length curated rat sequences replace shorter/empty IPD-MHC entries."""
+    ipd_fasta = tmp_path / "ipd_rat.fasta"
+    ipd_fasta.write_text(
+        ">IPD-MHC:RT100001 Rano-Ba*l 78 bp\n"
+        + "MPLSRALILGVLALTTMLSPCGGQDDIEADHVAAYGINMYQYYESRGQFTHEFDGDEEFYVDLDKKETIWRIPEFGQL\n"
+        + ">IPD-MHC:RT100002 Rano-Ba*u 0 bp\n\n"
+        + ">IPD-MHC:RT100003 Rano-A1*c 344 bp\n"
+        + "SHSLRYFDIAVSRPGLGEPRYISVGYVDDTEFARYDSDAENRRYQPRARWMEREGPEYWERNTPIYKGKEQTFRVNLR"
+        + "TLRGYYNQSEGGSHTIQEMYGCDVGSDGSLLRGYEQFAYDGRDYIALNEDLKTWTAADFAARISRNKLERDGFADLHR"
+        + "AYLEGECVESLRRYLELGKETLLRSDPPKAHVTLHPRPEGDVTLRCWALGFYPADITLTWQLNGEDLTQDMELVETRP"
+        + "AGDGTFQKWASVVVPLGKEQNYTCRVEHEGLPKPLSQRWEPSLSTESNMETYVIYIVLGAVAIIAAVIIGALVAVVRK"
+        + "RRRNTGGKGVYTPAPGRDSSQSSDVSLPDCKA\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("mhcseqs.pipeline.load_b2m_references", lambda: [])
+    monkeypatch.setattr("mhcseqs.pipeline.load_mouse_h2_references", lambda: [])
+    monkeypatch.setattr("mhcseqs.pipeline.load_diverse_mhc_references", lambda: [])
+    monkeypatch.setattr("mhcseqs.pipeline.load_genbank_saha_references", lambda: [])
+    monkeypatch.setattr("mhcseqs.pipeline.load_curated_genbank_references", lambda: [])
+
+    out_csv = tmp_path / "raw.csv"
+    stats = build_raw_index([(ipd_fasta, "ipd_mhc")], out_csv)
+    assert stats["replaced"] >= 3
+
+    with out_csv.open("r", encoding="utf-8") as handle:
+        by_allele = {row["two_field_allele"]: row for row in csv.DictReader(handle)}
+
+    assert len(by_allele["Rano-Ba*l"]["sequence"]) == 256
+    assert by_allele["Rano-Ba*l"]["source_id"] == "AY626196"
+    assert len(by_allele["Rano-Ba*u"]["sequence"]) == 256
+    assert by_allele["Rano-Ba*u"]["source_id"] == "AY626198"
+    assert len(by_allele["Rano-A1*c"]["sequence"]) == 345
+    assert by_allele["Rano-A1*c"]["source_id"] == "Q95565"
