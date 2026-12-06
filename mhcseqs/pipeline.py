@@ -476,9 +476,16 @@ def load_rat_rt1_references() -> List[dict]:
     if not _RAT_RT1_CSV.exists():
         return []
     rows = []
+    species_prefix = canonical_species_prefix("Rattus norvegicus") or "Rano"
     with open(_RAT_RT1_CSV, "r", encoding="utf-8") as f:
         for row in csv.DictReader(f):
-            allele_name = row["allele_name"]
+            raw_allele_name = row["allele_name"]
+            if raw_allele_name.startswith("RT1-"):
+                candidate_name = f"{species_prefix}-{raw_allele_name[4:]}"
+            else:
+                candidate_name = raw_allele_name
+            parsed = parse_allele_name(candidate_name, species="Rattus norvegicus")
+            allele_name = canonical_allele_name(parsed, allele_fields=2) if parsed is not None else candidate_name
             gene = row["gene"]
             mhc_class = row["mhc_class"]
             chain = row["chain"]
@@ -508,7 +515,7 @@ def load_rat_rt1_references() -> List[dict]:
 
             rows.append(
                 {
-                    "allele_raw": source_id or allele_name,
+                    "allele_raw": source_id or raw_allele_name,
                     "allele_normalized": allele_name,
                     "two_field_allele": allele_name,
                     "gene": gene,
@@ -516,7 +523,7 @@ def load_rat_rt1_references() -> List[dict]:
                     "chain": chain,
                     "species": "Rattus norvegicus",
                     "species_category": "murine",
-                    "species_prefix": "RT1",
+                    "species_prefix": species_prefix,
                     "source": source,
                     "source_id": source_id,
                     "seq_len": str(len(seq)),
@@ -1019,8 +1026,11 @@ def load_diverse_mhc_references() -> List[dict]:
                 )
                 if accessioned is not None:
                     allele_name = canonical_allele_name(accessioned)
+                    gene = str(accessioned.gene.name) if accessioned.gene is not None and accessioned.gene.name else ""
                     if not mhc_class and accessioned.mhc_class:
                         mhc_class = normalize_mhc_class(accessioned.mhc_class) or mhc_class
+                elif gene.startswith("~ref:"):
+                    gene = ""
 
             species_prefix = species_prefix_cache.get(species_out)
             if species_prefix is None:

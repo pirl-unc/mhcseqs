@@ -754,7 +754,7 @@ class AlleleCatalog:
             # Index mhcgnomes-canonicalized aliases for curated short-prefix mouse H2 / rat RT1
             # rows (e.g. "H2-Ab1*b" -> "h2-ab*b", "H2-Eb1*k" -> "h2-eb*k") so Class II heterodimer
             # queries like "H2-IAb" and "H2-IEk" resolve in O(1) time.
-            if tfa.startswith(("H2-", "RT1-")) and "*uniprot:" not in tfa and "-uniprot:" not in tfa:
+            if tfa.startswith(("H2-", "RT1-", "Rano-")) and "*uniprot:" not in tfa and "-uniprot:" not in tfa:
                 raw_tokens.extend(build_query_candidates(tfa))
             if extra_lookup_tokens and idx in extra_lookup_tokens:
                 raw_tokens.extend(extra_lookup_tokens[idx])
