@@ -553,7 +553,7 @@ def test_emit_full_row_realigns_domain_fields_after_refinement(monkeypatch):
     reconstructed = row["groove1"] + row["groove2"] + row["ig_domain"] + row["tail"]
     assert row["mature_sequence"] == reconstructed
     assert row["groove1"] == seq[29:117]
-    assert row["domain_architecture"].startswith("signal_peptide>g_alpha1>g_alpha2>c1_alpha3")
+    assert row["domain_architecture"].startswith("signal_peptide|g_alpha1|g_alpha2|c1_alpha3")
     assert row["domain_spans"].startswith("signal_peptide:1-29;g_alpha1:30-117")
 
 

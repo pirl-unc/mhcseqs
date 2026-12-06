@@ -359,7 +359,7 @@ def test_leaderless_class_ii_alpha_not_overridden_by_salvage():
     assert res_h2.mature_start == 0
     assert res_h2.groove1_len == 75
     assert res_h2.ig_domain_len == 99
-    assert res_h2.domain_architecture == "g_alpha1>c1_alpha2>tail_linker>transmembrane>cytoplasmic_tail"
+    assert res_h2.domain_architecture == "g_alpha1|c1_alpha2|tail_linker|transmembrane|cytoplasmic_tail"
 
     # Mafa-DQA1*01:17 (IPD-MHC NHP04710): leaderless mature DQA1 with intact c1_alpha2 + TM
     mafa_dqa1 = (
@@ -371,7 +371,7 @@ def test_leaderless_class_ii_alpha_not_overridden_by_salvage():
     assert res_mafa.mature_start == 0
     assert res_mafa.groove1_len == 88
     assert res_mafa.ig_domain_len == 99
-    assert res_mafa.domain_architecture == "g_alpha1>c1_alpha2>tail_linker>transmembrane>cytoplasmic_tail"
+    assert res_mafa.domain_architecture == "g_alpha1|c1_alpha2|tail_linker|transmembrane|cytoplasmic_tail"
 
     # HLA-DPA1*01:185 (IMGT HLA38998): leaderless mature DPA1 with intact c1_alpha2 + TM
     hla_dpa1_185 = (
@@ -383,7 +383,7 @@ def test_leaderless_class_ii_alpha_not_overridden_by_salvage():
     assert res_dpa1.mature_start == 0
     assert res_dpa1.groove1_len == 80
     assert res_dpa1.ig_domain_len == 99
-    assert res_dpa1.domain_architecture == "g_alpha1>c1_alpha2>tail_linker>transmembrane>cytoplasmic_tail"
+    assert res_dpa1.domain_architecture == "g_alpha1|c1_alpha2|tail_linker|transmembrane|cytoplasmic_tail"
 
 
 def test_class_ii_alpha_mutated_ig_cys_still_uses_alpha1_salvage():
@@ -400,7 +400,7 @@ def test_class_ii_alpha_mutated_ig_cys_still_uses_alpha1_salvage():
     assert res.status == "alpha1_only"
     assert res.candidate_type == "class_II_alpha_alpha1_only"
     assert res.ig_domain_len == 0
-    assert res.domain_architecture == "signal_peptide>g_alpha1>tail_region"
+    assert res.domain_architecture == "signal_peptide|g_alpha1|tail_region"
 
 
 def test_leaderless_class_ii_beta_not_overridden_by_salvage():
@@ -417,7 +417,7 @@ def test_leaderless_class_ii_beta_not_overridden_by_salvage():
     assert res.mature_start == 0
     assert res.groove2_len == 85
     assert res.ig_domain_len == 99
-    assert res.domain_architecture == "g_beta1>c1_beta2>tail_linker>transmembrane>cytoplasmic_tail"
+    assert res.domain_architecture == "g_beta1|c1_beta2|tail_linker|transmembrane|cytoplasmic_tail"
 
 
 def test_no_false_transmembrane_when_ig_domain_missing():
@@ -434,7 +434,7 @@ def test_no_false_transmembrane_when_ig_domain_missing():
     assert res_beta.status == "beta1_only_fallback"
     assert res_beta.ig_domain_len == 0
     assert res_beta.groove2_len == 93
-    assert res_beta.domain_architecture == "signal_peptide>g_beta1>tail_region"
+    assert res_beta.domain_architecture == "signal_peptide|g_beta1|tail_region"
     assert "transmembrane" not in res_beta.domain_architecture
     assert res_beta.tail_state == "tail_no_tm"
 
@@ -447,5 +447,5 @@ def test_no_false_transmembrane_when_ig_domain_missing():
     res_ci = decompose_domains(class_i_no_ig, mhc_class="I", chain="alpha", allele="AcrocephalusSchoenobaenus-UA*uniprot:A0A097CK40")
     assert res_ci.ig_domain_len == 0
     assert "transmembrane" not in res_ci.domain_architecture
-    assert res_ci.domain_architecture.endswith(">tail_region")
+    assert res_ci.domain_architecture.endswith("|tail_region")
     assert res_ci.tail_state == "tail_no_tm"

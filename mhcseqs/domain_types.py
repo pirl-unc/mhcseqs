@@ -136,7 +136,7 @@ class AlleleRecord(RawAllele):
     @property
     def domain_architecture(self) -> str:
         """Compact architecture string using source-backed domain roles."""
-        return ">".join(domain.token for domain in self.domains)
+        return "|".join(domain.token for domain in self.domains)
 
     @property
     def domain_spans(self) -> str:
