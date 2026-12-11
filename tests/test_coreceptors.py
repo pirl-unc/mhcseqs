@@ -20,7 +20,8 @@ from mhcseqs.validate import VALID_AA
 
 def test_coreceptor_table_integrity():
     records = load_coreceptor_table()
-    assert len(records) >= 70
+    assert len(records) >= 440
+    assert len({r.species for r in records}) >= 150
 
     seen_pairs: set[tuple[str, str]] = set()
     for rec in records:
@@ -163,3 +164,94 @@ def test_coreceptor_filters_and_missing_orthologs():
 
     assert mhcseqs.resolve_coreceptor is resolve_coreceptor
     assert mhcseqs.lookup_coreceptor is lookup_coreceptor
+
+
+def test_coreceptor_expanded_species_coverage():
+    """v2.51.0: expanded UniProt curation covers major non-model MHC catalog species across vertebrate clades."""
+    records = load_coreceptor_table()
+    species_present = {r.species for r in records}
+    for sp in (
+        "Macaca fascicularis",
+        "Gorilla gorilla",
+        "Equus caballus",
+        "Ovis aries",
+        "Felis catus",
+        "Oryctolagus cuniculus",
+        "Monodelphis domestica",
+        "Sarcophilus harrisii",
+        "Salmo salar",
+        "Pogona vitticeps",
+        "Chelonia mydas",
+        "Ornithorhynchus anatinus",
+    ):
+        assert sp in species_present, f"Expected expanded coreceptor coverage for {sp}"
+
+    # No ambiguous X residues in curated ectodomains
+    assert all("X" not in r.ectodomain_sequence for r in records)
+
+    # Verify exact lookup on newly added corpus species
+    cyno_cd4 = resolve_coreceptor("CD4", species="Macaca fascicularis")
+    assert cyno_cd4.match_source == "exact"
+    assert cyno_cd4.species == "Macaca fascicularis"
+    assert cyno_cd4.chain_match_sources == ("exact",)
+
+
+def test_coreceptor_opt_in_genus_and_clade_fallback():
+    """v2.51.0: opt-in genus and vertebrate-clade fallback with explicit match_source provenance."""
+    # Strict default (fallback=False) rejects uncurated species
+    with pytest.raises(KeyError):
+        resolve_coreceptor("CD8ab", species="Macaca sylvanus")
+    with pytest.raises(KeyError):
+        resolve_coreceptor("CD8ab", species="Acrocephalus schoenobaenus")
+    assert lookup_coreceptor("CD8A", "Macaca sylvanus") is None
+
+    # Genus fallback resolves within the same biological genus
+    mac_genus = resolve_coreceptor("CD8ab", species="Macaca sylvanus", fallback="genus")
+    assert mac_genus.match_source == "genus_fallback"
+    assert mac_genus.chain_match_sources == ("genus_fallback", "genus_fallback")
+    assert mac_genus.species.startswith("Macaca ")
+    assert mac_genus.queried_species == "Macaca sylvanus"
+    assert lookup_coreceptor("CD8A", "Macaca sylvanus", fallback="genus") is not None
+
+    # Genus-only fallback does not jump clades when genus is uncurated
+    with pytest.raises(KeyError):
+        resolve_coreceptor("CD8ab", species="Acrocephalus schoenobaenus", fallback="genus")
+
+    # Clade fallback resolves wild bird to canonical avian representative (Gallus gallus)
+    bird = resolve_coreceptor("Acrocephalus schoenobaenus CD8ab", fallback="clade")
+    assert bird.match_source == "clade_fallback"
+    assert bird.species == "Gallus gallus"
+    assert bird.chain_names == ("CD8A", "CD8B")
+    assert bird.to_dict()["match_source"] == "clade_fallback"
+
+    # Mixed provenance: monotreme Ornithorhynchus anatinus has exact CD8A + clade-fallback CD8B
+    platypus = resolve_coreceptor("CD8ab", species="Ornithorhynchus anatinus", fallback=True)
+    assert platypus.chain_match_sources == ("exact", "clade_fallback")
+    assert platypus.match_source == "clade_fallback"
+    assert platypus.chains[0].species == "Ornithorhynchus anatinus"
+    assert platypus.chains[1].species == "Monodelphis domestica"
+
+
+def test_coreceptor_fallback_enforces_orthology_guardrails():
+    """Taxonomic fallback must not invent biologically absent orthologs."""
+    # Gadiformes (Atlantic cod, haddock) lost CD4/MHC-II biologically
+    with pytest.raises(KeyError):
+        resolve_coreceptor("cod_CD4", fallback=True)
+    with pytest.raises(KeyError):
+        resolve_coreceptor("CD4", species="Melanogrammus aeglefinus", fallback="clade")
+
+    # KIR3DL1 / KIR3DS1 / LILRB1 are primate-restricted
+    with pytest.raises(KeyError):
+        resolve_coreceptor("mouse_KIR3DL1", fallback=True)
+    with pytest.raises(KeyError):
+        resolve_coreceptor("chicken_LILRB1", fallback=True)
+
+    # CD94 / NKG2A / NKG2C are mammalian-restricted
+    with pytest.raises(KeyError):
+        resolve_coreceptor("chicken_NKG2A_CD94", fallback=True)
+    with pytest.raises(KeyError):
+        resolve_coreceptor("zebrafish_CD94", fallback=True)
+
+    # Invalid fallback mode raises ValueError
+    with pytest.raises(ValueError, match="Unsupported coreceptor fallback"):
+        resolve_coreceptor("human_CD8ab", fallback="bogus")

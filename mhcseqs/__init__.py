@@ -61,6 +61,7 @@ if TYPE_CHECKING:
     )
     from .coreceptors import (
         CORECEPTOR_CSV_PATH,
+        CORECEPTOR_FALLBACK_ORDER,
         CoreceptorComplex,
         CoreceptorRecord,
         available_coreceptor_categories,
@@ -217,6 +218,7 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "validate_catalog": (".catalog", "validate_catalog"),
     # coreceptors
     "CORECEPTOR_CSV_PATH": (".coreceptors", "CORECEPTOR_CSV_PATH"),
+    "CORECEPTOR_FALLBACK_ORDER": (".coreceptors", "CORECEPTOR_FALLBACK_ORDER"),
     "CoreceptorComplex": (".coreceptors", "CoreceptorComplex"),
     "CoreceptorRecord": (".coreceptors", "CoreceptorRecord"),
     "available_coreceptor_categories": (".coreceptors", "available_coreceptor_categories"),
@@ -753,6 +755,7 @@ __all__ = [
     "get_b2m_sequence",
     "normalize_b2m_species",
     "CORECEPTOR_CSV_PATH",
+    "CORECEPTOR_FALLBACK_ORDER",
     "CoreceptorRecord",
     "CoreceptorComplex",
     "load_coreceptor_table",
