@@ -255,3 +255,31 @@ def test_coreceptor_fallback_enforces_orthology_guardrails():
     # Invalid fallback mode raises ValueError
     with pytest.raises(ValueError, match="Unsupported coreceptor fallback"):
         resolve_coreceptor("human_CD8ab", fallback="bogus")
+
+
+def test_coreceptor_immunological_topology_and_motif_invariants():
+    """Verify receptor-specific structural landmarks across all curated NK and KIR entries."""
+    import re
+
+    records = load_coreceptor_table()
+    for rec in records:
+        full = rec.full_sequence
+        s = rec.ectodomain_start
+        e = rec.ectodomain_end
+        if rec.receptor == "KLRD1":
+            # Canonical CD94 has a short cytoplasmic+TM N-terminus (25-45 aa), unlike NKG2A/C (~85-100 aa)
+            assert s <= 50, f"KLRD1 {rec.species} ({rec.uniprot_accession}) has unusually long N-term ({s} aa)"
+        elif rec.receptor == "KLRC1":
+            # Inhibitory NKG2A carries a cytoplasmic ITIM motif (I/V/L/S-x-Y-x-x-L/V/I)
+            cyto = full[: max(0, s - 22)]
+            assert re.search(r"[IVLS].Y..[LVI]", cyto), f"KLRC1 {rec.species} ({rec.uniprot_accession}) lacks cytoplasmic ITIM"
+        elif rec.receptor == "KLRC2":
+            # Activating NKG2C lacks an inhibitory ITIM and carries a basic K/R in its TM helix for DAP12
+            cyto = full[: max(0, s - 22)]
+            tm = full[max(0, s - 25) : s]
+            assert not re.search(r"[IVL].Y..[LV]", cyto), f"KLRC2 {rec.species} ({rec.uniprot_accession}) carries NKG2A-like ITIM"
+            assert ("K" in tm) or ("R" in tm), f"KLRC2 {rec.species} ({rec.uniprot_accession}) lacks TM basic residue for DAP12"
+        elif rec.receptor == "KIR3DL1":
+            assert len(full) - e >= 70, f"KIR3DL1 {rec.species} ({rec.uniprot_accession}) tail too short"
+        elif rec.receptor == "KIR3DS1":
+            assert len(full) - e <= 75, f"KIR3DS1 {rec.species} ({rec.uniprot_accession}) tail too long"
