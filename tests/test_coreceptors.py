@@ -99,6 +99,7 @@ def test_coreceptor_covers_requested_receptors_and_species():
         ("zebrafish_CD8", "Danio rerio", ("CD8A", "CD8B"), ("Q24JW8", "A0AC58ICK3")),
         ("cod_CD8B", "Gadus morhua", ("CD8B",), ("A0A8C4Z8M7",)),
         ("chicken_CD4", "Gallus gallus", ("CD4",), ("A0A8V0ZMH6",)),
+        ("xenopus_CD8", "Xenopus laevis", ("CD8A", "CD8B"), ("A0A8J0QFR2", "A0A8J1LVH3")),
         ("xenopus_CD4", "Xenopus laevis", ("CD4",), ("A0A8J1L998",)),
         # MHC prefix resolution via mhcgnomes
         ("HLA_CD8ab", "Homo sapiens", ("CD8A", "CD8B"), ("P01732", "P10966")),
