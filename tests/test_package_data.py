@@ -19,6 +19,8 @@ from pathlib import Path
 import pytest
 
 import mhcseqs
+from mhcseqs.b2m import B2M_CSV_PATH, load_b2m_table
+from mhcseqs.coreceptors import CORECEPTOR_CSV_PATH, load_coreceptor_table
 from mhcseqs.domain_grammar import SP_BOUNDARY_MODEL_PATH, SP_SEQUENCE_CUE_MODEL_PATH
 from mhcseqs.domain_parsing import load_sp_boundary_model, load_sp_sequence_cue_model
 from mhcseqs.imgt import (
@@ -41,6 +43,8 @@ PYPROJECT = PACKAGE_DIR.parent / "pyproject.toml"
 
 # Files mhcseqs opens at runtime, each behind a fail-soft loader.
 RUNTIME_DATA_PATHS = (
+    B2M_CSV_PATH,
+    CORECEPTOR_CSV_PATH,
     SP_BOUNDARY_MODEL_PATH,
     SP_SEQUENCE_CUE_MODEL_PATH,
     IMGT_CLASS_I_PROFILE_PATH,
@@ -89,6 +93,8 @@ def test_runtime_data_files_are_declared():
 
 def test_fail_soft_loaders_actually_loaded_something():
     """Each loader swallows a missing file, so assert on loaded content, not existence."""
+    assert load_b2m_table(), "B2M reference table did not load"
+    assert load_coreceptor_table(), "Coreceptor reference table did not load"
     assert load_sp_boundary_model().get("groups"), "SP boundary model did not load; scoring would degrade to 0.0"
     assert load_sp_sequence_cue_model(), "SP sequence-cue model did not load; cue scores would degrade to 0.0"
     assert load_genbank_saha_references(), "GenBank SahaI references did not load; devil alleles would be dropped"

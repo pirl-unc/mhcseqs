@@ -21,6 +21,7 @@ import gzip
 import hashlib
 import json
 import os
+import re
 import shutil
 import tempfile
 import threading
@@ -45,8 +46,12 @@ from .mhc_protein_dataset import publication_lock
 from .version import __version__
 
 if TYPE_CHECKING:
+    from .b2m import B2MRecord
     from .domain_types import AlleleRecord
+    from .ectodomain import EctodomainRecord
     from .imgt import GrooveAlignment
+
+_INLINE_MUTATION_TOKEN_RE = re.compile(r"^[A-Za-z]\d+[A-Za-z]$")
 
 CATALOG_DATASET_NAME = "catalog"
 RELEASE_BASE_URL = "https://github.com/pirl-unc/mhcseqs/releases/download"
@@ -773,6 +778,7 @@ class AlleleCatalog:
 
         self._primary_index: dict[str, int] = primary_index
         self._key_index: dict[str, tuple[int, ...]] = {k: tuple(v) for k, v in key_index.items()}
+        self._stalk_consensus_index: tuple[dict[tuple[str, str, str, str], str], dict[tuple[str, str, str], str]] | None = None
 
     def __len__(self) -> int:
         return len(self._entries)
@@ -993,7 +999,7 @@ class AlleleCatalog:
 
     @staticmethod
     def _split_inline_mutations(query: str) -> tuple[str, tuple[object, ...]]:
-        """Extract mhcgnomes inline mutations (e.g. ``'HLA-DRB1*01:01 C30S mutant'``)."""
+        """Extract mhcgnomes inline mutations (e.g. ``'HLA-DRB1*01:01 C30S mutant'`` or ``'HLA-B*08:01 E76C'``)."""
         import mhcgnomes
 
         token = (query or "").strip()
@@ -1003,6 +1009,15 @@ class AlleleCatalog:
         muts = tuple(getattr(parsed, "mutations", ()) or ()) if parsed is not None else ()
         if muts and hasattr(parsed, "copy"):
             return str(parsed.copy(mutations=()).to_string()), muts
+        # Also accept bare trailing mutation specs like "HLA-B*08:01 E76C" or "HLA-A*02:01 K66A D77S"
+        # by delegating to mhcgnomes with the "mutant" keyword.
+        if " " in token and not token.casefold().endswith("mutant"):
+            parts = token.split()
+            if len(parts) >= 2 and _INLINE_MUTATION_TOKEN_RE.match(parts[-1]):
+                parsed_mut = mhcgnomes.parse(f"{token} mutant", raise_on_error=False)
+                muts = tuple(getattr(parsed_mut, "mutations", ()) or ()) if parsed_mut is not None else ()
+                if muts and hasattr(parsed_mut, "copy"):
+                    return str(parsed_mut.copy(mutations=()).to_string()), muts
         return token, ()
 
     def lookup(
@@ -1323,6 +1338,89 @@ class AlleleCatalog:
     ) -> dict[str, Any]:
         """Return predictor-ready 202-slot pan-class IMGT & 46-slot pocket features for an allele or Class II pair."""
         return self.align_pan_class(allele, beta, allow_default_dra=allow_default_dra).to_pan_class_features()
+
+    def _get_stalk_consensus_index(
+        self,
+    ) -> tuple[dict[tuple[str, str, str, str], str], dict[tuple[str, str, str], str]]:
+        """Lazily build and cache per-locus and per-species Ig-domain consensus tables."""
+        if self._stalk_consensus_index is None:
+            from .ectodomain import build_stalk_consensus_index
+
+            self._stalk_consensus_index = build_stalk_consensus_index(self)
+        return self._stalk_consensus_index
+
+    def lookup_b2m(
+        self,
+        species: str,
+        *,
+        allow_genus_fallback: bool = False,
+    ) -> B2MRecord | None:
+        """Look up a curated :class:`~mhcseqs.b2m.B2MRecord` for *species*."""
+        from .b2m import lookup_b2m
+
+        return lookup_b2m(species, allow_genus_fallback=allow_genus_fallback)
+
+    def resolve_ectodomain(
+        self,
+        allele: str,
+        beta: str | None = None,
+        *,
+        mutations: str | Sequence[object] = (),
+        allow_default_dra: bool = True,
+        stalk_fallback: bool | str | Sequence[str] = False,
+        stalk1: str | None = None,
+        stalk2: str | None = None,
+        b2m_species: str | None = None,
+        allow_b2m_genus_fallback: bool = True,
+    ) -> EctodomainRecord:
+        """Resolve a Class I allele or Class II pair to a 4-domain :class:`~mhcseqs.ectodomain.EctodomainRecord`.
+
+        Parameters
+        ----------
+        allele : str
+            Class I allele, Class II pair string (``"HLA-DQA1*01:02/DQB1*06:02"``,
+            ``"H2-IAb"``), or monomorphic-alpha Class II beta allele
+            (``"HLA-DRB1*01:01"``, ``"BoLA-DRB3*001:01"``, ``"Gaga-BLB1*02:01"``).
+        beta : str, optional
+            Explicit Class II beta allele when passing alpha and beta separately.
+        mutations : str or sequence, optional
+            Point mutations such as ``"E76C"`` or ``["K66A", "D77S"]``. Inline
+            mutant strings such as ``"HLA-B*08:01 E76C"`` are also supported.
+        allow_default_dra : bool, optional
+            Pair monomorphic-alpha Class II beta chains (DRB -> DRA, BLB -> BLA)
+            automatically when no explicit alpha chain is provided.
+        stalk_fallback : bool, str, or sequence of str, optional
+            Opt-in fallback chain for alleles lacking an exact ``ig_domain``:
+            ``False`` / ``"exact"`` (default, exact only), ``"wt_parent"``,
+            ``"gene_consensus"``, or ``True`` / ``"species_consensus"``
+            (full ``exact -> wt_parent -> gene_consensus -> species_consensus``).
+        stalk1 : str, optional
+            Chimeric override for ``stalk1`` (allele name such as ``"H-2-Dd"``
+            or raw amino-acid sequence).
+        stalk2 : str, optional
+            Chimeric override for ``stalk2`` (B2M species/alias, allele name, or
+            raw amino-acid sequence).
+        b2m_species : str, optional
+            Explicit B2M species/alias override for Class I constructs (e.g.
+            ``"mouse"`` or ``"human"`` for AAD/HHD transgenic mice).
+        allow_b2m_genus_fallback : bool, optional
+            When True (default), allow same-genus B2M fallback for uncurated
+            species whose genus has a curated B2M entry.
+        """
+        from .ectodomain import resolve_catalog_ectodomain
+
+        return resolve_catalog_ectodomain(
+            self,
+            allele,
+            beta,
+            mutations=mutations,
+            allow_default_dra=allow_default_dra,
+            stalk_fallback=stalk_fallback,
+            stalk1=stalk1,
+            stalk2=stalk2,
+            b2m_species=b2m_species,
+            allow_b2m_genus_fallback=allow_b2m_genus_fallback,
+        )
 
 
 def clear_catalog_cache() -> None:
