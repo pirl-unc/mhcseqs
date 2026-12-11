@@ -40,6 +40,14 @@ if TYPE_CHECKING:
         normalize_mhc_class,
         parse_allele_name,
     )
+    from .b2m import (
+        B2M_CSV_PATH,
+        B2MRecord,
+        get_b2m_sequence,
+        load_b2m_table,
+        lookup_b2m,
+        normalize_b2m_species,
+    )
     from .catalog import (
         AlleleCatalog,
         CatalogEntry,
@@ -50,6 +58,17 @@ if TYPE_CHECKING:
         install_catalog,
         load_catalog,
         validate_catalog,
+    )
+    from .coreceptors import (
+        CORECEPTOR_CSV_PATH,
+        CoreceptorComplex,
+        CoreceptorRecord,
+        available_coreceptor_categories,
+        get_coreceptor_sequences,
+        list_coreceptors,
+        load_coreceptor_table,
+        lookup_coreceptor,
+        resolve_coreceptor,
     )
     from .datafiles import find_csv
     from .domain_parsing import (
@@ -72,6 +91,7 @@ if TYPE_CHECKING:
         parse_class_ii_beta,
     )
     from .download import SOURCES, download_all
+    from .ectodomain import STALK_FALLBACK_ORDER, EctodomainRecord
     from .imgt import (
         CONSERVED_CYS_POSITIONS,
         FIXED_FRAME_ALPHABET,
@@ -178,6 +198,13 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "normalize_allele_name": (".alleles", "normalize_allele_name"),
     "normalize_mhc_class": (".alleles", "normalize_mhc_class"),
     "parse_allele_name": (".alleles", "parse_allele_name"),
+    # b2m
+    "B2M_CSV_PATH": (".b2m", "B2M_CSV_PATH"),
+    "B2MRecord": (".b2m", "B2MRecord"),
+    "get_b2m_sequence": (".b2m", "get_b2m_sequence"),
+    "load_b2m_table": (".b2m", "load_b2m_table"),
+    "lookup_b2m": (".b2m", "lookup_b2m"),
+    "normalize_b2m_species": (".b2m", "normalize_b2m_species"),
     # catalog
     "AlleleCatalog": (".catalog", "AlleleCatalog"),
     "CatalogEntry": (".catalog", "CatalogEntry"),
@@ -188,6 +215,16 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "install_catalog": (".catalog", "install_catalog"),
     "load_catalog": (".catalog", "load_catalog"),
     "validate_catalog": (".catalog", "validate_catalog"),
+    # coreceptors
+    "CORECEPTOR_CSV_PATH": (".coreceptors", "CORECEPTOR_CSV_PATH"),
+    "CoreceptorComplex": (".coreceptors", "CoreceptorComplex"),
+    "CoreceptorRecord": (".coreceptors", "CoreceptorRecord"),
+    "available_coreceptor_categories": (".coreceptors", "available_coreceptor_categories"),
+    "get_coreceptor_sequences": (".coreceptors", "get_coreceptor_sequences"),
+    "list_coreceptors": (".coreceptors", "list_coreceptors"),
+    "load_coreceptor_table": (".coreceptors", "load_coreceptor_table"),
+    "lookup_coreceptor": (".coreceptors", "lookup_coreceptor"),
+    "resolve_coreceptor": (".coreceptors", "resolve_coreceptor"),
     # datafiles
     "FULL_SEQS_CSV": (".datafiles", "FULL_SEQS_CSV"),
     "MERGE_REPORT": (".datafiles", "MERGE_REPORT"),
@@ -198,6 +235,9 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "find_csv": (".datafiles", "find_csv"),
     "match_allele_row": (".datafiles", "match_allele_row"),
     "resolve_data_dir": (".datafiles", "resolve_data_dir"),
+    # ectodomain
+    "EctodomainRecord": (".ectodomain", "EctodomainRecord"),
+    "STALK_FALLBACK_ORDER": (".ectodomain", "STALK_FALLBACK_ORDER"),
     # domain_parsing
     "NON_GROOVE_GENES": (".domain_parsing", "NON_GROOVE_GENES"),
     "AlleleRecord": (".domain_parsing", "AlleleRecord"),
@@ -322,8 +362,10 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
 _LAZY_SUBMODULES: frozenset[str] = frozenset(
     {
         "alleles",
+        "b2m",
         "catalog",
         "cli_help",
+        "coreceptors",
         "datafiles",
         "domain_features",
         "domain_grammar",
@@ -331,6 +373,7 @@ _LAZY_SUBMODULES: frozenset[str] = frozenset(
         "domain_scoring",
         "domain_types",
         "download",
+        "ectodomain",
         "imgt",
         "mhc_protein_dataset",
         "pipeline",
@@ -635,6 +678,39 @@ def lookup(
     return catalog.lookup(query, mutations=mutations)
 
 
+def resolve_ectodomain(
+    allele: str,
+    beta: str | None = None,
+    *,
+    mutations: str | Sequence[object] = (),
+    allow_default_dra: bool = True,
+    stalk_fallback: bool | str | Sequence[str] = False,
+    stalk1: str | None = None,
+    stalk2: str | None = None,
+    b2m_species: str | None = None,
+    allow_b2m_genus_fallback: bool = True,
+    search_dir: str | None = None,
+) -> EctodomainRecord:
+    """Resolve an MHC Class I allele or Class II pair into a 4-domain :class:`EctodomainRecord`.
+
+    Convenience wrapper around :meth:`AlleleCatalog.resolve_ectodomain` using
+    the built/installed ``mhc-full-seqs.csv`` catalog.
+    """
+    p = _resolve("find_csv")(_resolve("FULL_SEQS_CSV"), search_dir=search_dir)
+    catalog = _resolve("load_catalog")(p)
+    return catalog.resolve_ectodomain(
+        allele,
+        beta,
+        mutations=mutations,
+        allow_default_dra=allow_default_dra,
+        stalk_fallback=stalk_fallback,
+        stalk1=stalk1,
+        stalk2=stalk2,
+        b2m_species=b2m_species,
+        allow_b2m_genus_fallback=allow_b2m_genus_fallback,
+    )
+
+
 __all__ = [
     "__version__",
     "BuildPaths",
@@ -667,6 +743,24 @@ __all__ = [
     "ProteinDatasetPaths",
     "ProteinSourceBundlePaths",
     "lookup",
+    "resolve_ectodomain",
+    "EctodomainRecord",
+    "STALK_FALLBACK_ORDER",
+    "B2M_CSV_PATH",
+    "B2MRecord",
+    "load_b2m_table",
+    "lookup_b2m",
+    "get_b2m_sequence",
+    "normalize_b2m_species",
+    "CORECEPTOR_CSV_PATH",
+    "CoreceptorRecord",
+    "CoreceptorComplex",
+    "load_coreceptor_table",
+    "lookup_coreceptor",
+    "resolve_coreceptor",
+    "get_coreceptor_sequences",
+    "list_coreceptors",
+    "available_coreceptor_categories",
     "build_raw_index",
     "build_full_seqs",
     "apply_mutations",
