@@ -344,3 +344,97 @@ def test_top_level_resolve_ectodomain_wrapper(sample_catalog: AlleleCatalog, tmp
     assert rec.is_complete
     assert rec.stalk_source == "gene_consensus"
     assert rec.to_dict()["is_complete"] is True
+
+
+def test_curated_full_length_bola_drb3_and_dla88_replace_ipd_fragments(tmp_path, monkeypatch):
+    """Issue #259 follow-up: full-length BoLA-DRB3*001:01/002:01/011:01/012:01 and DLA-88*501:01 replace partial/deleted IPD fragments."""
+    from mhcseqs.pipeline import build_raw_index, load_curated_genbank_references, parse_domain_record
+
+    curated = {r["two_field_allele"]: r for r in load_curated_genbank_references()}
+    expected_ig = {
+        "BoLA-DRB3*001:01": ("Q8MHP0", 99),
+        "BoLA-DRB3*002:01": ("A0A873AHY0", 99),
+        "BoLA-DRB3*011:01": ("A0A8T9EEP0", 99),
+        "BoLA-DRB3*012:01": ("Q9TVC5", 99),
+        "DLA-88*501:01": ("A0A6S4Q314", 95),
+    }
+    for allele, (acc, ig_len) in expected_ig.items():
+        row = curated[allele]
+        assert row["source_id"] == acc
+        dom = parse_domain_record(
+            row["sequence"],
+            mhc_class=row["mhc_class"],
+            gene=row["gene"],
+            allele=allele,
+            chain=row["chain"],
+            species=row["species"],
+        )
+        assert dom is not None and dom.ok and dom.status == "ok"
+        assert dom.ig_domain_len == ig_len
+
+    # Verify build_raw_index replaces the 183-aa BoLA-DRB3*001:01 (35-aa beta2 internal deletion)
+    # and 182-aa DLA-88*501:01 IPD fragments with the curated full-length UniProt sequences.
+    fasta = tmp_path / "ipd_partial.fasta"
+    fasta.write_text(
+        ">IPD:BOLA03100 BoLA-DRB3*001:01 183 bp\n"
+        "HFLEYSKSECHFFNGTERVRFLDRYYTNGEETVRFDSDWGEFRAVTELGRQDAEYWNSQKDFLEEKRAEVDRVCRHNYGGMESFTVQR"
+        "RVEPTVTVYPAKTQPLQHHNLLVCSVNGFYPGHIEVRWFRNAHEEEAVDHPSRTSPITVEWRARSDSAQSKMMSGVGGFVLGLLFLAVGLFIYFR\n"
+        ">IPD:DLA08108 DLA-88*501:01 182 bp\n" + curated["DLA-88*501:01"]["sequence"][24:206] + "\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("mhcseqs.pipeline.load_b2m_references", lambda: [])
+    monkeypatch.setattr("mhcseqs.pipeline.load_mouse_h2_references", lambda: [])
+    monkeypatch.setattr("mhcseqs.pipeline.load_rat_rt1_references", lambda: [])
+    monkeypatch.setattr("mhcseqs.pipeline.load_diverse_mhc_references", lambda: [])
+    monkeypatch.setattr("mhcseqs.pipeline.load_genbank_saha_references", lambda: [])
+
+    out_csv = tmp_path / "raw.csv"
+    stats = build_raw_index([(fasta, "ipd_mhc")], out_csv)
+    assert stats["replaced"] == 2
+    by_allele = {r["two_field_allele"]: r for r in csv.DictReader(out_csv.open(encoding="utf-8"))}
+    assert by_allele["BoLA-DRB3*001:01"]["source_id"] == "Q8MHP0"
+    assert int(by_allele["BoLA-DRB3*001:01"]["seq_len"]) == 266
+    assert by_allele["DLA-88*501:01"]["source_id"] == "A0A6S4Q314"
+    assert int(by_allele["DLA-88*501:01"]["seq_len"]) == 362
+
+    # With DLA-88*501:01 full-length, partial DLA-88*508:01 resolves via exact DLA-88 gene_consensus
+    dla_dom = parse_domain_record(
+        curated["DLA-88*501:01"]["sequence"],
+        mhc_class="I",
+        gene="88",
+        allele="DLA-88*501:01",
+        chain="alpha",
+        species="Canis sp.",
+    )
+    assert dla_dom is not None
+    cat = AlleleCatalog.from_rows(
+        [
+            _row_from_record(
+                "DLA-88*501:01",
+                dla_dom,
+                gene="88",
+                mhc_class="I",
+                chain="alpha",
+                species="Canis sp.",
+                species_category="carnivore",
+                species_prefix="DLA",
+            ),
+            _row_from_record(
+                "DLA-88*508:01",
+                dla_dom,
+                gene="88",
+                mhc_class="I",
+                chain="alpha",
+                species="Canis sp.",
+                species_category="carnivore",
+                species_prefix="DLA",
+                drop_ig=True,
+            ),
+        ]
+    )
+    ecto = cat.resolve_ectodomain("DLA-88*508:01", stalk_fallback="gene_consensus")
+    assert ecto.is_complete
+    assert ecto.stalk1_source == "gene_consensus"
+    assert ecto.stalk1_allele == "DLA-88"
+    assert ecto.stalk2_source == "exact"
+    assert ecto.stalk2_allele == "B2M_dog"
