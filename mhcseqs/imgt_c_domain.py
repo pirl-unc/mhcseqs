@@ -941,7 +941,9 @@ def align_ectodomain_to_imgt(
         :class:`EctodomainRecord` chain order: Class I ``(alpha1, alpha2, alpha3, B2M)``,
         Class II ``(alpha1, beta1, alpha2, beta2)``).
     mhc_class : str, optional
-        ``"I"`` or ``"II"`` (inferred automatically from ``EctodomainRecord``).
+        ``"I"``, ``"II"``, or ``"auto"`` (inferred automatically from
+        ``EctodomainRecord``, or purely from groove sequence profile score
+        when ``mhc_class="auto"``).
 
     Returns
     -------
@@ -960,19 +962,21 @@ def align_ectodomain_to_imgt(
         s1 = str(record_or_groove1.get("stalk1") or "")
         s2 = str(record_or_groove1.get("stalk2") or "")
     else:
-        if mhc_class not in ("I", "II"):
-            raise ValueError("mhc_class ('I' or 'II') is required when passing raw ectodomain strings.")
-        resolved_class = mhc_class
+        norm_cls = str(mhc_class or "").strip().upper()
+        if norm_cls not in ("I", "II", "AUTO"):
+            raise ValueError("mhc_class ('I', 'II', or 'auto') is required when passing raw ectodomain strings.")
+        resolved_class = norm_cls
         g1 = str(record_or_groove1 or "")
         g2 = str(groove2 or "")
         s1 = str(stalk1 or "")
         s2 = str(stalk2 or "")
 
     groove_aln = align_groove_to_imgt(g1, g2, mhc_class=resolved_class)
-    stalk_aln = align_stalk_to_imgt(s1, s2, mhc_class=resolved_class)
+    inferred_class = groove_aln.mhc_class or ("II" if resolved_class == "II" else "I")
+    stalk_aln = align_stalk_to_imgt(s1, s2, mhc_class=inferred_class)
     return EctodomainAlignment(
         groove=groove_aln,
         stalk=stalk_aln,
-        mhc_class=resolved_class,
+        mhc_class=inferred_class,
         ectodomain_record=ecto_rec,
     )

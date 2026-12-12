@@ -438,3 +438,95 @@ def test_curated_full_length_bola_drb3_and_dla88_replace_ipd_fragments(tmp_path,
     assert ecto.stalk1_allele == "DLA-88"
     assert ecto.stalk2_source == "exact"
     assert ecto.stalk2_allele == "B2M_dog"
+
+
+def test_issue_268_saha_cagi_and_h2_ab_four_domain_ectodomain_resolution():
+    """Issue #268: 4-domain resolution for marsupial Saha-*, teleost Carassius gibelio, and mouse H2-Ab shorthand."""
+    from mhcseqs.b2m import lookup_b2m
+    from mhcseqs.imgt import align_groove_to_imgt
+    from mhcseqs.imgt_c_domain import IMGT_C_DOMAIN_SLOTS
+    from mhcseqs.pipeline import load_curated_genbank_references, load_mouse_h2_references, parse_domain_record
+
+    curated = load_curated_genbank_references() + load_mouse_h2_references()
+    rows = []
+    for raw in curated:
+        tfa = raw["two_field_allele"]
+        if not (tfa.startswith(("Saha-", "CarassiusGibelio-", "Cagi-")) or tfa in ("H2-Aa*b", "H2-Ab1*b")):
+            continue
+        dom = parse_domain_record(
+            raw["sequence"],
+            mhc_class=raw["mhc_class"],
+            gene=raw["gene"],
+            allele=tfa,
+            chain=raw["chain"],
+            species=raw["species"],
+        )
+        assert dom is not None and dom.ok, f"Failed to parse {tfa}: {dom}"
+        rows.append(
+            _row_from_record(
+                tfa,
+                dom,
+                gene=raw["gene"],
+                mhc_class=raw["mhc_class"],
+                chain=raw["chain"],
+                species=raw["species"],
+                species_category=raw["species_category"],
+                species_prefix=raw["species_prefix"],
+            )
+        )
+
+    cat = AlleleCatalog.from_rows(rows)
+
+    # 1. Marsupial Sarcophilus harrisii Class I (exact full-length loci + Saha-UC*27:01 via gene_consensus stalk)
+    for exact_saha in ("Saha-UA*35:01", "Saha-UB*90:01", "Saha-UC*01:01", "Saha-UD*32:01", "Saha-UK", "Saha-UM"):
+        rec = cat.resolve_ectodomain(exact_saha)
+        assert rec.is_complete, f"{exact_saha} incomplete"
+        assert rec.mhc_class == "I"
+        assert rec.stalk_source == "exact"
+        assert rec.stalk2_allele == "B2M_sarcophilus_harrisii"
+        aln = rec.align()
+        assert len(aln.pan_class_fixed_seq) == 402
+        assert aln.stalk.b2m_alpha2 is not None and aln.stalk.b2m_alpha2.fixed_slot_to_aa["23"] == "C"
+        assert aln.stalk.alpha3_beta2 is not None and aln.stalk.alpha3_beta2.fixed_slot_to_aa["104"] == "C"
+
+    uc27 = cat.resolve_ectodomain("Saha-UC*27:01", stalk_fallback="gene_consensus")
+    assert uc27.is_complete
+    assert uc27.stalk1_source == "gene_consensus"
+    assert uc27.stalk2_source == "exact"
+    assert uc27.stalk2_allele == "B2M_sarcophilus_harrisii"
+    assert align_groove_to_imgt(uc27.groove1, uc27.groove2, mhc_class="auto").mhc_class == "I"
+
+    # 2. Teleost Carassius gibelio Class II (explicit pairs AND cognate single-locus queries)
+    c23_idx = IMGT_C_DOMAIN_SLOTS.index("23")
+    c104_idx = IMGT_C_DOMAIN_SLOTS.index("104")
+    for query in ("Cagi-DDA/DDB", "Cagi-DFA/DFB", "Cagi-DAA/DAB", "Cagi-DHA/DHB", "Cagi-DDA", "Cagi-DFA", "Cagi-DDB", "Cagi-DFB"):
+        rec = cat.resolve_ectodomain(query)
+        assert rec.is_complete, f"{query} incomplete"
+        assert rec.mhc_class == "II"
+        assert rec.stalk_source == "exact"
+        aln = rec.align()
+        assert len(aln.pan_class_fixed_seq) == 402
+        assert aln.stalk.b2m_alpha2 is not None and aln.stalk.b2m_alpha2.fixed_seq[c23_idx] == "C"
+        assert aln.stalk.b2m_alpha2.fixed_seq[c104_idx] == "C"
+        assert aln.stalk.alpha3_beta2 is not None and aln.stalk.alpha3_beta2.fixed_seq[c23_idx] == "C"
+        assert aln.stalk.alpha3_beta2.fixed_seq[c104_idx] == "C"
+        assert align_groove_to_imgt(rec.groove1, rec.groove2, mhc_class="auto").mhc_class == "II"
+
+    # Curated Carassius gibelio B2M
+    for b2m_q in ("Carassius gibelio", "gibel carp", "Cagi"):
+        b2m_rec = lookup_b2m(b2m_q)
+        assert b2m_rec is not None and b2m_rec.uniprot_accession == "XP_052418418.1"
+
+    # 3. Mouse Class II shorthand H2-Ab (and H-2-Ab) resolves identically to H2-IAb
+    iab = cat.resolve_ectodomain("H2-IAb")
+    for alias in ("H2-Ab", "H-2-Ab", "H-2Ab"):
+        rec = cat.resolve_ectodomain(alias)
+        assert rec.is_complete
+        assert rec.as_tuple == iab.as_tuple
+        assert rec.allele == iab.allele
+        assert cat.align_pan_class(alias).pan_class_fixed_seq == cat.align_pan_class("H2-IAb").pan_class_fixed_seq
+
+    # H2-Ab shorthand preserves explicit mutations
+    mut_rec = cat.resolve_ectodomain("H2-Ab", mutations="I67F")
+    assert mut_rec.mutations == ("I67F",)
+    assert mut_rec.groove2[66] == "F"

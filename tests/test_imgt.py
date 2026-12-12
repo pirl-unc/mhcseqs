@@ -1110,3 +1110,49 @@ def test_imgt_issue_193_dmb_cys_anchoring_and_hotspot_alignment():
     assert aln_bird.imgt_to_aa.get("11") == "C"
     assert aln_bird.imgt_to_aa.get("74") == "C"
     assert not any(ins.after_imgt_pos == "44" for ins in aln_bird.insertions)
+
+
+def test_align_groove_mhc_class_auto_separates_class_i_and_ii():
+    """Issue #269: mhc_class='auto' selects Class I vs Class II purely from IMGT profile alignment scores."""
+    from mhcseqs.imgt_c_domain import (
+        HLA_A0201_C_ALPHA3,
+        HLA_DRA0101_C_ALPHA2,
+        HLA_DRB1_0101_C_BETA2,
+        HUMAN_B2M_C_DOMAIN,
+        align_ectodomain_to_imgt,
+    )
+
+    # Full grooves (Class I and Class II)
+    auto_c1 = align_groove_to_imgt(HLA_A0201_G_ALPHA1, HLA_A0201_G_ALPHA2, mhc_class="auto")
+    explicit_c1 = align_groove_to_imgt(HLA_A0201_G_ALPHA1, HLA_A0201_G_ALPHA2, mhc_class="I")
+    assert auto_c1.mhc_class == "I"
+    assert auto_c1.pan_class_fixed_seq == explicit_c1.pan_class_fixed_seq
+
+    auto_c2 = map_groove_positions(_HLA_DRA0101_GROOVE, _HLA_DRB1_0101_GROOVE, mhc_class="AUTO")
+    explicit_c2 = map_groove_positions(_HLA_DRA0101_GROOVE, _HLA_DRB1_0101_GROOVE, mhc_class="II")
+    assert auto_c2.mhc_class == "II"
+    assert auto_c2.pan_class_fixed_seq == explicit_c2.pan_class_fixed_seq
+
+    # Single-domain groove queries also separate cleanly without length heuristics
+    assert align_groove_to_imgt(HLA_A0201_G_ALPHA1, "", mhc_class="auto").mhc_class == "I"
+    assert align_groove_to_imgt("", HLA_A0201_G_ALPHA2, mhc_class="auto").mhc_class == "I"
+    assert align_groove_to_imgt(_HLA_DRA0101_GROOVE, "", mhc_class="auto").mhc_class == "II"
+    assert align_groove_to_imgt("", _HLA_DRB1_0101_GROOVE, mhc_class="auto").mhc_class == "II"
+
+    # align_ectodomain_to_imgt(..., mhc_class="auto") infers class from groove and aligns stalks accordingly
+    ecto_c1 = align_ectodomain_to_imgt(
+        HLA_A0201_G_ALPHA1,
+        HLA_A0201_G_ALPHA2,
+        HLA_A0201_C_ALPHA3,
+        HUMAN_B2M_C_DOMAIN,
+        mhc_class="auto",
+    )
+    assert ecto_c1.mhc_class == "I" and len(ecto_c1.pan_class_fixed_seq) == 402
+    ecto_c2 = align_ectodomain_to_imgt(
+        _HLA_DRA0101_GROOVE,
+        _HLA_DRB1_0101_GROOVE,
+        HLA_DRA0101_C_ALPHA2,
+        HLA_DRB1_0101_C_BETA2,
+        mhc_class="auto",
+    )
+    assert ecto_c2.mhc_class == "II" and len(ecto_c2.pan_class_fixed_seq) == 402

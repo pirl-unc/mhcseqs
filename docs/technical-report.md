@@ -1,6 +1,6 @@
 # mhcseqs Technical Report
 
-**Package version:** `2.54.0`
+**Package version:** `2.55.0`
 **Last updated:** `2026-12-12`
 **Repository:** [pirl-unc/mhcseqs](https://github.com/pirl-unc/mhcseqs)
 
@@ -185,18 +185,25 @@ In `v2.50.0`, `curated_genbank_sequences.csv` replaced the 183-aa IPD
 `BOLA03100` entry for `BoLA-DRB3*001:01` (which had a 35-aa deletion in exon 3)
 with full-length UniProt `Q8MHP0`, alongside full-length UniProt entries for
 `BoLA-DRB3*002:01` (`A0A873AHY0`), `BoLA-DRB3*011:01` (`A0A8T9EEP0`),
-`BoLA-DRB3*012:01` (`Q9TVC5`), and `DLA-88*501:01` (`A0A6S4Q314`).
+`BoLA-DRB3*012:01` (`Q9TVC5`), and `DLA-88*501:01` (`A0A6S4Q314`). In `v2.55.0`,
+it was expanded with full-length marsupial *Sarcophilus harrisii* Class I loci
+(`Saha-UA*35:01`, `Saha-UB*90:01`, `Saha-UC*01:01`, `Saha-UC*27:01`,
+`Saha-UD*32:01`, `Saha-UK`, `Saha-UM` from `mSarHar1.11` and GenBank) and
+full-length teleost *Carassius gibelio* Class II loci (`Cagi-DDA/DDB`,
+`Cagi-DFA/DFB`, `Cagi-DAA/DAB`, `Cagi-DEA/DGB`, `Cagi-DHA/DHB` from RefSeq
+`GCF_023724105.1`; PMID `41459947`).
 
 ### 5.2 Vertebrate B2M reference table (`b2m_sequences.csv`)
 
-`b2m_sequences.csv` curates **287 vertebrate B2M sequences** verified against
-UniProtKB `2026_04` with explicit signal-peptide cleavage coordinates and
-evidence codes (`ECO:0000269` experimental vs `ECO:0000256` SignalP). Coverage
-spans all nine `species_category` buckets: 1 human, 9 non-human primates, 2
-murine, 5 ungulates, 3 carnivores, 16 other mammals, 160 birds, 68 fish
-(including zebrafish, Atlantic cod, Atlantic salmon, nurse shark, cloudy
-catshark, sandbar shark, clearnose skate, and elephant shark), and 23 reptiles
-and amphibians.
+`b2m_sequences.csv` curates **288 vertebrate B2M sequences** verified against
+UniProtKB `2026_04` and NCBI RefSeq with explicit signal-peptide cleavage
+coordinates and evidence codes (`ECO:0000269` experimental vs `ECO:0000256`
+SignalP / `ECO:0000250` RefSeq). Coverage spans all nine `species_category`
+buckets: 1 human, 9 non-human primates, 2 murine, 5 ungulates, 3 carnivores, 16
+other mammals (including marsupial *Sarcophilus harrisii*), 160 birds, 69 fish
+(including gibel carp *Carassius gibelio*, zebrafish, Atlantic cod, Atlantic
+salmon, nurse shark, cloudy catshark, sandbar shark, clearnose skate, and
+elephant shark), and 23 reptiles and amphibians.
 
 `normalize_b2m_species` resolves genus-level IPD-MHC labels (`Sus sp.` -> `Sus
 scrofa`, `Bos sp.` -> `Bos taurus`, `Canis sp.` -> `Canis lupus familiaris`),

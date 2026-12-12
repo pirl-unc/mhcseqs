@@ -54,6 +54,31 @@ if TYPE_CHECKING:
     from .imgt_c_domain import CDomainAlignment, EctodomainAlignment
 
 _INLINE_MUTATION_TOKEN_RE = re.compile(r"^[A-Za-z]\d+[A-Za-z]$")
+# Mouse I-A^b haplotype shorthand ("H2-Ab" / "H-2-Ab" / "H-2Ab") hits case-insensitive
+# Gene(H2, AB) in mhcgnomes (tracked upstream in pirl-unc/mhcgnomes#375) unlike H2-Ad/Ak/Au.
+_H2_AB_SHORTHAND_RE = re.compile(r"^H-?2-?Ab(?=$|\s)", re.IGNORECASE)
+# Tandem genomic alpha/beta Class II pairs in Carassius gibelio (GCF_023724105.1; PMID 41459947)
+_CAGI_COGNATE_PARTNERS: dict[str, str] = {
+    "DDA": "DDB",
+    "DDB": "DDA",
+    "DFA": "DFB",
+    "DFB": "DFA",
+    "DAA": "DAB",
+    "DAB": "DAA",
+    "DHA": "DHB",
+    "DHB": "DHA",
+}
+
+
+def normalize_pair_shorthand(query: str) -> str:
+    """Normalize known Class II heterodimer shorthands (e.g. ``H2-Ab`` -> ``H2-IAb``)."""
+    token = (query or "").strip()
+    if not token or "/" in token:
+        return token
+    if _H2_AB_SHORTHAND_RE.match(token):
+        return _H2_AB_SHORTHAND_RE.sub("H2-IAb", token, count=1)
+    return token
+
 
 CATALOG_DATASET_NAME = "catalog"
 RELEASE_BASE_URL = "https://github.com/pirl-unc/mhcseqs/releases/download"
@@ -1256,6 +1281,25 @@ class AlleleCatalog:
         """Backward-compatible alias for :meth:`_find_default_monomorphic_alpha`."""
         return self._find_default_monomorphic_alpha(beta_entry)
 
+    def _find_cognate_class_ii_partner(self, entry: CatalogEntry) -> CatalogEntry | None:
+        """Locate the tandem genomic alpha/beta partner for curated teleost Class II loci (e.g. Cagi-DDA <-> Cagi-DDB)."""
+        if entry.mhc_class != "II":
+            return None
+        sp_cf = (entry.species or "").strip().casefold()
+        pref_cf = (entry.species_prefix or "").strip().casefold()
+        if sp_cf != "carassius gibelio" and pref_cf not in ("carassiusgibelio", "cagi"):
+            return None
+        bare = self._bare_gene_name(entry)
+        partner_gene = _CAGI_COGNATE_PARTNERS.get(bare)
+        if not partner_gene:
+            return None
+        want_chain = "beta" if entry.chain == "alpha" else "alpha"
+        for candidate in (f"CarassiusGibelio-{partner_gene}", f"Cagi-{partner_gene}"):
+            hit = self.get(candidate)
+            if hit is not None and hit.mhc_class == "II" and hit.chain == want_chain:
+                return hit
+        return None
+
     def resolve_pair(
         self,
         alpha_or_pair: str,
@@ -1285,7 +1329,7 @@ class AlleleCatalog:
             alpha_query, alpha_muts = self._split_inline_mutations(str(alpha_or_pair or ""))
             beta_query, beta_muts = self._split_inline_mutations(str(beta or ""))
         else:
-            raw = str(alpha_or_pair or "").strip()
+            raw = normalize_pair_shorthand(str(alpha_or_pair or "").strip())
             if not raw:
                 raise KeyError("Empty pair query")
             parsed = mhcgnomes.parse(raw, raise_on_error=False)
@@ -1303,12 +1347,23 @@ class AlleleCatalog:
                     beta_query, beta_muts = self._split_inline_mutations(parts[1])
             if alpha_query is None:
                 # Single-allele query: allow default monomorphic alpha pairing
-                # for mammalian DRB -> DRA and avian BLB -> BLA beta chains.
+                # for mammalian DRB -> DRA and avian BLB -> BLA beta chains,
+                # plus cognate genomic tandem pairing for teleost Carassius gibelio loci.
                 base_raw, single_muts = self._split_inline_mutations(raw)
                 entry = self.get(base_raw)
                 if entry is None:
                     raise KeyError(f"Class II allele {raw!r} not found in catalog")
-                if entry.mhc_class != "II" or entry.chain != "beta":
+                if entry.mhc_class != "II":
+                    raise ValueError(
+                        f"Cannot resolve single allele {raw!r} (class={entry.mhc_class!r}, chain={entry.chain!r}) "
+                        "as a Class II pair without an explicit partner."
+                    )
+                if allow_default_dra:
+                    cognate = self._find_cognate_class_ii_partner(entry)
+                    if cognate is not None:
+                        mutated = entry.with_mutations(single_muts) if single_muts else entry
+                        return (mutated, cognate) if entry.chain == "alpha" else (cognate, mutated)
+                if entry.chain != "beta":
                     raise ValueError(
                         f"Cannot resolve single allele {raw!r} (class={entry.mhc_class!r}, chain={entry.chain!r}) "
                         "as a Class II pair without an explicit partner."
@@ -1354,7 +1409,7 @@ class AlleleCatalog:
             alpha_entry, beta_entry = self.resolve_pair(allele, beta, allow_default_dra=allow_default_dra)
             return align_groove_to_imgt(alpha_entry.groove1, beta_entry.groove2, mhc_class="II")
 
-        raw = str(allele or "").strip()
+        raw = normalize_pair_shorthand(str(allele or "").strip())
         if not raw:
             raise KeyError("Empty allele query")
 
@@ -1374,10 +1429,15 @@ class AlleleCatalog:
 
         if entry.mhc_class == "I":
             return align_groove_to_imgt(entry.groove1, entry.groove2, mhc_class="I")
-        if entry.mhc_class == "II" and entry.chain == "beta" and allow_default_dra and self._default_monomorphic_alpha_gene(entry) is not None:
-            default_alpha = self._find_default_monomorphic_alpha(entry)
-            if default_alpha is not None:
-                return align_groove_to_imgt(default_alpha.groove1, entry.groove2, mhc_class="II")
+        if entry.mhc_class == "II" and allow_default_dra:
+            cognate = self._find_cognate_class_ii_partner(entry)
+            if cognate is not None:
+                a_e, b_e = (entry, cognate) if entry.chain == "alpha" else (cognate, entry)
+                return align_groove_to_imgt(a_e.groove1, b_e.groove2, mhc_class="II")
+            if entry.chain == "beta" and self._default_monomorphic_alpha_gene(entry) is not None:
+                default_alpha = self._find_default_monomorphic_alpha(entry)
+                if default_alpha is not None:
+                    return align_groove_to_imgt(default_alpha.groove1, entry.groove2, mhc_class="II")
         return align_groove_to_imgt(entry.groove1, entry.groove2, mhc_class=entry.mhc_class or "II")
 
     def pan_class_features(
@@ -1780,6 +1840,8 @@ class AlleleCatalog:
             if ch == "b2m" or gene_up in ("B2M", "BETA-2-MICROGLOBULIN"):
                 continue
             if cls == "I" and (entry.groove1 or entry.groove2):
+                query = entry.allele
+            elif cls == "II" and ch == "alpha" and entry.groove1 and self._find_cognate_class_ii_partner(entry) is not None:
                 query = entry.allele
             elif cls == "II" and ch == "beta" and entry.groove2 and self._default_monomorphic_alpha_gene(entry) is not None:
                 if self._find_default_monomorphic_alpha(entry) is None:
