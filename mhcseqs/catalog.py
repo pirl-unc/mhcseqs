@@ -50,6 +50,7 @@ if TYPE_CHECKING:
     from .domain_types import AlleleRecord
     from .ectodomain import EctodomainRecord
     from .imgt import GrooveAlignment
+    from .imgt_c_domain import EctodomainAlignment
 
 _INLINE_MUTATION_TOKEN_RE = re.compile(r"^[A-Za-z]\d+[A-Za-z]$")
 
@@ -1421,6 +1422,67 @@ class AlleleCatalog:
             b2m_species=b2m_species,
             allow_b2m_genus_fallback=allow_b2m_genus_fallback,
         )
+
+    def align_ectodomain(
+        self,
+        allele: str,
+        beta: str | None = None,
+        *,
+        mutations: str | Sequence[object] = (),
+        allow_default_dra: bool = True,
+        stalk_fallback: bool | str | Sequence[str] = False,
+        stalk1: str | None = None,
+        stalk2: str | None = None,
+        b2m_species: str | None = None,
+        allow_b2m_genus_fallback: bool = True,
+    ) -> EctodomainAlignment:
+        """Resolve and align all four MHC ectodomain domains onto the 402-slot pan-class IMGT frame.
+
+        Combines the 202-slot pan-class IMGT G-DOMAIN groove alignment
+        (``HALF1`` + ``HALF2``) with the 200-slot pan-class IMGT C-DOMAIN stalk
+        alignment (``B2M_ALPHA2`` aligning B2M <-> MHC-II alpha2, and
+        ``ALPHA3_BETA2`` aligning MHC-I alpha3 <-> MHC-II beta2).
+        """
+        from .imgt_c_domain import align_ectodomain_to_imgt
+
+        rec = self.resolve_ectodomain(
+            allele,
+            beta,
+            mutations=mutations,
+            allow_default_dra=allow_default_dra,
+            stalk_fallback=stalk_fallback,
+            stalk1=stalk1,
+            stalk2=stalk2,
+            b2m_species=b2m_species,
+            allow_b2m_genus_fallback=allow_b2m_genus_fallback,
+        )
+        return align_ectodomain_to_imgt(rec)
+
+    def pan_class_ectodomain_features(
+        self,
+        allele: str,
+        beta: str | None = None,
+        *,
+        mutations: str | Sequence[object] = (),
+        allow_default_dra: bool = True,
+        stalk_fallback: bool | str | Sequence[str] = False,
+        stalk1: str | None = None,
+        stalk2: str | None = None,
+        b2m_species: str | None = None,
+        allow_b2m_genus_fallback: bool = True,
+    ) -> dict[str, Any]:
+        """Return predictor-ready 402-slot pan-class IMGT ectodomain features."""
+        return self.align_ectodomain(
+            allele,
+            beta,
+            mutations=mutations,
+            allow_default_dra=allow_default_dra,
+            stalk_fallback=stalk_fallback,
+            stalk1=stalk1,
+            stalk2=stalk2,
+            b2m_species=b2m_species,
+            allow_b2m_genus_fallback=allow_b2m_genus_fallback,
+        ).to_pan_class_features()
 
 
 def clear_catalog_cache() -> None:

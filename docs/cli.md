@@ -75,6 +75,10 @@ mhcseqs ectodomain "HLA-DRB1*01:01" --format fasta -o drb1_ecto.fasta
 mhcseqs ectodomain "BoLA-1*009:01" --stalk-fallback gene_consensus
 mhcseqs ectodomain "HLA-B*08:01 E76C" --stalk-fallback wt_parent
 
+# Include 402-slot pan-class IMGT alignment (202 groove + 100 B2M_ALPHA2 + 100 ALPHA3_BETA2)
+mhcseqs ectodomain "HLA-A*02:01" --align --format json
+mhcseqs ectodomain "HLA-DRB1*01:01" --align --format fasta
+
 # Chimeric AAD transgene (HLA-A*02:01 groove + H2-Dd alpha3 + mouse B2M)
 mhcseqs ectodomain "HLA-A*02:01" --stalk1 "H2-D*d" --b2m-species mouse
 ```
@@ -95,12 +99,15 @@ common names.
 ```bash
 mhcseqs b2m "Sus sp."
 mhcseqs b2m "HLA" --format json
+mhcseqs b2m "HLA" --align --format fasta
 mhcseqs b2m "Scyliorhinus canicula" --genus-fallback --format fasta
 mhcseqs b2m --list --category fish
 ```
 
 By default FASTA output emits the mature signal-stripped sequence; pass
-`--full` to emit the full precursor.
+`--full` to emit the full precursor, or `--align` to emit the 100-slot IMGT
+C-DOMAIN alignment (`B2M_ALPHA2`, aligned column-for-column with MHC Class II
+`alpha2`).
 
 ## Look up coreceptor and innate-receptor ectodomains
 
