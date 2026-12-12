@@ -330,3 +330,130 @@ def test_catalog_align_ectodomain_and_pan_class_features():
     assert f2["b2m_alpha2_seq"][IMGT_C_DOMAIN_SLOTS.index("23")] == "C"
     assert f1["alpha3_beta2_seq"][IMGT_C_DOMAIN_SLOTS.index("104")] == "C"
     assert f2["alpha3_beta2_seq"][IMGT_C_DOMAIN_SLOTS.index("104")] == "C"
+
+
+def test_simplified_ectodomain_and_full_catalog_alignment_api(tmp_path):
+    """EctodomainRecord.align(), mhcseqs.align_ectodomain(), CatalogEntry.align_stalk(), and catalog.align_all()."""
+    import csv
+
+    import mhcseqs
+    from mhcseqs.catalog import AlleleCatalog, CatalogEntry
+
+    catalog = AlleleCatalog(
+        (
+            CatalogEntry(
+                two_field_allele="HLA-A*02:01",
+                representative_allele="HLA-A*02:01:01:01",
+                gene="A",
+                mhc_class="I",
+                chain="alpha",
+                species="Homo sapiens",
+                species_category="human",
+                species_prefix="HLA",
+                source="imgt_hla",
+                source_id="HLA00005",
+                groove1=HLA_A0201_G_ALPHA1,
+                groove2=HLA_A0201_G_ALPHA2,
+                ig_domain=HLA_A0201_C_ALPHA3[1:],
+                groove_status="ok",
+                is_functional=True,
+            ),
+            CatalogEntry(
+                two_field_allele="HLA-DRA*01:01",
+                representative_allele="HLA-DRA*01:01:01:01",
+                gene="DRA",
+                mhc_class="II",
+                chain="alpha",
+                species="Homo sapiens",
+                species_category="human",
+                species_prefix="HLA",
+                source="imgt_hla",
+                source_id="HLA00662",
+                groove1=HLA_DRA0101_G_ALPHA,
+                ig_domain=HLA_DRA0101_C_ALPHA2,
+                groove_status="ok",
+                is_functional=True,
+            ),
+            CatalogEntry(
+                two_field_allele="HLA-DRB1*01:01",
+                representative_allele="HLA-DRB1*01:01:01:01",
+                gene="DRB1",
+                mhc_class="II",
+                chain="beta",
+                species="Homo sapiens",
+                species_category="human",
+                species_prefix="HLA",
+                source="imgt_hla",
+                source_id="HLA00664",
+                groove2=HLA_DRB1_0101_G_BETA,
+                ig_domain=HLA_DRB1_0101_C_BETA2,
+                groove_status="ok",
+                is_functional=True,
+            ),
+            CatalogEntry(
+                two_field_allele="B2M_human",
+                representative_allele="B2M_human",
+                gene="B2M",
+                mhc_class="I",
+                chain="B2M",
+                species="Homo sapiens",
+                species_category="human",
+                species_prefix="HLA",
+                source="uniprot",
+                source_id="P61769",
+                mature_sequence=HUMAN_B2M_C_DOMAIN,
+                groove_status="non_groove",
+                is_functional=True,
+            ),
+        )
+    )
+
+    # 1. CatalogEntry.align_stalk() infers C-ALPHA3, C-ALPHA2, C-BETA2, and B2M
+    assert catalog.get("HLA-A*02:01").align_stalk().domain == "C-ALPHA3"  # type: ignore[union-attr]
+    assert catalog.get("HLA-DRA*01:01").align_stalk().domain == "C-ALPHA2"  # type: ignore[union-attr]
+    assert catalog.get("HLA-DRB1*01:01").align_stalk().domain == "C-BETA2"  # type: ignore[union-attr]
+    assert catalog.get("B2M_human").align_stalk().domain == "B2M"  # type: ignore[union-attr]
+
+    # 2. EctodomainRecord.align() and top-level mhcseqs.align_ectodomain()
+    rec = catalog.resolve_ectodomain("HLA-A*02:01")
+    aln_from_rec = rec.align()
+    assert aln_from_rec.pan_class_fixed_seq == mhcseqs.align_ectodomain(rec).pan_class_fixed_seq
+    assert len(aln_from_rec.pan_class_fixed_seq) == 402
+
+    # 3. Full-catalog chain-mode alignment (1 row per entry; B2M aligned alongside Class II alpha2)
+    df_chain = catalog.align_all(mode="chain")
+    assert len(df_chain) == 4
+    by_allele = {row["allele"]: row for row in df_chain.to_dict("records")}
+    assert len(by_allele["HLA-A*02:01"]["groove1_aligned"]) == 100
+    assert len(by_allele["HLA-A*02:01"]["groove2_aligned"]) == 102
+    assert len(by_allele["HLA-A*02:01"]["alpha3_beta2_aligned"]) == 100
+    assert by_allele["HLA-A*02:01"]["b2m_alpha2_aligned"] == ""
+    assert len(by_allele["HLA-DRA*01:01"]["b2m_alpha2_aligned"]) == 100
+    assert len(by_allele["HLA-DRB1*01:01"]["alpha3_beta2_aligned"]) == 100
+    assert by_allele["B2M_human"]["c_domain"] == "B2M"
+    assert len(by_allele["B2M_human"]["b2m_alpha2_aligned"]) == 100
+
+    # include_b2m=True does not duplicate B2M_human already present in catalog
+    df_chain_with_b2m = catalog.align_all(mode="chain", include_b2m=True, species="Homo sapiens")
+    assert list(df_chain_with_b2m["allele"]).count("B2M_human") == 1
+
+    # 4. Full-catalog ectodomain-mode alignment matches catalog.align_ectodomain() bit-for-bit
+    df_ecto = catalog.align_all(mode="ectodomain")
+    assert set(df_ecto["allele"]) == {"HLA-A*02:01", "HLA-DRA*01:01/HLA-DRB1*01:01"}
+    ecto_by_allele = {row["allele"]: row for row in df_ecto.to_dict("records")}
+    assert ecto_by_allele["HLA-A*02:01"]["ectodomain_aligned"] == aln_from_rec.pan_class_fixed_seq
+    assert ecto_by_allele["HLA-DRA*01:01/HLA-DRB1*01:01"]["ectodomain_aligned"] == catalog.align_ectodomain("HLA-DRB1*01:01").pan_class_fixed_seq
+
+    # 5. Top-level mhcseqs.align_ectodomain(allele) and mhcseqs.align_catalog()
+    csv_path = tmp_path / "mhc-full-seqs.csv"
+    dicts = catalog.to_dicts()
+    with csv_path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(dicts[0].keys()))
+        writer.writeheader()
+        writer.writerows(dicts)
+
+    top_aln = mhcseqs.align_ectodomain("HLA-A*02:01", search_dir=str(tmp_path))
+    assert top_aln.pan_class_fixed_seq == aln_from_rec.pan_class_fixed_seq
+    top_df = mhcseqs.align_catalog(mode="ectodomain", search_dir=str(tmp_path))
+    assert len(top_df) == 2
+    assert all(len(s) == 402 for s in top_df["ectodomain_aligned"])

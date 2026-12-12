@@ -4,8 +4,9 @@
 Usage:
     mhcseqs build [--output-dir DIR] [--data-dir DIR] [--force-download]
     mhcseqs lookup ALLELE [--output-dir DIR] [--format {text,csv,tsv,json,fasta}] [--all] [--output PATH]
-    mhcseqs ectodomain ALLELE [BETA] [--stalk-fallback {exact,wt_parent,gene_consensus,species_consensus}] [--format {text,json,fasta}]
-    mhcseqs b2m [SPECIES] [--full] [--genus-fallback] [--list] [--format {text,json,fasta}]
+    mhcseqs ectodomain ALLELE [BETA] [--stalk-fallback {exact,wt_parent,gene_consensus,species_consensus}] [--align] [--format {text,json,fasta}]
+    mhcseqs align [--mode {chain,ectodomain}] [--include-b2m] [--mhc-class {I,II}] [--format {csv,tsv,fasta}] [--output PATH]
+    mhcseqs b2m [SPECIES] [--full] [--genus-fallback] [--align] [--list] [--format {text,json,fasta}]
     mhcseqs coreceptor [QUERY] [--species SPECIES] [--fallback {exact,genus,clade}] [--list] [--format {text,json,fasta}]
     mhcseqs data list [--details]
     mhcseqs data install catalog [--version VERSION] [--include-raw] [--force]
@@ -37,6 +38,17 @@ from .version import __version__
 
 LOOKUP_FORMATS = ("text", "csv", "tsv", "json", "fasta")
 RECORD_FORMATS = ("text", "json", "fasta")
+ALIGN_MODES = ("chain", "ectodomain")
+ALIGN_FORMATS = ("csv", "tsv", "fasta")
+ALIGN_FASTA_COLUMNS = (
+    "ectodomain_aligned",
+    "groove_aligned",
+    "stalk_aligned",
+    "groove1_aligned",
+    "groove2_aligned",
+    "b2m_alpha2_aligned",
+    "alpha3_beta2_aligned",
+)
 STALK_FALLBACK_CHOICES = ("exact", "wt_parent", "gene_consensus", "species_consensus")
 CORECEPTOR_FALLBACK_CHOICES = ("exact", "genus", "clade")
 SOURCE_KEYS = ("imgt_hla", "ipd_mhc")
@@ -523,6 +535,84 @@ def cmd_ectodomain(args):
 
     alignment = _resolve("align_ectodomain_to_imgt")(rec) if getattr(args, "align", False) else None
     rendered = format_ectodomain_result(rec, fmt=args.format, alignment=alignment)
+    write_cli_output(rendered, args.output)
+
+
+def format_aligned_rows(
+    rows: list[dict[str, Any]],
+    *,
+    fmt: str = "csv",
+    mode: str = "chain",
+    column: str | None = None,
+) -> str:
+    """Format aligned catalog rows as CSV, TSV, or FASTA."""
+    if fmt in ("csv", "tsv"):
+        if not rows:
+            return ""
+        delimiter = "\t" if fmt == "tsv" else ","
+        buf = io.StringIO()
+        fieldnames = list(rows[0].keys())
+        writer = csv.DictWriter(buf, fieldnames=fieldnames, delimiter=delimiter, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+        return buf.getvalue()
+    if fmt == "fasta":
+        col = column or ("ectodomain_aligned" if mode == "ectodomain" else "groove1_aligned")
+        lines: list[str] = []
+        for row in rows:
+            seq = str(row.get(col) or "")
+            if not seq:
+                continue
+            ident = str(row.get("allele") or "unknown").replace(" ", "_")
+            lines.append(f">{ident}|{col}\n{seq}")
+        return "\n".join(lines) + ("\n" if lines else "")
+    raise ValueError(f"Unsupported align format: {fmt!r}")
+
+
+def cmd_align(args):
+    dd = _cli_data_dir(create=False)
+    try:
+        csv_path = _resolve("find_csv")(
+            _resolve("FULL_SEQS_CSV"),
+            search_dir=args.output_dir,
+            data_dir=dd,
+        )
+    except FileNotFoundError:
+        print(
+            "No built CSVs found. Run 'mhcseqs data install catalog' or 'mhcseqs build' first.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    catalog = _resolve("load_catalog")(csv_path)
+    try:
+        rows = list(
+            catalog.iter_aligned(
+                mode=args.mode,
+                include_b2m=args.include_b2m,
+                mhc_class=args.mhc_class,
+                chain=args.chain,
+                species=args.species,
+                species_category=args.species_category,
+                source=args.source,
+                gene=args.gene,
+                functional_only=args.functional_only,
+                complete_only=args.complete_only,
+                stalk_fallback=args.stalk_fallback,
+                allow_b2m_genus_fallback=not args.no_b2m_genus_fallback,
+                class_ii_pairs=tuple(args.pairs or ()),
+            )
+        )
+    except (KeyError, ValueError) as exc:
+        msg = exc.args[0] if exc.args else str(exc)
+        print(f"error: {msg}", file=sys.stderr)
+        sys.exit(1)
+
+    if not rows:
+        print("No matching catalog entries to align.", file=sys.stderr)
+        sys.exit(1)
+
+    rendered = format_aligned_rows(rows, fmt=args.format, mode=args.mode, column=args.column)
     write_cli_output(rendered, args.output)
 
 
@@ -1319,6 +1409,109 @@ def build_parser() -> tuple[HelpArgumentParser, HelpArgumentParser]:
         help="Write output to PATH instead of stdout",
     )
 
+    # align — batch pan-class IMGT alignment across the catalog
+    align_parser = subparsers.add_parser(
+        "align",
+        help="Align the allele catalog (per-chain or 402-slot ectodomains) onto pan-class IMGT coordinates",
+    )
+    align_parser.add_argument(
+        "--mode",
+        choices=ALIGN_MODES,
+        default="chain",
+        help="Alignment granularity: per-chain rows or 402-slot 4-domain ectodomain complexes (default: chain)",
+    )
+    align_parser.add_argument(
+        "--include-b2m",
+        action="store_true",
+        help="In chain mode, append curated vertebrate B2M chains not already present in the catalog",
+    )
+    align_parser.add_argument(
+        "--mhc-class",
+        choices=("I", "II"),
+        default=None,
+        help="Filter catalog entries by MHC class",
+    )
+    align_parser.add_argument(
+        "--chain",
+        choices=("alpha", "beta", "b2m"),
+        default=None,
+        help="Filter catalog entries by chain",
+    )
+    align_parser.add_argument(
+        "--species",
+        default=None,
+        help="Filter catalog entries by canonical species name (e.g. 'Homo sapiens')",
+    )
+    align_parser.add_argument(
+        "--species-category",
+        default=None,
+        help="Filter catalog entries by species category (e.g. human, murine, bird)",
+    )
+    align_parser.add_argument(
+        "--source",
+        default=None,
+        help="Filter catalog entries by source database (e.g. imgt_hla, ipd_mhc, uniprot)",
+    )
+    align_parser.add_argument(
+        "--gene",
+        default=None,
+        help="Filter catalog entries by gene symbol",
+    )
+    align_parser.add_argument(
+        "--functional-only",
+        action="store_true",
+        help="Keep only functional alleles",
+    )
+    align_parser.add_argument(
+        "--complete-only",
+        action="store_true",
+        help="Keep only entries with complete grooves",
+    )
+    align_parser.add_argument(
+        "--stalk-fallback",
+        choices=STALK_FALLBACK_CHOICES,
+        default="exact",
+        help="Opt-in stalk fallback level for ectodomain mode (default: exact)",
+    )
+    align_parser.add_argument(
+        "--no-b2m-genus-fallback",
+        action="store_true",
+        help="Disable same-genus B2M fallback for Class I ectodomains",
+    )
+    align_parser.add_argument(
+        "--pair",
+        dest="pairs",
+        action="append",
+        default=[],
+        metavar="ALPHA/BETA",
+        help="Explicit Class II alpha/beta pair to include in ectodomain mode (repeatable)",
+    )
+    align_parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=None,
+        help="Directory containing mhc-full-seqs.csv (default: resolved mhcseqs data dir)",
+    )
+    align_parser.add_argument(
+        "--format",
+        choices=ALIGN_FORMATS,
+        default="csv",
+        help="Output format (default: csv)",
+    )
+    align_parser.add_argument(
+        "--column",
+        choices=ALIGN_FASTA_COLUMNS,
+        default=None,
+        help="Aligned column to emit when --format fasta is used",
+    )
+    align_parser.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        default=None,
+        help="Write output to PATH instead of stdout",
+    )
+
     # b2m
     b2m_parser = subparsers.add_parser(
         "b2m",
@@ -1534,6 +1727,8 @@ def main(argv: list[str] | None = None) -> None:
                 cmd_lookup(args)
             elif args.command == "ectodomain":
                 cmd_ectodomain(args)
+            elif args.command == "align":
+                cmd_align(args)
             elif args.command == "b2m":
                 cmd_b2m(args)
             elif args.command == "coreceptor":
