@@ -136,4 +136,8 @@ df_ecto = mhcseqs.align_catalog(mode="ectodomain", stalk_fallback="gene_consensu
 # Standalone B2M vs MHC-II alpha2 alignment on the same 100-slot C-DOMAIN grid
 b2m_aln = mhcseqs.align_c_domain_to_imgt(mhcseqs.get_b2m_sequence("human"), "B2M")
 assert len(b2m_aln.fixed_seq) == 100
+
+# Pure sequence-only class detection (aligns against Class I and Class II profiles, picking higher score)
+auto_aln = mhcseqs.align_groove_to_imgt(a2.ectodomain_record.groove1, a2.ectodomain_record.groove2, mhc_class="auto")
+assert auto_aln.mhc_class == "II"
 ```

@@ -2302,18 +2302,30 @@ def map_groove_positions(
 ) -> GrooveAlignment:
     """Align Class I ``(groove1, groove2)`` or Class II ``(alpha_groove, beta_groove)`` onto IMGT coordinates.
 
+    Pass ``mhc_class="auto"`` to align purely from sequence against both the
+    Class I (``G-ALPHA1``/``G-ALPHA2``) and Class II (``G-ALPHA``/``G-BETA``)
+    IMGT domain profile pairs and return the higher-scoring
+    :class:`GrooveAlignment` without requiring class metadata or length
+    heuristics.
+
     Returns a :class:`GrooveAlignment` with per-position mature and IMGT
     residue mappings, structured indels, lossless ``residues`` / ``a3m_seq``,
     class-specific ``fixed_seq`` (198 for Class I, 185 for Class II), and
     unified 202-slot ``pan_class_fixed_seq``.
     """
     cls = str(mhc_class or "I").strip().upper()
+    if cls == "AUTO":
+        c1 = map_groove_positions(groove1, groove2, mhc_class="I", use_fast_path=use_fast_path)
+        c2 = map_groove_positions(groove1, groove2, mhc_class="II", use_fast_path=use_fast_path)
+        score_c1 = (c1.alpha1.score if c1.alpha1 is not None else 0.0) + (c1.alpha2.score if c1.alpha2 is not None else 0.0)
+        score_c2 = (c2.alpha1.score if c2.alpha1 is not None else 0.0) + (c2.alpha2.score if c2.alpha2 is not None else 0.0)
+        return c1 if score_c1 >= score_c2 else c2
     if cls == "II":
         d1, d2 = "G-ALPHA", "G-BETA"
     elif cls == "I":
         d1, d2 = "G-ALPHA1", "G-ALPHA2"
     else:
-        raise ValueError(f"Unsupported mhc_class: {mhc_class!r} (expected 'I' or 'II')")
+        raise ValueError(f"Unsupported mhc_class: {mhc_class!r} (expected 'I', 'II', or 'auto')")
     a1 = align_domain_to_imgt(groove1, domain=d1, use_fast_path=use_fast_path) if groove1 else None
     a2 = align_domain_to_imgt(groove2, domain=d2, use_fast_path=use_fast_path) if groove2 else None
     return GrooveAlignment(alpha1=a1, alpha2=a2, mhc_class=cls)
@@ -2343,8 +2355,8 @@ def align_groove_to_imgt(
         ``.groove1`` / ``.groove2`` and optional ``.mhc_class`` attributes),
       - a mapping / CSV row dict with ``"groove1"`` and ``"groove2"`` keys
         (auto-detecting ``mhc_class="II"`` when present), or
-      - explicit ``(groove1, groove2)`` strings (pass ``mhc_class="II"`` for
-        Class II α/β heterodimer pairs).
+      - explicit ``(groove1, groove2)`` strings (pass ``mhc_class="I"``,
+        ``"II"``, or ``"auto"`` for pure sequence-only class selection).
     """
     if isinstance(record_or_groove1, Mapping):
         g1 = str(record_or_groove1.get("groove1") or "")
