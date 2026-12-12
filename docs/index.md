@@ -19,8 +19,8 @@ pip install mhcseqs
 ```
 
 Requires Python 3.11 or later. Runtime dependencies are
-[mhcgnomes](https://github.com/pirl-unc/mhcgnomes) >= 3.92.0, `pandas >= 3, < 4`,
-`datacache`, `biotite`, and `argcomplete`.
+[mhcgnomes](https://github.com/pirl-unc/mhcgnomes) >= 3.100.0, `pandas >= 3, < 4`,
+[datacache](https://github.com/openvax/datacache), `biotite`, and `argcomplete`.
 
 ## Quick start
 
@@ -46,16 +46,21 @@ print("mature starts at", r.mature_start)
 print("groove1", r.groove1)
 print("architecture", r.domain_architecture)
 
-# Fast cached O(1) index for batch lookups and pan-class IMGT features
+# Fast cached O(1) index for batch lookups, 4-domain ectodomains, and pan-class IMGT features
 catalog = mhcseqs.load_catalog()
 feats = catalog.pan_class_features("HLA-DRB1*01:01")  # auto-pairs with DRA*01:01
+ecto = catalog.resolve_ectodomain("HLA-A*02:01")      # (alpha1, alpha2, alpha3, B2M)
+
+# Bundled offline tables: B2M (287 species) and MHC-docking coreceptors (447 entries, 155 species)
+b2m = mhcseqs.lookup_b2m("Sus sp.")
+cd8 = mhcseqs.resolve_coreceptor("human_CD8ab")
 ```
 
 ```
-HomoSapiens-A*02:01 human I alpha
+HLA-A*02:01 human I alpha
 mature starts at 24
 groove1 GSHSMRYFFTSVSRPGRGEPRFIAVGYVDDTQFVRFDSDAASQRMEPRAPWIEQEGPEYWDGETRKVKAHSQTHRVDLGTLRGYYNQSEA
-architecture signal_peptide>g_alpha1>g_alpha2>c1_alpha3>tail_linker>transmembrane>cytoplasmic_tail
+architecture signal_peptide|g_alpha1|g_alpha2|c1_alpha3|tail_linker|transmembrane|cytoplasmic_tail
 ```
 
 `mhcseqs.install_catalog()` returns a `CatalogPaths` dataclass,
@@ -66,21 +71,23 @@ architecture signal_peptide>g_alpha1>g_alpha2>c1_alpha3>tail_linker>transmembran
 
 Roughly in reading order:
 
-1. [Command line](cli.md): `build`, `lookup`, and the `data` subcommands for
-   prebuilt catalog installs, cached downloads, and versioned datasets.
-2. [Python API](python-api.md): `lookup` and `AlleleRecord`, `AlleleCatalog`
-   batch/pair/pan-class helpers, DataFrame loaders, allele and species
-   utilities, and the module reference.
+1. [Command line](cli.md): `build`, `lookup`, `ectodomain`, `b2m`, `coreceptor`,
+   and the `data` subcommands for prebuilt catalog installs, cached downloads,
+   and versioned datasets.
+2. [Python API](python-api.md): `lookup` and `AlleleRecord`, `AlleleCatalog`,
+   4-domain `EctodomainRecord`, `B2MRecord`, `CoreceptorComplex`, pan-class
+   helpers, DataFrame loaders, and the module reference.
 3. [Structural decomposition](parsing.md): the domain grammar, how the
    alignment-free parser decides a decomposition, the groove status codes, and
    the literature the grammar comes from.
 4. [Pan-class IMGT alignment](pan-class-alignment.md): the unified 202-slot
    MHC-I / MHC-II IMGT frame, 46-slot NetMHCpan/NetMHCIIpan pocket union,
    insertion tracking, and joint predictor design.
-5. [Datasets and columns](data.md): what the build contains, what each column
-   means, and the independently versioned `mhc-proteins` record layer.
-
-Read the [whitepaper on aligning vertebrate MHC binding grooves](whitepaper.md) for the catalog coverage, domain maps and a worked cross-species alignment.
+5. [Datasets and columns](data.md): catalog columns, curated B2M and coreceptor
+   tables, and the independently versioned `mhc-proteins` record layer.
+6. [Living Technical Report](technical-report.md): current architecture,
+   curation methodology, validation invariants, and design decisions (alongside
+   the frozen November 2026 [whitepaper snapshot](whitepaper.md)).
 
 ## Project links
 

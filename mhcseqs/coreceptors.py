@@ -126,6 +126,10 @@ _MAMMAL_CLADES: frozenset[str] = frozenset(
         "other_mammal",
     }
 )
+# Canonical CD94/NKG2 (KLRD1/KLRC1/KLRC2) heterodimers are confirmed in eutherian
+# (placental) mammals; monotremes and marsupials carry divergent NKC C-type lectins
+# without confirmed canonical CD94/NKG2 orthologs (Belov et al. 2007; Wong et al. 2009).
+_EUTHERIAN_CLADES: frozenset[str] = _MAMMAL_CLADES - frozenset({"marsupial", "monotreme"})
 # Gadiformes (Atlantic cod, haddock, etc.) biologically lost CD4 and MHC Class II
 # (Star et al., Nature 2011; Malmstrom et al., Nat Genet 2016).
 _GADIFORMES_NO_CD4_GENERA: frozenset[str] = frozenset(
@@ -145,9 +149,9 @@ _RECEPTOR_ALLOWED_CLADES: dict[str, frozenset[str]] = {
     "KIR3DL1": _PRIMATE_CLADES,
     "KIR3DS1": _PRIMATE_CLADES,
     "LILRB1": _PRIMATE_CLADES,
-    "KLRD1": _MAMMAL_CLADES,
-    "KLRC1": _MAMMAL_CLADES,
-    "KLRC2": _MAMMAL_CLADES,
+    "KLRD1": _EUTHERIAN_CLADES,
+    "KLRC1": _EUTHERIAN_CLADES,
+    "KLRC2": _EUTHERIAN_CLADES,
 }
 
 # Preferred canonical species_key representatives per vertebrate clade.

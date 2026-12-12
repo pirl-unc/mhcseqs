@@ -4,6 +4,9 @@
 Usage:
     mhcseqs build [--output-dir DIR] [--data-dir DIR] [--force-download]
     mhcseqs lookup ALLELE [--output-dir DIR] [--format {text,csv,tsv,json,fasta}] [--all] [--output PATH]
+    mhcseqs ectodomain ALLELE [BETA] [--stalk-fallback {exact,wt_parent,gene_consensus,species_consensus}] [--format {text,json,fasta}]
+    mhcseqs b2m [SPECIES] [--full] [--genus-fallback] [--list] [--format {text,json,fasta}]
+    mhcseqs coreceptor [QUERY] [--species SPECIES] [--fallback {exact,genus,clade}] [--list] [--format {text,json,fasta}]
     mhcseqs data list [--details]
     mhcseqs data install catalog [--version VERSION] [--include-raw] [--force]
     mhcseqs data install mhc-proteins [--version VERSION] [--with-sources] [--force]
@@ -33,16 +36,24 @@ from .cli_help import HelpArgumentParser, style_status, style_table_header
 from .version import __version__
 
 LOOKUP_FORMATS = ("text", "csv", "tsv", "json", "fasta")
+RECORD_FORMATS = ("text", "json", "fasta")
+STALK_FALLBACK_CHOICES = ("exact", "wt_parent", "gene_consensus", "species_consensus")
+CORECEPTOR_FALLBACK_CHOICES = ("exact", "genus", "clade")
 SOURCE_KEYS = ("imgt_hla", "ipd_mhc")
 CATALOG_DATASET_NAME = "catalog"
 MHC_PROTEIN_DATASET_NAME = "mhc-proteins"
 
 _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "default_data_dir": (".", "default_data_dir"),
+    "load_b2m_table": (".b2m", "load_b2m_table"),
+    "lookup_b2m": (".b2m", "lookup_b2m"),
     "CatalogError": (".catalog", "CatalogError"),
     "CatalogNotInstalledError": (".catalog", "CatalogNotInstalledError"),
     "install_catalog": (".catalog", "install_catalog"),
+    "load_catalog": (".catalog", "load_catalog"),
     "validate_catalog": (".catalog", "validate_catalog"),
+    "list_coreceptors": (".coreceptors", "list_coreceptors"),
+    "resolve_coreceptor": (".coreceptors", "resolve_coreceptor"),
     "FULL_SEQS_CSV": (".datafiles", "FULL_SEQS_CSV"),
     "MERGE_REPORT": (".datafiles", "MERGE_REPORT"),
     "RAW_CSV": (".datafiles", "RAW_CSV"),
@@ -124,6 +135,392 @@ def complete_lookup_allele(prefix: str, parsed_args: Any = None, **kwargs: Any) 
     except OSError:
         return []
     return matches
+
+
+def complete_b2m_species(prefix: str, parsed_args: Any = None, **kwargs: Any) -> list[str]:
+    """Complete B2M species keys directly from bundled ``b2m_sequences.csv``."""
+    csv_path = Path(__file__).with_name("b2m_sequences.csv")
+    needle = prefix.casefold()
+    matches: list[str] = []
+    try:
+        with open(csv_path, "r", encoding="utf-8") as handle:
+            reader = csv.DictReader(handle)
+            for row in reader:
+                key = (row.get("species_key") or "").strip()
+                if key and key.casefold().startswith(needle):
+                    matches.append(key)
+                    if len(matches) >= 200:
+                        break
+    except OSError:
+        return []
+    return matches
+
+
+def complete_coreceptor_query(prefix: str, parsed_args: Any = None, **kwargs: Any) -> list[str]:
+    """Complete coreceptor queries directly from bundled ``coreceptor_sequences.csv``."""
+    csv_path = Path(__file__).with_name("coreceptor_sequences.csv")
+    needle = prefix.casefold()
+    seen: set[str] = set()
+    candidates: list[str] = []
+    try:
+        with open(csv_path, "r", encoding="utf-8") as handle:
+            receptors_by_sp: dict[str, set[str]] = {}
+            for row in csv.DictReader(handle):
+                sp = (row.get("species_key") or "").strip()
+                rec = (row.get("receptor") or "").strip()
+                if sp and rec:
+                    receptors_by_sp.setdefault(sp, set()).add(rec)
+            for sp, recs in sorted(receptors_by_sp.items()):
+                if "CD8A" in recs and "CD8B" in recs:
+                    candidates.append(f"{sp}_CD8ab")
+                if "KLRC1" in recs and "KLRD1" in recs:
+                    candidates.append(f"{sp}_NKG2A_CD94")
+                if "KLRC2" in recs and "KLRD1" in recs:
+                    candidates.append(f"{sp}_NKG2C_CD94")
+                for rec in sorted(recs):
+                    candidates.append(f"{sp}_{rec}")
+    except OSError:
+        return []
+    matches: list[str] = []
+    for item in candidates:
+        if item.casefold().startswith(needle) and item not in seen:
+            seen.add(item)
+            matches.append(item)
+            if len(matches) >= 200:
+                break
+    return matches
+
+
+def write_cli_output(rendered: str, output_path: Path | None) -> None:
+    """Write CLI output to *output_path* if given, otherwise to stdout."""
+    if output_path is not None:
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(rendered, encoding="utf-8")
+    else:
+        sys.stdout.write(rendered)
+
+
+def format_ectodomain_result(rec: Any, fmt: str = "text") -> str:
+    """Format a resolved :class:`EctodomainRecord` in text, JSON, or FASTA."""
+    if fmt == "json":
+        return json.dumps(rec.to_dict(), indent=2) + "\n"
+
+    if fmt == "fasta":
+        allele_id = rec.allele.replace(" ", "_")
+        domain_entries = (
+            ("groove1", rec.groove1, "exact", rec.allele),
+            ("groove2", rec.groove2, "exact", rec.allele),
+            ("stalk1", rec.stalk1, rec.stalk1_source, rec.stalk1_allele),
+            ("stalk2", rec.stalk2, rec.stalk2_source, rec.stalk2_allele),
+        )
+        records = []
+        for domain, seq, src, src_allele in domain_entries:
+            if not seq:
+                continue
+            meta = [
+                f"class={rec.mhc_class}",
+                f"domain={domain}",
+                f"source={src}",
+            ]
+            if src_allele:
+                meta.append(f"from={src_allele.replace(' ', '_')}")
+            records.append(f">{allele_id}|{domain} {' '.join(meta)}\n{seq}")
+        return "\n".join(records) + "\n"
+
+    if fmt == "text":
+        lines = [
+            f"allele: {rec.allele}",
+            f"mhc_class: {rec.mhc_class}",
+            f"species: {rec.species}",
+            f"species_category: {rec.species_category}",
+            f"is_complete: {rec.is_complete}",
+            f"stalk_source: {rec.stalk_source}",
+            f"stalk1_source: {rec.stalk1_source}" + (f" ({rec.stalk1_allele})" if rec.stalk1_allele else ""),
+            f"stalk2_source: {rec.stalk2_source}" + (f" ({rec.stalk2_allele})" if rec.stalk2_allele else ""),
+        ]
+        if rec.mutations:
+            lines.append(f"mutations: {', '.join(rec.mutations)}")
+        lines.extend(
+            [
+                f"groove1 ({len(rec.groove1)} aa): {rec.groove1}",
+                f"groove2 ({len(rec.groove2)} aa): {rec.groove2}",
+                f"stalk1 ({len(rec.stalk1)} aa): {rec.stalk1}",
+                f"stalk2 ({len(rec.stalk2)} aa): {rec.stalk2}",
+            ]
+        )
+        return "\n".join(lines) + "\n"
+
+    raise ValueError(f"Unsupported ectodomain format: {fmt!r}")
+
+
+def format_b2m_record(rec: Any, *, fmt: str = "text", full: bool = False) -> str:
+    """Format a single :class:`B2MRecord` in text, JSON, or FASTA."""
+    payload = {
+        "allele": rec.allele,
+        "species_key": rec.species_key,
+        "species": rec.species,
+        "organism": rec.organism,
+        "organism_id": rec.organism_id,
+        "species_category": rec.species_category,
+        "uniprot_accession": rec.uniprot_accession,
+        "signal_end": rec.signal_end,
+        "is_fragment": rec.is_fragment,
+        "signal_evidence": rec.signal_evidence,
+        "signal_evidence_source": rec.signal_evidence_source,
+        "mature_sequence": rec.mature_sequence,
+        "sequence": rec.sequence,
+    }
+    if fmt == "json":
+        return json.dumps(payload, indent=2) + "\n"
+    if fmt == "fasta":
+        seq = rec.sequence if full else rec.mature_sequence
+        region = "precursor" if full else "mature"
+        return (
+            f">{rec.allele}|{rec.uniprot_accession} species={rec.species.replace(' ', '_')} category={rec.species_category} region={region}\n{seq}\n"
+        )
+    if fmt == "text":
+        lines = [
+            f"allele: {rec.allele}",
+            f"species: {rec.species}",
+            f"species_key: {rec.species_key}",
+            f"species_category: {rec.species_category}",
+            f"uniprot_accession: {rec.uniprot_accession}",
+            f"organism_id: {rec.organism_id}",
+            f"signal_end: {rec.signal_end}",
+            f"is_fragment: {rec.is_fragment}",
+            f"mature_sequence ({len(rec.mature_sequence)} aa): {rec.mature_sequence}",
+            f"sequence ({len(rec.sequence)} aa): {rec.sequence}",
+        ]
+        return "\n".join(lines) + "\n"
+    raise ValueError(f"Unsupported b2m format: {fmt!r}")
+
+
+def format_b2m_list(records: list[Any], *, fmt: str = "text", full: bool = False) -> str:
+    """Format a list of :class:`B2MRecord` rows in text, JSON, or FASTA."""
+    if fmt == "json":
+        payload = [
+            {
+                "allele": r.allele,
+                "species_key": r.species_key,
+                "species": r.species,
+                "organism_id": r.organism_id,
+                "species_category": r.species_category,
+                "uniprot_accession": r.uniprot_accession,
+                "signal_end": r.signal_end,
+                "is_fragment": r.is_fragment,
+                "mature_len": len(r.mature_sequence),
+                "mature_sequence": r.mature_sequence,
+                "sequence": r.sequence,
+            }
+            for r in records
+        ]
+        return json.dumps(payload, indent=2) + "\n"
+    if fmt == "fasta":
+        region = "precursor" if full else "mature"
+        lines = []
+        for r in records:
+            seq = r.sequence if full else r.mature_sequence
+            lines.append(
+                f">{r.allele}|{r.uniprot_accession} species={r.species.replace(' ', '_')} category={r.species_category} region={region}\n{seq}"
+            )
+        return "\n".join(lines) + ("\n" if lines else "")
+    if fmt == "text":
+        rows = [
+            (
+                r.species_key,
+                r.uniprot_accession,
+                str(len(r.mature_sequence)),
+                r.species_category,
+                r.species,
+            )
+            for r in records
+        ]
+        headers = ("SPECIES_KEY", "ACCESSION", "MATURE_LEN", "CATEGORY", "SPECIES")
+        widths = [max(len(headers[i]), *(len(row[i]) for row in rows)) if rows else len(headers[i]) for i in range(5)]
+        out_lines = [style_table_header("  ".join(h.ljust(widths[i]) for i, h in enumerate(headers)).rstrip(), sys.stdout)]
+        for row in rows:
+            out_lines.append("  ".join(val.ljust(widths[i]) for i, val in enumerate(row)).rstrip())
+        return "\n".join(out_lines) + "\n"
+    raise ValueError(f"Unsupported b2m format: {fmt!r}")
+
+
+def format_coreceptor_complex(comp: Any, *, fmt: str = "text") -> str:
+    """Format a resolved :class:`CoreceptorComplex` in text, JSON, or FASTA."""
+    if fmt == "json":
+        return json.dumps(comp.to_dict(), indent=2) + "\n"
+    if fmt == "fasta":
+        records = []
+        for idx, (chain_name, chain_rec, seq) in enumerate(zip(comp.chain_names, comp.chains, comp.sequences)):
+            src = comp.chain_match_sources[idx] if idx < len(comp.chain_match_sources) else comp.match_source
+            header = (
+                f">{chain_rec.species_key}|{chain_name}|{chain_rec.uniprot_accession} "
+                f"complex={comp.name} species={chain_rec.species.replace(' ', '_')} "
+                f"match_source={src} topology={chain_rec.topology}"
+            )
+            records.append(f"{header}\n{seq}")
+        return "\n".join(records) + "\n"
+    if fmt == "text":
+        lines = [
+            f"name: {comp.name}",
+            f"species: {comp.species}",
+            f"species_key: {comp.species_key}",
+            f"species_category: {comp.species_category}",
+            f"match_source: {comp.match_source}",
+        ]
+        if comp.match_source != "exact" and comp.queried_species:
+            lines.append(f"queried_species: {comp.queried_species}")
+        for idx, (chain_name, chain_rec, seq) in enumerate(zip(comp.chain_names, comp.chains, comp.sequences)):
+            src = comp.chain_match_sources[idx] if idx < len(comp.chain_match_sources) else comp.match_source
+            lines.append(
+                f"chain{idx + 1}: {chain_name} "
+                f"(uniprot={chain_rec.uniprot_accession}, species={chain_rec.species}, "
+                f"topology={chain_rec.topology}, span={chain_rec.ectodomain_start}-{chain_rec.ectodomain_end}, "
+                f"match_source={src})"
+            )
+            lines.append(f"  ectodomain ({len(seq)} aa): {seq}")
+        return "\n".join(lines) + "\n"
+    raise ValueError(f"Unsupported coreceptor format: {fmt!r}")
+
+
+def format_coreceptor_list(records: list[Any], *, fmt: str = "text") -> str:
+    """Format a list of :class:`CoreceptorRecord` entries in text, JSON, or FASTA."""
+    if fmt == "json":
+        payload = [
+            {
+                "receptor": r.receptor,
+                "receptor_alias": r.receptor_alias,
+                "species_key": r.species_key,
+                "species": r.species,
+                "organism_id": r.organism_id,
+                "species_category": r.species_category,
+                "uniprot_accession": r.uniprot_accession,
+                "topology": r.topology,
+                "is_reviewed": r.is_reviewed,
+                "ectodomain_start": r.ectodomain_start,
+                "ectodomain_end": r.ectodomain_end,
+                "ectodomain_len": len(r.ectodomain_sequence),
+                "ectodomain_sequence": r.ectodomain_sequence,
+            }
+            for r in records
+        ]
+        return json.dumps(payload, indent=2) + "\n"
+    if fmt == "fasta":
+        lines = [
+            (
+                f">{r.species_key}|{r.receptor}|{r.uniprot_accession} "
+                f"species={r.species.replace(' ', '_')} topology={r.topology} "
+                f"span={r.ectodomain_start}-{r.ectodomain_end}\n{r.ectodomain_sequence}"
+            )
+            for r in records
+        ]
+        return "\n".join(lines) + ("\n" if lines else "")
+    if fmt == "text":
+        rows = [
+            (
+                r.species_key,
+                r.receptor,
+                r.uniprot_accession,
+                str(len(r.ectodomain_sequence)),
+                r.topology,
+                r.species,
+            )
+            for r in records
+        ]
+        headers = ("SPECIES_KEY", "RECEPTOR", "ACCESSION", "ECTO_LEN", "TOPOLOGY", "SPECIES")
+        widths = [max(len(headers[i]), *(len(row[i]) for row in rows)) if rows else len(headers[i]) for i in range(6)]
+        out_lines = [style_table_header("  ".join(h.ljust(widths[i]) for i, h in enumerate(headers)).rstrip(), sys.stdout)]
+        for row in rows:
+            out_lines.append("  ".join(val.ljust(widths[i]) for i, val in enumerate(row)).rstrip())
+        return "\n".join(out_lines) + "\n"
+    raise ValueError(f"Unsupported coreceptor format: {fmt!r}")
+
+
+def cmd_ectodomain(args):
+    dd = _cli_data_dir(create=False)
+    try:
+        csv_path = _resolve("find_csv")(
+            _resolve("FULL_SEQS_CSV"),
+            search_dir=args.output_dir,
+            data_dir=dd,
+        )
+    except FileNotFoundError:
+        print(
+            "No built CSVs found. Run 'mhcseqs data install catalog' or 'mhcseqs build' first.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    catalog = _resolve("load_catalog")(csv_path)
+    try:
+        rec = catalog.resolve_ectodomain(
+            args.allele,
+            args.beta,
+            mutations=tuple(args.mutations or ()),
+            allow_default_dra=not args.no_default_dra,
+            stalk_fallback=args.stalk_fallback,
+            stalk1=args.stalk1,
+            stalk2=args.stalk2,
+            b2m_species=args.b2m_species,
+            allow_b2m_genus_fallback=not args.no_b2m_genus_fallback,
+        )
+    except (KeyError, ValueError) as exc:
+        msg = exc.args[0] if exc.args else str(exc)
+        print(f"error: {msg}", file=sys.stderr)
+        sys.exit(1)
+
+    rendered = format_ectodomain_result(rec, fmt=args.format)
+    write_cli_output(rendered, args.output)
+
+
+def cmd_b2m(args):
+    if args.list:
+        table = _resolve("load_b2m_table")()
+        records = sorted(table.values(), key=lambda r: (r.species_category, r.species_key))
+        if args.category:
+            cat = args.category.strip().casefold()
+            records = [r for r in records if r.species_category.casefold() == cat]
+        rendered = format_b2m_list(records, fmt=args.format, full=args.full)
+        write_cli_output(rendered, args.output)
+        return
+
+    if not args.species:
+        print("error: provide a species name/alias or pass --list", file=sys.stderr)
+        sys.exit(1)
+
+    rec = _resolve("lookup_b2m")(args.species, allow_genus_fallback=args.genus_fallback)
+    if rec is None:
+        hint = "" if args.genus_fallback else " (retry with --genus-fallback for same-genus matches)"
+        print(f"No curated B2M entry found for '{args.species}'{hint}", file=sys.stderr)
+        sys.exit(1)
+
+    rendered = format_b2m_record(rec, fmt=args.format, full=args.full)
+    write_cli_output(rendered, args.output)
+
+
+def cmd_coreceptor(args):
+    if args.list:
+        records = _resolve("list_coreceptors")(species=args.species, receptor=args.receptor)
+        rendered = format_coreceptor_list(records, fmt=args.format)
+        write_cli_output(rendered, args.output)
+        return
+
+    if not args.query:
+        print("error: provide a coreceptor query (e.g. 'human_CD8ab') or pass --list", file=sys.stderr)
+        sys.exit(1)
+
+    try:
+        comp = _resolve("resolve_coreceptor")(
+            args.query,
+            species=args.species,
+            fallback=args.fallback,
+        )
+    except (KeyError, ValueError) as exc:
+        msg = exc.args[0] if exc.args else str(exc)
+        print(f"error: {msg}", file=sys.stderr)
+        sys.exit(1)
+
+    rendered = format_coreceptor_complex(comp, fmt=args.format)
+    write_cli_output(rendered, args.output)
 
 
 def cmd_build(args):
@@ -788,6 +1185,173 @@ def build_parser() -> tuple[HelpArgumentParser, HelpArgumentParser]:
         help="Write lookup output to PATH instead of stdout",
     )
 
+    # ectodomain
+    ecto_parser = subparsers.add_parser(
+        "ectodomain",
+        help="Resolve a 4-domain MHC ectodomain (groove1, groove2, stalk1, stalk2)",
+    )
+    ecto_allele_arg = ecto_parser.add_argument(
+        "allele",
+        help="Class I allele (HLA-A*02:01), Class II pair (HLA-DQA1*01:02/DQB1*06:02), or Class II beta (HLA-DRB1*01:01)",
+    )
+    setattr(ecto_allele_arg, "completer", complete_lookup_allele)
+    ecto_beta_arg = ecto_parser.add_argument(
+        "beta",
+        nargs="?",
+        default=None,
+        help="Optional Class II beta allele when alpha and beta are passed separately",
+    )
+    setattr(ecto_beta_arg, "completer", complete_lookup_allele)
+    ecto_parser.add_argument(
+        "--mutations",
+        nargs="+",
+        default=(),
+        help="Point mutations to apply (e.g. K66A D77S)",
+    )
+    ecto_parser.add_argument(
+        "--stalk-fallback",
+        choices=STALK_FALLBACK_CHOICES,
+        default="exact",
+        help="Opt-in stalk completion policy for partial/mutant alleles (default: exact)",
+    )
+    ecto_parser.add_argument(
+        "--stalk1",
+        default=None,
+        help="Chimeric stalk1 override (allele name such as H2-D*d or raw amino-acid sequence)",
+    )
+    ecto_parser.add_argument(
+        "--stalk2",
+        default=None,
+        help="Chimeric stalk2 override (allele name, species B2M, or raw amino-acid sequence)",
+    )
+    ecto_parser.add_argument(
+        "--b2m-species",
+        default=None,
+        help="Explicit species or alias for Class I B2M lookup (e.g. human, mouse)",
+    )
+    ecto_parser.add_argument(
+        "--no-default-dra",
+        action="store_true",
+        help="Disable automatic pairing of DRB alleles with DRA*01:01",
+    )
+    ecto_parser.add_argument(
+        "--no-b2m-genus-fallback",
+        action="store_true",
+        help="Disable same-genus B2M fallback when the exact species is absent",
+    )
+    ecto_parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=None,
+        help="Directory searched first for mhc-full-seqs.csv",
+    )
+    ecto_parser.add_argument(
+        "--format",
+        choices=RECORD_FORMATS,
+        default="text",
+        help="Output format (default: text)",
+    )
+    ecto_parser.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        default=None,
+        help="Write output to PATH instead of stdout",
+    )
+
+    # b2m
+    b2m_parser = subparsers.add_parser(
+        "b2m",
+        help="Look up curated vertebrate beta-2-microglobulin (B2M) reference sequences",
+    )
+    b2m_sp_arg = b2m_parser.add_argument(
+        "species",
+        nargs="?",
+        default=None,
+        help="Species name, alias, MHC prefix (HLA, H2, BoLA, SLA, DLA, Mamu), or UniProt accession",
+    )
+    setattr(b2m_sp_arg, "completer", complete_b2m_species)
+    b2m_parser.add_argument(
+        "--full",
+        action="store_true",
+        help="Emit full precursor sequence instead of mature B2M in FASTA output",
+    )
+    b2m_parser.add_argument(
+        "--genus-fallback",
+        action="store_true",
+        help="Allow same-genus fallback when the exact species is not in b2m_sequences.csv",
+    )
+    b2m_parser.add_argument(
+        "--list",
+        action="store_true",
+        help="List all curated B2M reference entries",
+    )
+    b2m_parser.add_argument(
+        "--category",
+        default=None,
+        help="Filter --list output by species_category (e.g. human, murine, fish)",
+    )
+    b2m_parser.add_argument(
+        "--format",
+        choices=RECORD_FORMATS,
+        default="text",
+        help="Output format (default: text)",
+    )
+    b2m_parser.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        default=None,
+        help="Write output to PATH instead of stdout",
+    )
+
+    # coreceptor
+    corec_parser = subparsers.add_parser(
+        "coreceptor",
+        help="Look up curated MHC-docking coreceptor and innate-receptor ectodomains",
+    )
+    corec_q_arg = corec_parser.add_argument(
+        "query",
+        nargs="?",
+        default=None,
+        help="Category or receptor query (e.g. human_CD8ab, mouse_CD4, human_NKG2A_CD94, shark_CD8)",
+    )
+    setattr(corec_q_arg, "completer", complete_coreceptor_query)
+    corec_parser.add_argument(
+        "--species",
+        default=None,
+        help="Species name, alias, or MHC prefix (paired with bare receptor queries or --list)",
+    )
+    corec_parser.add_argument(
+        "--receptor",
+        default=None,
+        help="Filter --list output by receptor gene (e.g. CD8A, CD4, KLRD1, KIR3DL1)",
+    )
+    corec_parser.add_argument(
+        "--fallback",
+        choices=CORECEPTOR_FALLBACK_CHOICES,
+        default="exact",
+        help="Opt-in taxonomic fallback for uncurated species (default: exact)",
+    )
+    corec_parser.add_argument(
+        "--list",
+        action="store_true",
+        help="List curated coreceptor entries",
+    )
+    corec_parser.add_argument(
+        "--format",
+        choices=RECORD_FORMATS,
+        default="text",
+        help="Output format (default: text)",
+    )
+    corec_parser.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        default=None,
+        help="Write output to PATH instead of stdout",
+    )
+
     # data — manage cached source FASTAs and built CSVs
     data_parser = subparsers.add_parser("data", help="Manage cached downloads and built CSVs")
     data_sub = data_parser.add_subparsers(dest="data_command")
@@ -903,6 +1467,12 @@ def main(argv: list[str] | None = None) -> None:
                 cmd_build(args)
             elif args.command == "lookup":
                 cmd_lookup(args)
+            elif args.command == "ectodomain":
+                cmd_ectodomain(args)
+            elif args.command == "b2m":
+                cmd_b2m(args)
+            elif args.command == "coreceptor":
+                cmd_coreceptor(args)
             elif args.command == "data":
                 if not args.data_command:
                     data_parser.print_help()

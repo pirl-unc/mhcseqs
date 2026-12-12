@@ -15,8 +15,8 @@ paths = mhcseqs.install_catalog()  # CatalogPaths dataclass
 
 # Look up any allele -> AlleleRecord with everything (backed by cached O(1) index)
 r = mhcseqs.lookup("HLA-A*02:01")
-r.allele            # "HomoSapiens-A*02:01" (two-field)
-r.full_allele       # "HomoSapiens-A*02:01:01:100" (full resolution)
+r.allele            # "HLA-A*02:01" (two-field canonical)
+r.full_allele       # "HLA-A*02:01:01:100" (full resolution)
 r.sequence          # full protein (with signal peptide)
 r.mature_sequence   # signal peptide removed (computed property)
 r.mature_start      # signal peptide length (24 for HLA-A*02:01)
@@ -29,14 +29,16 @@ r.domain_architecture
 r.domain_spans
 r.species_category  # "human"
 
-# Apply mutations (explicit IEDB-style list or inline mhcgnomes mutant syntax)
+# Apply mutations (explicit IEDB-style list, inline mhcgnomes mutant syntax, or bare token)
 m = mhcseqs.lookup("HLA-A*02:01", mutations=["K66A", "D77S"])
 m2 = mhcseqs.lookup("HLA-A*02:01 K66A mutant")
+m3 = mhcseqs.lookup("HLA-B*08:01 E76C")
 ```
 
-`r.allele` and `r.full_allele` carry the full-binomial species prefix that
-mhcseqs emits (`HomoSapiens-A*02:01`), not the short IMGT form. See
-[datasets and columns](data.md#species-prefixes) for why.
+`r.allele` and `r.full_allele` carry canonical source-attested `mhcgnomes`
+prefixes (`HLA-A*02:01`, `H2-K*b`, `BoLA-1*007:01`, `Gaga-BF2*21:01`) and fall
+back to full binomials only for species without an attested MHC prefix. See
+[datasets and columns](data.md#species-prefixes).
 
 ## Fast cached catalog index
 
@@ -64,6 +66,86 @@ c2_feats = catalog.pan_class_features("HLA-DQA1*01:02", "HLA-DQB1*06:02")
 # As a DataFrame or list of dicts
 df = mhcseqs.load_sequences_dataframe()
 rows = mhcseqs.load_sequences_dict()
+```
+
+## Four-domain MHC ectodomain resolution
+
+`resolve_ectodomain` (top-level or on `AlleleCatalog`) maps both MHC Class I
+and MHC Class II molecules to a uniform four-domain `EctodomainRecord`:
+`(groove1, groove2, stalk1, stalk2)` corresponding to `(alpha1, alpha2, alpha3,
+mature B2M)` for Class I and `(alpha1, beta1, alpha2, beta2)` for Class II.
+
+```python
+import mhcseqs
+
+catalog = mhcseqs.load_catalog()
+
+# Class I heavy chain + species-matched mature B2M
+ecto = catalog.resolve_ectodomain("HLA-A*02:01")
+ecto.as_tuple          # (groove1, groove2, stalk1, stalk2)
+ecto.stalk_source      # "exact"
+ecto.is_complete       # True
+
+# Class II heterodimer (DRB auto-pairs with DRA*01:01 unless allow_default_dra=False)
+dq = catalog.resolve_ectodomain("HLA-DQA1*01:02/DQB1*06:02")
+
+# Opt-in stalk completion for exon-2/3-only IPD-MHC entries or groove mutants
+# Fallback order: exact -> wt_parent -> gene_consensus -> species_consensus
+bola = catalog.resolve_ectodomain("BoLA-1*009:01", stalk_fallback="gene_consensus")
+bola.stalk1_source     # "gene_consensus"
+bola.stalk1_allele     # locus consensus identifier
+
+# Chimeric transgenic constructs (e.g. AAD mouse: HLA-A*02:01 groove + H2-Dd alpha3 + mouse B2M)
+aad = catalog.resolve_ectodomain("HLA-A*02:01", stalk1="H2-D*d", b2m_species="mouse")
+aad.stalk1_source      # "override"
+```
+
+## Curated vertebrate B2M lookup
+
+The bundled 287-species B2M table works offline without installing the MHC
+catalog:
+
+```python
+import mhcseqs
+
+rec = mhcseqs.lookup_b2m("Sus sp.")          # normalizes genus labels, prefixes, common names
+rec.species                                  # "Sus scrofa"
+rec.uniprot_accession                        # "Q07717"
+rec.mature_sequence                          # signal-stripped mature B2M (98 aa)
+
+# Optional same-genus fallback (e.g. Scyliorhinus canicula -> Scyliorhinus torazame)
+shark_b2m = mhcseqs.get_b2m_sequence("Scyliorhinus canicula", allow_genus_fallback=True)
+table = mhcseqs.load_b2m_table()             # dict keyed by species_key
+```
+
+## Coreceptor and innate-receptor ectodomains
+
+The bundled 447-entry, 155-species coreceptor table stores mature extracellular
+ectodomains (respecting Type I vs Type II transmembrane topology) for T-cell
+coreceptors (`CD8A`, `CD8B`, `CD4`, `LAG3`), NK C-type lectin heterodimers
+(`CD94`/`KLRD1`, `NKG2A`/`KLRC1`, `NKG2C`/`KLRC2`), and primate Ig-superfamily
+receptors (`KIR3DL1`, `KIR3DS1`, `LILRB1`):
+
+```python
+import mhcseqs
+
+cd8 = mhcseqs.resolve_coreceptor("human_CD8ab")
+cd8.chain_names          # ("CD8A", "CD8B")
+cd8.match_source         # "exact"
+cd8.chain1, cd8.chain2   # mature ectodomain strings
+
+nk = mhcseqs.resolve_coreceptor("human_NKG2A_CD94")
+nk.chain_names           # ("NKG2A", "CD94")
+
+# Opt-in taxonomic fallback ("exact" default, "genus", or "clade") with orthology guardrails
+warbler = mhcseqs.resolve_coreceptor("CD8ab", species="Acrocephalus schoenobaenus", fallback="clade")
+warbler.match_source     # "clade_fallback"
+warbler.species          # "Gallus gallus"
+warbler.queried_species  # "Acrocephalus schoenobaenus"
+
+# Table inspection
+human_receptors = mhcseqs.list_coreceptors(species="human")
+categories = mhcseqs.available_coreceptor_categories()
 ```
 
 ## Allele and species utilities
@@ -138,6 +220,35 @@ IMGT G-DOMAIN numbering and multi-clade structural profile Class I, Class II, an
 - `map_groove_positions(groove1, groove2, *, mhc_class="I")` / `map_class_ii_groove_positions(alpha_groove, beta_groove)` — align groove strings onto canonical IMGT coordinates
 - `mature_to_imgt(mature_pos, mhc_class="I", chain="")` / `imgt_to_mature(domain, imgt_pos)` — canonical fixed-reference coordinate converters
 - `structural_element(imgt_pos)` — structural element lookup (`A-STRAND`, `HELIX`, etc.)
+
+### `mhcseqs.ectodomain`
+
+Uniform four-domain MHC ectodomain assembly with opt-in stalk completion and chimeric overrides.
+
+- `resolve_ectodomain(allele, beta=None, *, mutations=(), allow_default_dra=True, stalk_fallback=False, stalk1=None, stalk2=None, b2m_species=None, allow_b2m_genus_fallback=True, search_dir=None)` — top-level convenience wrapper around `AlleleCatalog.resolve_ectodomain`
+- `EctodomainRecord` — frozen slotted dataclass holding `(groove1, groove2, stalk1, stalk2)` and provenance (`stalk_source`, `stalk1_source`, `stalk2_source`, `stalk1_allele`, `stalk2_allele`, `mutations`, `is_complete`, `to_dict()`)
+- `STALK_FALLBACK_ORDER` — `("exact", "wt_parent", "gene_consensus", "species_consensus")`
+
+### `mhcseqs.b2m`
+
+Curated 287-species beta-2-microglobulin reference table and alias normalizer.
+
+- `lookup_b2m(species, *, allow_genus_fallback=False)` — returns a `B2MRecord` or `None`
+- `get_b2m_sequence(species, *, mature=True, allow_genus_fallback=False)` — returns mature or precursor sequence string
+- `normalize_b2m_species(species)` — normalizes genus labels, UniProt parentheticals, MHC prefixes, and common names
+- `load_b2m_table()` — returns the bundled `b2m_sequences.csv` mapping keyed by `species_key`
+- `B2MRecord` — frozen slotted dataclass with `allele`, `species`, `uniprot_accession`, `signal_end`, `mature_sequence`, and `sequence`
+
+### `mhcseqs.coreceptors`
+
+Curated 447-entry, 155-species vertebrate MHC-docking coreceptor and innate-receptor ectodomain table.
+
+- `resolve_coreceptor(query, *, species=None, fallback=False)` — resolve a monomeric or dimeric `CoreceptorComplex` (`"human_CD8ab"`, `"mouse_CD4"`, `"human_NKG2A_CD94"`, `"shark_CD8"`, etc.) with optional `"genus"` or `"clade"` fallback and orthology guardrails
+- `lookup_coreceptor(receptor, species, *, fallback=False)` — look up a single `CoreceptorRecord` chain
+- `get_coreceptor_sequences(query, *, species=None, fallback=False)` — return mature ectodomain sequence tuple
+- `list_coreceptors(*, species=None, receptor=None)` — filter bundled `coreceptor_sequences.csv` entries
+- `load_coreceptor_table()` / `available_coreceptor_categories()` — inspect all curated records and available species/receptor categories
+- `CoreceptorRecord` / `CoreceptorComplex` / `CORECEPTOR_FALLBACK_ORDER`
 
 ### `mhcseqs.alleles`
 

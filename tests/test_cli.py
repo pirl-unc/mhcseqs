@@ -710,13 +710,19 @@ def test_cli_entry_module_has_argcomplete_marker():
 
 def test_cli_argcomplete_subcommands_and_flags(tmp_path):
     top_level = _run_argcomplete("mhcseqs ", tmp_path)
-    for cmd in ("build", "lookup", "data"):
+    for cmd in ("build", "lookup", "ectodomain", "b2m", "coreceptor", "data"):
         assert cmd in top_level
 
     lookup_flags = _run_argcomplete("mhcseqs lookup HLA-A*02:01 --", tmp_path)
     assert "--format" in lookup_flags
     assert "--output-dir" in lookup_flags
     assert "--all" in lookup_flags
+
+    b2m_comp = _run_argcomplete("mhcseqs b2m hum", tmp_path)
+    assert "human" in b2m_comp
+
+    corec_comp = _run_argcomplete("mhcseqs coreceptor human_CD8", tmp_path)
+    assert "human_CD8ab" in corec_comp
 
     data_subs = _run_argcomplete("mhcseqs data ", tmp_path)
     for sub in ("list", "dirs", "verify", "install", "path", "refresh", "clear"):
@@ -837,3 +843,125 @@ def test_cli_help_styling_tty_and_no_color(monkeypatch):
     assert style_status("missing", tty, dim=True) == "\033[2mmissing\033[0m"
     assert style_status("corrupt", tty, warning=True) == "\033[33mcorrupt\033[0m"
     assert style_status("present", tty) == "present"
+
+
+def test_cli_ectodomain_formats_and_errors(capsys, tmp_path, monkeypatch):
+    monkeypatch.setattr("mhcseqs.__main__.default_data_dir", lambda: str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    parsed = mhcseqs.decompose_domains(_A0201_SEQ, mhc_class="I", chain="alpha")
+    _write_full_seqs_csv(
+        tmp_path / "mhc-full-seqs.csv",
+        [
+            {
+                "two_field_allele": "HLA-A*02:01",
+                "representative_allele": "HLA-A*02:01:01:01",
+                "gene": "A",
+                "mhc_class": "I",
+                "chain": "alpha",
+                "species": "Homo sapiens",
+                "species_category": "human",
+                "sequence": _A0201_SEQ,
+                "seq_len": str(len(_A0201_SEQ)),
+                "mature_start": str(parsed.mature_start),
+                "mature_sequence": parsed.mature_sequence,
+                "groove1": parsed.groove1,
+                "groove2": parsed.groove2,
+                "ig_domain": parsed.ig_domain,
+                "groove_status": parsed.status,
+                "is_functional": "True",
+            },
+        ],
+    )
+
+    main(["ectodomain", "HLA-A*02:01", "--output-dir", str(tmp_path)])
+    text_out = capsys.readouterr().out
+    assert "allele: HLA-A*02:01" in text_out
+    assert "is_complete: True" in text_out
+    assert "stalk_source: exact" in text_out
+    assert "groove1 (90 aa):" in text_out
+    assert "stalk2 (99 aa): IQRTPKIQVY" in text_out
+
+    main(["ectodomain", "HLA-A*02:01", "--mutations", "K66A", "--output-dir", str(tmp_path), "--format", "json"])
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["mhc_class"] == "I"
+    assert payload["groove1"][65] == "A"
+    assert payload["mutations"] == ["K66A"]
+    assert payload["stalk2"].startswith("IQRTPKIQVY")
+
+    out_fasta = tmp_path / "a0201_ecto.fasta"
+    main(["ectodomain", "HLA-A*02:01", "--output-dir", str(tmp_path), "--format", "fasta", "-o", str(out_fasta)])
+    assert capsys.readouterr().out == ""
+    fasta_headers = [line for line in out_fasta.read_text(encoding="utf-8").splitlines() if line.startswith(">")]
+    assert len(fasta_headers) == 4
+    assert all(" " not in h.split()[0] for h in fasta_headers)
+    assert fasta_headers[0].startswith(">HLA-A*02:01|groove1 ")
+    assert fasta_headers[3].startswith(">HLA-A*02:01|stalk2 ")
+
+    with pytest.raises(SystemExit) as exc_info:
+        main(["ectodomain", "HLA-B*07:02", "--output-dir", str(tmp_path)])
+    assert exc_info.value.code == 1
+    assert "error:" in capsys.readouterr().err
+
+
+def test_cli_b2m_lookup_and_list(capsys, tmp_path):
+    main(["b2m", "Sus sp."])
+    out = capsys.readouterr().out
+    assert "species: Sus scrofa" in out
+    assert "mature_sequence" in out
+
+    main(["b2m", "HLA", "--format", "json"])
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["species"] == "Homo sapiens"
+    assert payload["uniprot_accession"] == "P61769"
+    assert payload["mature_sequence"].startswith("IQRTPKIQVY")
+
+    main(["b2m", "Scyliorhinus canicula", "--genus-fallback", "--format", "fasta"])
+    fasta = capsys.readouterr().out
+    assert fasta.startswith(">B2M_scyliorhinus_torazame|")
+
+    main(["b2m", "--list", "--category", "murine", "--format", "json"])
+    murine_rows = json.loads(capsys.readouterr().out)
+    assert any(r["species_key"] == "mouse" for r in murine_rows)
+    assert all(r["species_category"] == "murine" for r in murine_rows)
+
+    out_file = tmp_path / "human_b2m.fasta"
+    main(["b2m", "human", "--full", "--format", "fasta", "-o", str(out_file)])
+    assert "region=precursor" in out_file.read_text(encoding="utf-8")
+
+    with pytest.raises(SystemExit) as exc_info:
+        main(["b2m", "Nonexistentus imaginary"])
+    assert exc_info.value.code == 1
+    assert "--genus-fallback" in capsys.readouterr().err
+
+
+def test_cli_coreceptor_resolve_fallback_and_list(capsys, tmp_path):
+    main(["coreceptor", "human_CD8ab"])
+    text_out = capsys.readouterr().out
+    assert "name: human_CD8ab" in text_out
+    assert "match_source: exact" in text_out
+    assert "queried_species:" not in text_out
+    assert "chain1: CD8A" in text_out
+    assert "chain2: CD8B" in text_out
+
+    main(["coreceptor", "CD8ab", "--species", "Acrocephalus schoenobaenus", "--fallback", "clade", "--format", "json"])
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["match_source"] == "clade_fallback"
+    assert payload["species"] == "Gallus gallus"
+    assert payload["queried_species"] == "Acrocephalus schoenobaenus"
+    assert payload["chain_names"] == ["CD8A", "CD8B"]
+
+    out_fasta = tmp_path / "nk.fasta"
+    main(["coreceptor", "human_NKG2A_CD94", "--format", "fasta", "-o", str(out_fasta)])
+    fasta_text = out_fasta.read_text(encoding="utf-8")
+    assert ">human|NKG2A|" in fasta_text
+    assert ">human|CD94|" in fasta_text
+
+    main(["coreceptor", "--list", "--species", "human", "--format", "json"])
+    human_rows = json.loads(capsys.readouterr().out)
+    assert len(human_rows) == 10
+
+    # Orthology guardrails surface cleanly as exit status 1
+    with pytest.raises(SystemExit) as exc_info:
+        main(["coreceptor", "KLRD1", "--species", "Ornithorhynchus anatinus", "--fallback", "clade"])
+    assert exc_info.value.code == 1
+    assert "error:" in capsys.readouterr().err
