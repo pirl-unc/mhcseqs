@@ -20,6 +20,7 @@ import csv
 import gzip
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -50,7 +51,7 @@ if TYPE_CHECKING:
     from .domain_types import AlleleRecord
     from .ectodomain import EctodomainRecord
     from .imgt import GrooveAlignment
-    from .imgt_c_domain import EctodomainAlignment
+    from .imgt_c_domain import CDomainAlignment, EctodomainAlignment
 
 _INLINE_MUTATION_TOKEN_RE = re.compile(r"^[A-Za-z]\d+[A-Za-z]$")
 
@@ -531,6 +532,8 @@ class CatalogEntry:
     source_is_fragment: str = ""
     source_signal_evidence: str = ""
     source_signal_evidence_source: str = ""
+    allele_raw: str = ""
+    allele_normalized: str = ""
 
     @property
     def allele(self) -> str:
@@ -549,8 +552,12 @@ class CatalogEntry:
         return False
 
     def to_dict(self) -> dict[str, str]:
-        """Serialize back to the exact ``mhc-full-seqs.csv`` string-dict schema."""
-        return {
+        """Serialize back to the ``mhc-full-seqs.csv`` string-dict schema.
+
+        Preserves optional ``allele_raw`` and ``allele_normalized`` provenance
+        aliases when populated on the entry.
+        """
+        out = {
             "two_field_allele": self.two_field_allele,
             "representative_allele": self.representative_allele,
             "protein_seq_selection": self.protein_seq_selection,
@@ -594,6 +601,11 @@ class CatalogEntry:
             "is_pseudogene": str(self.is_pseudogene),
             "is_functional": str(self.is_functional),
         }
+        if self.allele_raw:
+            out["allele_raw"] = self.allele_raw
+        if self.allele_normalized:
+            out["allele_normalized"] = self.allele_normalized
+        return out
 
     def as_allele_record(self, *, mutations: str | Sequence[object] = ()) -> AlleleRecord:
         """Run :func:`mhcseqs.decompose_domains` on this entry (with optional mutations)."""
@@ -627,6 +639,32 @@ class CatalogEntry:
 
         return align_groove_to_imgt(self.groove1, self.groove2, mhc_class=self.mhc_class)
 
+    def align_stalk(self) -> CDomainAlignment | None:
+        """Align this entry's membrane-proximal Ig-like domain onto the 100-slot IMGT C-DOMAIN frame.
+
+        Infers ``B2M`` (B2M rows), ``C-ALPHA3`` (Class I heavy chain),
+        ``C-ALPHA2`` (Class II alpha), or ``C-BETA2`` (Class II beta) from
+        ``mhc_class``, ``chain``, and ``gene``. Returns ``None`` when no stalk
+        sequence is available or the entry is not a canonical MHC C1-set stalk.
+        """
+        from .imgt_c_domain import align_c_domain_to_imgt
+
+        cls = self.mhc_class.strip().upper()
+        ch = self.chain.strip().lower()
+        gene = self.gene.strip().upper()
+        if ch == "b2m" or gene in ("B2M", "BETA-2-MICROGLOBULIN"):
+            seq = self.mature_sequence or self.ig_domain or self.sequence
+            return align_c_domain_to_imgt(seq, "B2M") if seq else None
+        if not self.ig_domain:
+            return None
+        if cls == "I":
+            return align_c_domain_to_imgt(self.ig_domain, "C-ALPHA3")
+        if cls == "II" and ch == "alpha":
+            return align_c_domain_to_imgt(self.ig_domain, "C-ALPHA2")
+        if cls == "II" and ch == "beta":
+            return align_c_domain_to_imgt(self.ig_domain, "C-BETA2")
+        return None
+
     def with_mutations(self, mutations: str | Sequence[object]) -> CatalogEntry:
         """Return a copy of this entry with mature-numbered mutations applied and validated."""
         if not mutations:
@@ -653,7 +691,9 @@ class CatalogEntry:
 def _entry_from_mapping(row: Mapping[str, Any]) -> CatalogEntry:
     def _s(key: str) -> str:
         val = row.get(key)
-        return "" if val is None else str(val).strip()
+        if val is None or (isinstance(val, float) and math.isnan(val)):
+            return ""
+        return str(val).strip()
 
     seq = _s("sequence")
     flags_raw = _s("groove_flags")
@@ -706,6 +746,8 @@ def _entry_from_mapping(row: Mapping[str, Any]) -> CatalogEntry:
         is_questionable=_parse_bool(_s("is_questionable")),
         is_pseudogene=_parse_bool(_s("is_pseudogene")),
         is_functional=_parse_bool(_s("is_functional")),
+        allele_raw=_s("allele_raw"),
+        allele_normalized=_s("allele_normalized"),
     )
 
 
@@ -742,6 +784,8 @@ class AlleleCatalog:
                 entry.two_field_allele,
                 entry.representative_allele,
                 entry.source_id,
+                entry.allele_normalized,
+                entry.allele_raw,
             ]
             # Bridge gene-less AccessionedAllele formats across mhcgnomes versions:
             # - mhcgnomes >= 3.95.0: "<Species>-classI*<db>:<acc>" -> "<Species>-<db>:<acc>"
@@ -813,21 +857,14 @@ class AlleleCatalog:
         path: Path | None = None,
     ) -> AlleleCatalog:
         """Build an :class:`AlleleCatalog` from an iterable of row dicts."""
-        entries: list[CatalogEntry] = []
-        extra_tokens: dict[int, tuple[str, ...]] = {}
-        for idx, row in enumerate(rows):
-            entries.append(_entry_from_mapping(row))
-            extras = tuple(str(row.get(f) or "").strip() for f in ("allele_normalized", "allele_raw") if str(row.get(f) or "").strip())
-            if extras:
-                extra_tokens[idx] = extras
-        return cls(entries, path=path, extra_lookup_tokens=extra_tokens)
+        entries = [_entry_from_mapping(row) for row in rows]
+        return cls(entries, path=path)
 
     @classmethod
     def from_csv(cls, path: str | Path) -> AlleleCatalog:
         """Load an :class:`AlleleCatalog` directly from ``mhc-full-seqs.csv``."""
         csv_path = Path(path)
         entries: list[CatalogEntry] = []
-        extra_tokens: dict[int, tuple[str, ...]] = {}
 
         with csv_path.open("r", encoding="utf-8", newline="") as handle:
             reader = csv.reader(handle)
@@ -945,14 +982,12 @@ class AlleleCatalog:
                         is_questionable=_parse_bool(_get(i_quest)),
                         is_pseudogene=_parse_bool(_get(i_pseudo)),
                         is_functional=_parse_bool(_get(i_func)),
+                        allele_raw=_get(i_araw),
+                        allele_normalized=_get(i_anorm),
                     )
                 )
-                if i_anorm >= 0 or i_araw >= 0:
-                    extras = tuple(t for t in (_get(i_anorm), _get(i_araw)) if t)
-                    if extras:
-                        extra_tokens[idx] = extras
 
-        return cls(entries, path=csv_path, extra_lookup_tokens=extra_tokens)
+        return cls(entries, path=csv_path)
 
     def _matching_indices(self, query: str) -> list[int]:
         token = (query or "").strip()
@@ -1132,8 +1167,23 @@ class AlleleCatalog:
         return out
 
     def to_dicts(self) -> list[dict[str, str]]:
-        """Return all entries as ``mhc-full-seqs.csv`` row dicts."""
-        return [entry.to_dict() for entry in self._entries]
+        """Return all entries as ``mhc-full-seqs.csv`` row dicts.
+
+        When any entry retains ``allele_raw`` or ``allele_normalized`` lookup
+        aliases, those keys are included uniformly across all exported dicts so
+        rebuilding via :meth:`from_rows` or :meth:`to_dataframe` preserves them.
+        """
+        has_raw = any(entry.allele_raw for entry in self._entries)
+        has_norm = any(entry.allele_normalized for entry in self._entries)
+        rows: list[dict[str, str]] = []
+        for entry in self._entries:
+            row = entry.to_dict()
+            if has_raw and "allele_raw" not in row:
+                row["allele_raw"] = ""
+            if has_norm and "allele_normalized" not in row:
+                row["allele_normalized"] = ""
+            rows.append(row)
+        return rows
 
     def to_dataframe(self):
         """Return all entries as a :class:`pandas.DataFrame`."""
@@ -1483,6 +1533,337 @@ class AlleleCatalog:
             b2m_species=b2m_species,
             allow_b2m_genus_fallback=allow_b2m_genus_fallback,
         ).to_pan_class_features()
+
+    def iter_aligned(
+        self,
+        *,
+        mode: str = "chain",
+        include_b2m: bool = False,
+        mhc_class: str | None = None,
+        chain: str | None = None,
+        species: str | None = None,
+        species_category: str | None = None,
+        source: str | None = None,
+        gene: str | None = None,
+        functional_only: bool = False,
+        complete_only: bool = False,
+        stalk_fallback: bool | str | Sequence[str] = False,
+        allow_b2m_genus_fallback: bool = True,
+        class_ii_pairs: Sequence[str | tuple[str, str]] = (),
+    ) -> Iterator[dict[str, Any]]:
+        """Yield pan-class IMGT-aligned rows across the catalog with domain-sequence deduplication.
+
+        Parameters
+        ----------
+        mode : {"chain", "ectodomain"}, optional
+            - ``"chain"`` (default): aligns each matching :class:`CatalogEntry`
+              individually onto the unified pan-class slots
+              (``groove1_aligned`` [100], ``groove2_aligned`` [102],
+              ``b2m_alpha2_aligned`` [100], ``alpha3_beta2_aligned`` [100]).
+              Pass ``include_b2m=True`` to append curated vertebrate B2M chains
+              on the same ``b2m_alpha2_aligned`` frame alongside Class II α2.
+            - ``"ectodomain"``: resolves and aligns every matching 4-domain
+              complex (Class I heavy chains paired with species B2M, monomorphic-
+              alpha Class II beta chains such as ``DRB``/``BLB`` paired with
+              canonical ``DRA``/``BLA``, plus any explicit ``class_ii_pairs``)
+              onto the full 402-slot ``ectodomain_aligned`` frame.
+        include_b2m : bool, optional
+            In ``mode="chain"``, append curated vertebrate B2M chains matching
+            the active ``species`` / ``species_category`` / ``mhc_class`` /
+            ``chain`` / ``gene`` filters. Default: False.
+        mhc_class, chain, species, species_category, source, gene : str, optional
+            Same metadata filters as :meth:`filter`.
+        functional_only, complete_only : bool, optional
+            Same quality filters as :meth:`filter`.
+        stalk_fallback : bool, str, or sequence of str, optional
+            Stalk fallback policy used in ``mode="ectodomain"``. Default: False.
+        allow_b2m_genus_fallback : bool, optional
+            Whether Class I B2M lookup in ``mode="ectodomain"`` allows
+            same-genus fallback. Default: True.
+        class_ii_pairs : sequence of str or (str, str), optional
+            Additional explicit Class II alpha/beta pairs (e.g.
+            ``["HLA-DQA1*01:02/DQB1*06:02"]`` or
+            ``[("HLA-DQA1*01:02", "HLA-DQB1*06:02")]``) to include in
+            ``mode="ectodomain"``.
+        """
+        mode_norm = str(mode or "chain").strip().lower()
+        if mode_norm not in ("chain", "ectodomain"):
+            raise ValueError(f"Unsupported mode={mode!r}. Expected 'chain' or 'ectodomain'.")
+
+        from .imgt import (
+            IMGT_PAN_CLASS_HALF1_SLOTS,
+            IMGT_PAN_CLASS_HALF2_SLOTS,
+            align_domain_to_imgt,
+        )
+        from .imgt_c_domain import IMGT_C_DOMAIN_SLOTS, align_c_domain_to_imgt
+
+        groove_cache: dict[tuple[str, str], str] = {}
+        c_cache: dict[tuple[str, str], str] = {}
+
+        def _align_g(seq: str, domain: str) -> str:
+            if not seq:
+                return ""
+            key = (domain, seq)
+            hit = groove_cache.get(key)
+            if hit is None:
+                hit = align_domain_to_imgt(seq, domain=domain).pan_class_fixed_seq
+                groove_cache[key] = hit
+            return hit
+
+        def _align_c(seq: str, domain: str) -> str:
+            if not seq:
+                return ""
+            key = (domain, seq)
+            hit = c_cache.get(key)
+            if hit is None:
+                hit = align_c_domain_to_imgt(seq, domain).fixed_seq
+                c_cache[key] = hit
+            return hit
+
+        matched = self.filter(
+            mhc_class=mhc_class,
+            chain=chain,
+            species=species,
+            species_category=species_category,
+            source=source,
+            gene=gene,
+            functional_only=functional_only,
+            complete_only=complete_only,
+        )
+
+        if mode_norm == "chain":
+            seen_b2m_keys: set[str] = set()
+            for entry in matched:
+                cls = entry.mhc_class.strip().upper()
+                ch = entry.chain.strip().lower()
+                gene_up = entry.gene.strip().upper()
+                g1_aln = ""
+                g2_aln = ""
+                b2m_a2_aln = ""
+                a3_b2_aln = ""
+                c_dom = ""
+
+                if ch == "b2m" or gene_up in ("B2M", "BETA-2-MICROGLOBULIN"):
+                    b2m_seq = entry.mature_sequence or entry.ig_domain or entry.sequence
+                    if b2m_seq:
+                        c_dom = "B2M"
+                        b2m_a2_aln = _align_c(b2m_seq, "B2M")
+                    seen_b2m_keys.add(entry.allele.casefold())
+                    if entry.source_id:
+                        seen_b2m_keys.add(entry.source_id.casefold())
+                elif cls == "I":
+                    g1_aln = _align_g(entry.groove1, "G-ALPHA1")
+                    g2_aln = _align_g(entry.groove2, "G-ALPHA2")
+                    if entry.ig_domain:
+                        c_dom = "C-ALPHA3"
+                        a3_b2_aln = _align_c(entry.ig_domain, "C-ALPHA3")
+                elif cls == "II" and ch == "alpha":
+                    g1_aln = _align_g(entry.groove1, "G-ALPHA")
+                    if entry.ig_domain:
+                        c_dom = "C-ALPHA2"
+                        b2m_a2_aln = _align_c(entry.ig_domain, "C-ALPHA2")
+                elif cls == "II" and ch == "beta":
+                    g2_aln = _align_g(entry.groove2, "G-BETA")
+                    if entry.ig_domain:
+                        c_dom = "C-BETA2"
+                        a3_b2_aln = _align_c(entry.ig_domain, "C-BETA2")
+
+                yield {
+                    "allele": entry.allele,
+                    "representative_allele": entry.representative_allele,
+                    "gene": entry.gene,
+                    "mhc_class": cls,
+                    "chain": ch,
+                    "species": entry.species,
+                    "species_category": entry.species_category,
+                    "source": entry.source,
+                    "source_id": entry.source_id,
+                    "is_functional": entry.is_functional,
+                    "groove_status": entry.groove_status,
+                    "c_domain": c_dom,
+                    "groove1_aligned": g1_aln,
+                    "groove2_aligned": g2_aln,
+                    "b2m_alpha2_aligned": b2m_a2_aln,
+                    "alpha3_beta2_aligned": a3_b2_aln,
+                }
+
+            if include_b2m:
+                mc_norm = mhc_class.strip().upper() if mhc_class else None
+                ch_norm = chain.strip().lower() if chain else None
+                sp_norm = species.strip().casefold() if species else None
+                cat_norm = species_category.strip().casefold() if species_category else None
+                src_norm = source.strip().casefold() if source else None
+                gene_norm = gene.strip().casefold() if gene else None
+
+                if (
+                    (mc_norm is None or mc_norm == "I")
+                    and (ch_norm is None or ch_norm == "b2m")
+                    and (gene_norm is None or gene_norm == "b2m")
+                    and (src_norm is None or src_norm == "uniprot")
+                ):
+                    from .b2m import load_b2m_table
+                    from .species import normalize_species
+
+                    for b2m_rec in load_b2m_table().values():
+                        b2m_allele = f"B2M_{b2m_rec.species_key}"
+                        if b2m_allele.casefold() in seen_b2m_keys or (
+                            b2m_rec.uniprot_accession and b2m_rec.uniprot_accession.casefold() in seen_b2m_keys
+                        ):
+                            continue
+                        if sp_norm is not None and b2m_rec.species.casefold() != sp_norm:
+                            continue
+                        b2m_cat = normalize_species(b2m_rec.species) or ""
+                        if cat_norm is not None and b2m_cat.casefold() != cat_norm:
+                            continue
+                        yield {
+                            "allele": b2m_allele,
+                            "representative_allele": b2m_allele,
+                            "gene": "B2M",
+                            "mhc_class": "I",
+                            "chain": "b2m",
+                            "species": b2m_rec.species,
+                            "species_category": b2m_cat,
+                            "source": "uniprot",
+                            "source_id": b2m_rec.uniprot_accession,
+                            "is_functional": True,
+                            "groove_status": "b2m",
+                            "c_domain": "B2M",
+                            "groove1_aligned": "",
+                            "groove2_aligned": "",
+                            "b2m_alpha2_aligned": _align_c(b2m_rec.mature_sequence, "B2M"),
+                            "alpha3_beta2_aligned": "",
+                        }
+            return
+
+        # mode == "ectodomain"
+        missing_g1 = "X" * len(IMGT_PAN_CLASS_HALF1_SLOTS)
+        missing_g2 = "X" * len(IMGT_PAN_CLASS_HALF2_SLOTS)
+        missing_c = "X" * len(IMGT_C_DOMAIN_SLOTS)
+
+        def _ectodomain_row(rec: EctodomainRecord) -> dict[str, Any]:
+            if rec.mhc_class == "I":
+                g1_aln = _align_g(rec.groove1, "G-ALPHA1")
+                g2_aln = _align_g(rec.groove2, "G-ALPHA2")
+                b2m_a2_aln = _align_c(rec.stalk2, "B2M")
+                a3_b2_aln = _align_c(rec.stalk1, "C-ALPHA3")
+            else:
+                g1_aln = _align_g(rec.groove1, "G-ALPHA")
+                g2_aln = _align_g(rec.groove2, "G-BETA")
+                b2m_a2_aln = _align_c(rec.stalk1, "C-ALPHA2")
+                a3_b2_aln = _align_c(rec.stalk2, "C-BETA2")
+
+            groove_aln = (g1_aln or missing_g1) + (g2_aln or missing_g2)
+            stalk_aln = (b2m_a2_aln or missing_c) + (a3_b2_aln or missing_c)
+            return {
+                "allele": rec.allele,
+                "mhc_class": rec.mhc_class,
+                "species": rec.species,
+                "species_category": rec.species_category,
+                "stalk_source": rec.stalk_source,
+                "stalk1_source": rec.stalk1_source,
+                "stalk2_source": rec.stalk2_source,
+                "is_complete": rec.is_complete,
+                "groove1_aligned": g1_aln,
+                "groove2_aligned": g2_aln,
+                "b2m_alpha2_aligned": b2m_a2_aln,
+                "alpha3_beta2_aligned": a3_b2_aln,
+                "groove_aligned": groove_aln,
+                "stalk_aligned": stalk_aln,
+                "ectodomain_aligned": groove_aln + stalk_aln,
+            }
+
+        seen_alleles: set[str] = set()
+        for entry in matched:
+            cls = entry.mhc_class.strip().upper()
+            ch = entry.chain.strip().lower()
+            gene_up = entry.gene.strip().upper()
+            if ch == "b2m" or gene_up in ("B2M", "BETA-2-MICROGLOBULIN"):
+                continue
+            if cls == "I" and (entry.groove1 or entry.groove2):
+                query = entry.allele
+            elif cls == "II" and ch == "beta" and entry.groove2 and self._default_monomorphic_alpha_gene(entry) is not None:
+                if self._find_default_monomorphic_alpha(entry) is None:
+                    continue
+                query = entry.allele
+            else:
+                continue
+
+            if not query:
+                continue
+            rec = self.resolve_ectodomain(
+                query,
+                stalk_fallback=stalk_fallback,
+                allow_b2m_genus_fallback=allow_b2m_genus_fallback,
+            )
+            if rec.allele in seen_alleles:
+                continue
+            seen_alleles.add(rec.allele)
+            yield _ectodomain_row(rec)
+
+        for pair_spec in class_ii_pairs:
+            if isinstance(pair_spec, str):
+                rec = self.resolve_ectodomain(
+                    pair_spec,
+                    stalk_fallback=stalk_fallback,
+                    allow_b2m_genus_fallback=allow_b2m_genus_fallback,
+                )
+            else:
+                alpha_name, beta_name = pair_spec
+                rec = self.resolve_ectodomain(
+                    alpha_name,
+                    beta_name,
+                    stalk_fallback=stalk_fallback,
+                    allow_b2m_genus_fallback=allow_b2m_genus_fallback,
+                )
+            if rec.allele in seen_alleles:
+                continue
+            seen_alleles.add(rec.allele)
+            yield _ectodomain_row(rec)
+
+    def align_all(
+        self,
+        *,
+        mode: str = "chain",
+        include_b2m: bool = False,
+        mhc_class: str | None = None,
+        chain: str | None = None,
+        species: str | None = None,
+        species_category: str | None = None,
+        source: str | None = None,
+        gene: str | None = None,
+        functional_only: bool = False,
+        complete_only: bool = False,
+        stalk_fallback: bool | str | Sequence[str] = False,
+        allow_b2m_genus_fallback: bool = True,
+        class_ii_pairs: Sequence[str | tuple[str, str]] = (),
+    ):
+        """Return a :class:`pandas.DataFrame` of pan-class IMGT alignments across the catalog.
+
+        Wraps :meth:`iter_aligned`. Use ``mode="chain"`` (default) for every
+        catalog row (optionally with ``include_b2m=True`` to place all 287
+        curated B2Ms on the same ``b2m_alpha2_aligned`` column as Class II α2),
+        or ``mode="ectodomain"`` for full 402-slot 4-domain complexes.
+        """
+        import pandas as pd
+
+        rows = list(
+            self.iter_aligned(
+                mode=mode,
+                include_b2m=include_b2m,
+                mhc_class=mhc_class,
+                chain=chain,
+                species=species,
+                species_category=species_category,
+                source=source,
+                gene=gene,
+                functional_only=functional_only,
+                complete_only=complete_only,
+                stalk_fallback=stalk_fallback,
+                allow_b2m_genus_fallback=allow_b2m_genus_fallback,
+                class_ii_pairs=class_ii_pairs,
+            )
+        )
+        return pd.DataFrame(rows)
 
 
 def clear_catalog_cache() -> None:

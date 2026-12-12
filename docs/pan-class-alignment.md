@@ -124,12 +124,14 @@ columns, `'-'` = structural gap vs `'X'` = terminal truncation):
 ```python
 import mhcseqs
 
-catalog = mhcseqs.load_catalog()
+# One-step 402-slot 4-domain pan-class ectodomain alignment (202 groove + 100 B2M_ALPHA2 + 100 ALPHA3_BETA2)
+a1 = mhcseqs.align_ectodomain("HLA-A*02:01")
+a2 = mhcseqs.align_ectodomain("HLA-DRB1*01:01")  # auto-pairs with DRA*01:01
+assert len(a1.pan_class_fixed_seq) == 402 and len(a2.pan_class_fixed_seq) == 402
 
-# Full 402-slot 4-domain pan-class ectodomain (202 groove + 100 B2M_ALPHA2 + 100 ALPHA3_BETA2)
-f1 = catalog.pan_class_ectodomain_features("HLA-A*02:01")
-f2 = catalog.pan_class_ectodomain_features("HLA-DRB1*01:01")  # auto-pairs with DRA*01:01
-assert len(f1["seq"]) == 402 and len(f2["seq"]) == 402
+# Align the whole catalog as a DataFrame (deduplicated per unique domain sequence)
+df_chains = mhcseqs.align_catalog(mode="chain", include_b2m=True)   # B2M + alpha2 in b2m_alpha2_aligned
+df_ecto = mhcseqs.align_catalog(mode="ectodomain", stalk_fallback="gene_consensus")
 
 # Standalone B2M vs MHC-II alpha2 alignment on the same 100-slot C-DOMAIN grid
 b2m_aln = mhcseqs.align_c_domain_to_imgt(mhcseqs.get_b2m_sequence("human"), "B2M")

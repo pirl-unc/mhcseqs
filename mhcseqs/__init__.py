@@ -781,6 +781,88 @@ def resolve_ectodomain(
     )
 
 
+def align_ectodomain(
+    allele_or_record: str | EctodomainRecord,
+    beta: str | None = None,
+    *,
+    mutations: str | Sequence[object] = (),
+    allow_default_dra: bool = True,
+    stalk_fallback: bool | str | Sequence[str] = False,
+    stalk1: str | None = None,
+    stalk2: str | None = None,
+    b2m_species: str | None = None,
+    allow_b2m_genus_fallback: bool = True,
+    search_dir: str | None = None,
+) -> EctodomainAlignment:
+    """Resolve and align an MHC Class I allele or Class II pair onto the 402-slot pan-class IMGT frame.
+
+    Accepts either an allele/pair query string (resolved automatically via the
+    installed catalog) or an existing :class:`EctodomainRecord`. Returns an
+    :class:`EctodomainAlignment` containing ``pan_class_fixed_seq`` (402 slots:
+    202 groove + 100 ``B2M_ALPHA2`` + 100 ``ALPHA3_BETA2``), ``groove``,
+    ``stalk``, and the resolved ``ectodomain_record``.
+    """
+    ectodomain_record_cls = _resolve("EctodomainRecord")
+    if isinstance(allele_or_record, ectodomain_record_cls):
+        return allele_or_record.align()
+    p = _resolve("find_csv")(_resolve("FULL_SEQS_CSV"), search_dir=search_dir)
+    catalog = _resolve("load_catalog")(p)
+    return catalog.align_ectodomain(
+        allele_or_record,
+        beta,
+        mutations=mutations,
+        allow_default_dra=allow_default_dra,
+        stalk_fallback=stalk_fallback,
+        stalk1=stalk1,
+        stalk2=stalk2,
+        b2m_species=b2m_species,
+        allow_b2m_genus_fallback=allow_b2m_genus_fallback,
+    )
+
+
+def align_catalog(
+    *,
+    mode: str = "chain",
+    include_b2m: bool = False,
+    mhc_class: str | None = None,
+    chain: str | None = None,
+    species: str | None = None,
+    species_category: str | None = None,
+    source: str | None = None,
+    gene: str | None = None,
+    functional_only: bool = False,
+    complete_only: bool = False,
+    stalk_fallback: bool | str | Sequence[str] = False,
+    allow_b2m_genus_fallback: bool = True,
+    class_ii_pairs: Sequence[str | tuple[str, str]] = (),
+    search_dir: str | None = None,
+):
+    """Align the built/installed allele catalog onto the unified pan-class IMGT frames.
+
+    Convenience wrapper around :meth:`AlleleCatalog.align_all`. Use
+    ``mode="chain"`` (default) for every catalog chain (including B2M rows on
+    the shared ``b2m_alpha2_aligned`` frame) or ``mode="ectodomain"`` for full
+    402-slot 4-domain complexes.
+    """
+    p = _resolve("find_csv")(_resolve("FULL_SEQS_CSV"), search_dir=search_dir)
+    catalog = _resolve("load_catalog")(p)
+    return catalog.align_all(
+        mode=mode,
+        include_b2m=include_b2m,
+        mhc_class=mhc_class,
+        chain=chain,
+        species=species,
+        species_category=species_category,
+        source=source,
+        gene=gene,
+        functional_only=functional_only,
+        complete_only=complete_only,
+        stalk_fallback=stalk_fallback,
+        allow_b2m_genus_fallback=allow_b2m_genus_fallback,
+        class_ii_pairs=class_ii_pairs,
+    )
+
+
 __all__ = [
     "__version__",
     "BuildPaths",
@@ -814,6 +896,8 @@ __all__ = [
     "ProteinSourceBundlePaths",
     "lookup",
     "resolve_ectodomain",
+    "align_ectodomain",
+    "align_catalog",
     "EctodomainRecord",
     "STALK_FALLBACK_ORDER",
     "C_DOMAIN_CONSERVED_CYS_POSITIONS",

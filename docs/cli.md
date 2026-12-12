@@ -88,6 +88,23 @@ Supported `--format` values are `text` (default), `json`, and `fasta`. Pass
 require an explicit Class II alpha chain, and `--no-b2m-genus-fallback` to
 require an exact species match in `b2m_sequences.csv`.
 
+## Align the allele catalog
+
+`mhcseqs align` runs deduplicated pan-class IMGT alignment across the built
+catalog in either per-chain mode (`--mode chain`, default) or full 402-slot
+4-domain complex mode (`--mode ectodomain`), exporting CSV, TSV, or FASTA:
+
+```bash
+# Full per-chain pan-class alignment (CSV) including B2M on the B2M_ALPHA2 frame
+mhcseqs align --mode chain --include-b2m -o catalog-aligned.csv
+
+# FASTA MSA of all B2M + MHC-II alpha2 C1-set stalk domains
+mhcseqs align --mode chain --include-b2m --format fasta --column b2m_alpha2_aligned -o b2m-alpha2.fasta
+
+# 402-slot 4-domain human ectodomain alignment (TSV or FASTA)
+mhcseqs align --mode ectodomain --species "Homo sapiens" --stalk-fallback gene_consensus --format fasta -o human-ectodomains.fasta
+```
+
 ## Look up vertebrate B2M sequences
 
 `mhcseqs b2m` queries the bundled 287-species beta-2-microglobulin table

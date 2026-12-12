@@ -1,7 +1,7 @@
 # mhcseqs Technical Report
 
-**Package version:** `2.53.0`
-**Last updated:** `2026-12-11`
+**Package version:** `2.54.0`
+**Last updated:** `2026-12-12`
 **Repository:** [pirl-unc/mhcseqs](https://github.com/pirl-unc/mhcseqs)
 
 > This document is the living technical report for `mhcseqs`. It tracks the
@@ -292,7 +292,7 @@ primary-literature orthology guardrails:
 Every release is gated by:
 
 - `./lint.sh` (`ruff check`, `ruff format --check`, and `ty check --error-on-warning`),
-- `./test.sh` (830+ unit and biological-invariant tests across Python 3.11–3.14),
+- `./test.sh` (845+ unit and biological-invariant tests across Python 3.11–3.14),
 - `mkdocs build --strict` documentation validation,
 - automated GitHub release publishing of version-matched catalog CSVs and
   checksums (`.github/workflows/auto-release.yml`), and

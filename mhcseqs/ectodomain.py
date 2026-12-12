@@ -26,6 +26,7 @@ from .validate import VALID_AA
 
 if TYPE_CHECKING:
     from .catalog import AlleleCatalog, CatalogEntry
+    from .imgt_c_domain import EctodomainAlignment
 
 STALK_FALLBACK_ORDER: tuple[str, ...] = (
     "exact",
@@ -117,6 +118,12 @@ class EctodomainRecord:
     def is_complete(self) -> bool:
         """Whether all four ectodomain segments are non-empty."""
         return bool(self.groove1 and self.groove2 and self.stalk1 and self.stalk2)
+
+    def align(self) -> EctodomainAlignment:
+        """Align all four domains of this ectodomain onto the 402-slot pan-class IMGT frame."""
+        from .imgt_c_domain import align_ectodomain_to_imgt
+
+        return align_ectodomain_to_imgt(self)
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize domain sequences and provenance to a plain dict."""

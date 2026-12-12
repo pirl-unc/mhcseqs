@@ -98,6 +98,16 @@ bola.stalk1_allele     # locus consensus identifier
 # Chimeric transgenic constructs (e.g. AAD mouse: HLA-A*02:01 groove + H2-Dd alpha3 + mouse B2M)
 aad = catalog.resolve_ectodomain("HLA-A*02:01", stalk1="H2-D*d", b2m_species="mouse")
 aad.stalk1_source      # "override"
+
+# One-step 402-slot pan-class IMGT alignment (202 groove + 100 B2M_ALPHA2 + 100 ALPHA3_BETA2)
+aln = mhcseqs.align_ectodomain("HLA-A*02:01")   # or ecto.align(), or catalog.align_ectodomain(...)
+aln.pan_class_fixed_seq  # 402-char unified sequence
+aln.ectodomain_record    # underlying EctodomainRecord with raw domains and stalk provenance
+
+# Full-catalog pan-class alignment as a DataFrame (with domain-sequence deduplication)
+df_chains = catalog.align_all(mode="chain", include_b2m=True)      # every chain + B2M on shared slots
+df_ecto = catalog.align_all(mode="ectodomain", stalk_fallback="gene_consensus")
+# Top-level shortcut: mhcseqs.align_catalog(mode="chain", species="Homo sapiens")
 ```
 
 ## Curated vertebrate B2M lookup

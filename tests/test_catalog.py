@@ -1125,3 +1125,59 @@ def test_catalog_issue_255_mouse_h2_eb1_u_and_ieu_pair():
     for pair_query in ("H2-IEu", "H2-EA*u/EB*u"):
         alpha_e, beta_e = cat.resolve_pair(pair_query)
         assert (alpha_e.two_field_allele, beta_e.two_field_allele) == ("H2-Ea*u", "H2-Eb1*u")
+
+
+def test_catalog_export_preserves_raw_and_normalized_lookup_aliases(tmp_path):
+    """Issue #264: to_dicts(), to_dataframe(), and CSV round-trips preserve allele_raw and allele_normalized."""
+    import csv
+
+    original = AlleleCatalog.from_rows(
+        [
+            dict(
+                two_field_allele="HomoSapiens-A*02:01",
+                source_id="HLA00005",
+                allele_raw="old-id-42",
+                allele_normalized="alias-17",
+            ),
+            dict(
+                two_field_allele="HomoSapiens-B*07:02",
+                source_id="HLA00132",
+            ),
+        ]
+    )
+
+    exported_dicts = original.to_dicts()
+    assert len(exported_dicts) == 2
+    assert exported_dicts[0]["allele_raw"] == "old-id-42"
+    assert exported_dicts[0]["allele_normalized"] == "alias-17"
+    # Uniform schema across mixed rows so DictWriter and DataFrame stay clean
+    assert exported_dicts[1]["allele_raw"] == ""
+    assert exported_dicts[1]["allele_normalized"] == ""
+
+    exported_df = original.to_dataframe()
+    assert list(exported_df["allele_raw"]) == ["old-id-42", ""]
+    assert list(exported_df["allele_normalized"]) == ["alias-17", ""]
+
+    csv_path = tmp_path / "exported.csv"
+    with csv_path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(exported_dicts[0].keys()))
+        writer.writeheader()
+        writer.writerows(exported_dicts)
+
+    rebuilt_catalogs = (
+        original,
+        AlleleCatalog.from_rows(exported_dicts),
+        AlleleCatalog.from_rows(exported_df.to_dict("records")),
+        AlleleCatalog.from_csv(csv_path),
+    )
+    for cat in rebuilt_catalogs:
+        for key in ("old-id-42", "alias-17", "HLA00005"):
+            row = cat.get(key)
+            assert row is not None and row.source_id == "HLA00005"
+        row_b = cat.get("HLA00132")
+        assert row_b is not None and row_b.allele_raw == "" and row_b.allele_normalized == ""
+
+    # Standard catalogs without alias columns do not emit extra empty alias keys
+    plain = AlleleCatalog.from_rows([dict(two_field_allele="HomoSapiens-A*02:01", source_id="HLA00005")])
+    assert "allele_raw" not in plain.to_dicts()[0]
+    assert "allele_normalized" not in plain.to_dicts()[0]

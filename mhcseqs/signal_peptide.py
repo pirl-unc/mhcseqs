@@ -31,12 +31,6 @@ from .domain_grammar import (
     MATURE_START_CLASS_II as _MATURE_START_CLASS_II,
 )
 from .domain_grammar import (
-    MAX_PLAUSIBLE_SP,
-    PRIMARY_PARSE_LOW_CONFIDENCE,
-    SP_BOUNDARY_LOG_ODDS,
-    SP_ESTIMATE_CANDIDATE_KEEP,
-)
-from .domain_grammar import (
     MHC_BOUNDARY_MATURE_TRIADS as _MHC_BOUNDARY_MATURE_TRIADS,
 )
 from .domain_grammar import (
@@ -59,6 +53,10 @@ from .domain_grammar import (
 )
 from .domain_grammar import (
     SP_BOUNDARY_CLASS_WEIGHT as _SP_BOUNDARY_CLASS_WEIGHT,
+)
+from .domain_grammar import (
+    SP_BOUNDARY_LOG_ODDS,
+    SP_ESTIMATE_CANDIDATE_KEEP,
 )
 from .domain_grammar import (
     SP_BOUNDARY_MODEL_PATH as _SP_BOUNDARY_MODEL_PATH,
@@ -824,185 +822,6 @@ def analyze_sequence(seq: str) -> SequenceFeatures:
     return _analyze_sequence_cached(cleaned)
 
 
-def _score_sp_candidate(
-    seq: str,
-    pos: int,
-    junction_pos: int,
-    *,
-    h_region: tuple[int, int] = (0, 0),
-) -> float:
-    """Score a candidate signal peptide cleavage site with junction confirmation.
-
-    Combines von Heijne cleavage rules, hydrophobicity transition, mature
-    start properties (H at +3), and structural consistency with the known
-    α1/α2 junction position.
-
-    Parameters
-    ----------
-    seq : str
-        Full protein sequence (uppercase).
-    pos : int
-        Candidate mature protein start position.
-    junction_pos : int
-        Known or estimated α1/α2 junction position (from find_junction).
-        Used to verify that the implied α1 domain length is plausible.
-    """
-    if pos < 3 or pos >= len(seq) - 3:
-        return -999.0
-
-    # Fast exclusion: impossible -3/-1 property combos
-    if sp_boundary_excluded(seq, pos):
-        return -10.0
-
-    score = 0.0
-    n = len(seq)
-
-    # Signal 1: von Heijne -1 cleavage residue
-    m1 = seq[pos - 1]
-    if m1 in _SP_CLEAVAGE_STRONG:  # A, G
-        score += 3.0
-    elif m1 == "S":
-        score += 2.0
-    elif m1 == "C":
-        score += 1.5
-    elif m1 == "T":
-        score += 1.0
-    elif m1 in _SP_CHARGED or m1 == "P":
-        score -= 3.0
-    else:
-        score -= 0.5
-
-    # Signal 2: von Heijne -3 residue
-    if pos >= 3:
-        if seq[pos - 3] in _SP_SMALL_ALIPHATIC:
-            score += 1.0
-        elif seq[pos - 3] in _SP_CHARGED:
-            score -= 1.0
-
-    # Signal 3: +1 not proline
-    if seq[pos] == "P":
-        score -= 2.0
-
-    # Signal 4: upstream hydrophobic density (h-region)
-    if pos >= 12:
-        upstream = seq[pos - 12 : pos - 3]
-        hydro_frac = sum(1 for c in upstream if c in _SP_HYDROPHOBIC) / max(len(upstream), 1)
-        score += (hydro_frac - 0.4) * 2.0
-
-    # Signal 5: c-region polarity
-    if pos >= 5:
-        c_hydro = sum(1 for c in seq[pos - 3 : pos] if c in _SP_HYDROPHOBIC) / 3
-        if c_hydro > 0.66:
-            score -= 1.5
-
-    # Signal 6: H at +3 — conserved structural His in MHC α1 S1 strand
-    if pos + 2 < n and seq[pos + 2] == "H":
-        score += 2.0
-
-    # Signal 7: first mature residue properties
-    if pos < n:
-        p1 = seq[pos]
-        if p1 in _SP_CHARGED:
-            score += 1.0
-        elif p1 in "GAS":
-            score += 0.5
-
-    # Signal 8: KD hydrophobicity transition
-    if pos >= 4 and pos + 3 <= n:
-        pre_kd = sum(_KD_SCALE.get(seq[i], 0.0) for i in range(pos - 3, pos)) / 3
-        post_kd = sum(_KD_SCALE.get(seq[i], 0.0) for i in range(pos, pos + 3)) / 3
-        kd_drop = pre_kd - post_kd
-        if kd_drop > 0.5:
-            score += min(kd_drop * 0.5, 1.5)
-
-    # Signal 9: agreement with the signal-peptide hydrophobic core
-    score += _score_h_region_alignment(seq, pos, h_region=h_region) * _SP_H_REGION_WEIGHT
-
-    # Signal 10: α1 domain length plausibility (from junction position)
-    if junction_pos > 0:
-        alpha1_len = junction_pos - pos
-        if 80 <= alpha1_len <= 95:
-            score += 2.0  # standard range
-        elif 75 <= alpha1_len <= 125:
-            score += 0.5  # extended range (birds, fish, DMA)
-        else:
-            score -= 3.0  # very unlikely
-
-    return score
-
-
-def _find_mature_start(
-    seq: str,
-    groove_c1: int,
-    *,
-    species_category: str = "",
-    mhc_class: str = "I",
-) -> int:
-    """Find the mature protein start using structural scoring.
-
-    Uses a scored search that combines SP cleavage signals with α1/α2
-    junction confirmation and groove-length plausibility.
-
-    For mammals: uses the traditional ±2 scan from the Cys-based prediction
-    (safe, preserves existing accuracy).
-    For non-mammals: wide scored search using junction discovery.
-
-    Parameters
-    ----------
-    seq : str
-        Full protein sequence (uppercase).
-    groove_c1 : int
-        Raw position of Cys1 of the groove-domain Cys pair.
-    species_category : str
-        Species category (used to decide mammal vs non-mammal path).
-    mhc_class : str
-        "I", "II" — affects junction motif search.
-    """
-    # Traditional estimate as fallback
-    if mhc_class == "I":
-        traditional = max(0, groove_c1 - 100)
-    else:
-        traditional = max(0, groove_c1 - 106)
-
-    if not seq or groove_c1 <= 0:
-        return traditional
-
-    # For mammals: use the traditional estimate + ±2 refinement (safe)
-    if species_category in _MAMMAL_CATEGORIES or not species_category:
-        return traditional
-
-    # For non-mammals: junction-based scored search
-    # Step 1: Find the junction (α1/α2 boundary) near groove_c1 - 10
-    if mhc_class == "I":
-        junction_pos, junction_score = find_junction(seq, groove_c1)
-    else:
-        # Class II doesn't have a groove1/groove2 junction on one chain
-        # Use the Cys-based estimate for the groove-end position
-        junction_pos = max(0, groove_c1 - 23)  # groove ends 23 before Ig Cys1
-
-    # Step 2: Search for SP boundary
-    # α1 domain is 75-125 aa across all vertebrates
-    search_min = max(5, junction_pos - 125)
-    search_max = min(junction_pos - 75, MAX_PLAUSIBLE_SP)
-
-    if search_max <= search_min:
-        # Can't find a valid range — probably SP-stripped
-        return max(0, traditional)
-
-    _h_region = detect_h_region(seq)
-
-    best_pos = traditional
-    best_score = _score_sp_candidate(seq, traditional, junction_pos, h_region=_h_region)
-
-    for pos in range(search_min, search_max + 1):
-        s = _score_sp_candidate(seq, pos, junction_pos, h_region=_h_region)
-        if s > best_score:
-            best_score = s
-            best_pos = pos
-
-    return best_pos
-
-
 # ---------------------------------------------------------------------------
 # Candidate-parse enumeration
 # ---------------------------------------------------------------------------
@@ -1235,22 +1054,6 @@ def _score_sp_estimate_zone_consistency(
         if candidate_score > best_score:
             best_score = candidate_score
     return max(-4.0, best_score)
-
-
-def _sp_zone_is_ambiguous(features: Optional[SequenceFeatures]) -> bool:
-    """Whether the sequence-only SP zone has multiple close competitors."""
-    if features is None:
-        return False
-    candidates = features.sp_estimate_candidates
-    if len(candidates) < 2:
-        return False
-    (best_pos, best_score), (next_pos, next_score) = candidates[:2]
-    if features.sp_estimate_confidence < PRIMARY_PARSE_LOW_CONFIDENCE:
-        return False
-    score_ratio = (float(next_score) / float(best_score)) if best_score > 0 else 0.0
-    if abs(best_pos - next_pos) <= 4 and score_ratio >= 0.75 and (best_score - next_score) <= 1.5:
-        return True
-    return False
 
 
 # ---------------------------------------------------------------------------

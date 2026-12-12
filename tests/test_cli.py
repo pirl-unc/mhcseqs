@@ -985,3 +985,106 @@ def test_cli_coreceptor_resolve_fallback_and_list(capsys, tmp_path):
         main(["coreceptor", "KLRD1", "--species", "Ornithorhynchus anatinus", "--fallback", "clade"])
     assert exc_info.value.code == 1
     assert "error:" in capsys.readouterr().err
+
+
+def test_cli_align_chain_and_ectodomain(tmp_path, capsys, monkeypatch):
+    from mhcseqs.imgt import HLA_A0201_G_ALPHA1, HLA_A0201_G_ALPHA2, HLA_DRA0101_G_ALPHA, HLA_DRB1_0101_G_BETA
+    from mhcseqs.imgt_c_domain import HLA_A0201_C_ALPHA3, HLA_DRA0101_C_ALPHA2, HLA_DRB1_0101_C_BETA2
+
+    monkeypatch.setattr("mhcseqs.__main__.default_data_dir", lambda: str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    _write_full_seqs_csv(
+        tmp_path / "mhc-full-seqs.csv",
+        [
+            {
+                "two_field_allele": "HLA-A*02:01",
+                "representative_allele": "HLA-A*02:01:01:01",
+                "gene": "A",
+                "mhc_class": "I",
+                "chain": "alpha",
+                "species": "Homo sapiens",
+                "species_category": "human",
+                "species_prefix": "HLA",
+                "source": "imgt_hla",
+                "source_id": "HLA00005",
+                "groove1": HLA_A0201_G_ALPHA1,
+                "groove2": HLA_A0201_G_ALPHA2,
+                "ig_domain": HLA_A0201_C_ALPHA3[1:],
+                "groove_status": "ok",
+                "is_functional": "True",
+            },
+            {
+                "two_field_allele": "HLA-DRA*01:01",
+                "representative_allele": "HLA-DRA*01:01:01:01",
+                "gene": "DRA",
+                "mhc_class": "II",
+                "chain": "alpha",
+                "species": "Homo sapiens",
+                "species_category": "human",
+                "species_prefix": "HLA",
+                "source": "imgt_hla",
+                "source_id": "HLA00662",
+                "groove1": HLA_DRA0101_G_ALPHA,
+                "ig_domain": HLA_DRA0101_C_ALPHA2,
+                "groove_status": "ok",
+                "is_functional": "True",
+            },
+            {
+                "two_field_allele": "HLA-DRB1*01:01",
+                "representative_allele": "HLA-DRB1*01:01:01:01",
+                "gene": "DRB1",
+                "mhc_class": "II",
+                "chain": "beta",
+                "species": "Homo sapiens",
+                "species_category": "human",
+                "species_prefix": "HLA",
+                "source": "imgt_hla",
+                "source_id": "HLA00664",
+                "groove2": HLA_DRB1_0101_G_BETA,
+                "ig_domain": HLA_DRB1_0101_C_BETA2,
+                "groove_status": "ok",
+                "is_functional": "True",
+            },
+        ],
+    )
+
+    main(
+        [
+            "align",
+            "--output-dir",
+            str(tmp_path),
+            "--mode",
+            "chain",
+            "--include-b2m",
+            "--species",
+            "Homo sapiens",
+            "--format",
+            "fasta",
+            "--column",
+            "b2m_alpha2_aligned",
+        ]
+    )
+    fasta = capsys.readouterr().out
+    assert ">HLA-DRA*01:01|b2m_alpha2_aligned" in fasta
+    assert ">B2M_human|b2m_alpha2_aligned" in fasta
+
+    out_tsv = tmp_path / "ecto.tsv"
+    main(
+        [
+            "align",
+            "--output-dir",
+            str(tmp_path),
+            "--mode",
+            "ectodomain",
+            "--format",
+            "tsv",
+            "-o",
+            str(out_tsv),
+        ]
+    )
+    lines = out_tsv.read_text(encoding="utf-8").strip().splitlines()
+    assert len(lines) == 3  # header + HLA-A*02:01 + HLA-DRA*01:01/DRB1*01:01
+    header = lines[0].split("\t")
+    ecto_idx = header.index("ectodomain_aligned")
+    for line in lines[1:]:
+        assert len(line.split("\t")[ecto_idx]) == 402
