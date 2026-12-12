@@ -1,0 +1,332 @@
+"""Tests for pan-class IMGT C-LIKE-DOMAIN stalk and 4-domain ectodomain alignment."""
+
+from __future__ import annotations
+
+import pytest
+
+import mhcseqs
+from mhcseqs.b2m import load_b2m_table, lookup_b2m
+from mhcseqs.ectodomain import EctodomainRecord
+from mhcseqs.imgt import FIXED_FRAME_ALPHABET, HLA_A0201_G_ALPHA1, HLA_A0201_G_ALPHA2, HLA_DRA0101_G_ALPHA, HLA_DRB1_0101_G_BETA
+from mhcseqs.imgt_c_domain import (
+    C_DOMAIN_LANDMARK_POSITIONS,
+    HLA_A0201_C_ALPHA3,
+    HLA_DRA0101_C_ALPHA2,
+    HLA_DRB1_0101_C_BETA2,
+    HUMAN_B2M_C_DOMAIN,
+    IMGT_C_DOMAIN_CD4_BETA2_SLOTS,
+    IMGT_C_DOMAIN_CD8_ALPHA3_SLOTS,
+    IMGT_C_DOMAIN_SLOTS,
+    IMGT_PAN_CLASS_ALPHA3_BETA2_SLOTS,
+    IMGT_PAN_CLASS_B2M_ALPHA2_SLOTS,
+    IMGT_PAN_CLASS_CORECEPTOR_SLOTS,
+    IMGT_PAN_CLASS_ECTODOMAIN_SLOTS,
+    IMGT_PAN_CLASS_STALK_SLOTS,
+    align_c_domain_to_imgt,
+    align_ectodomain_to_imgt,
+    align_stalk_to_imgt,
+    c_domain_structural_element,
+    load_c_domain_profile,
+    normalize_c_domain_name,
+)
+
+
+def test_c_domain_schema_and_structural_elements():
+    assert len(IMGT_C_DOMAIN_SLOTS) == 100
+    assert len(set(IMGT_C_DOMAIN_SLOTS)) == 100
+    assert len(IMGT_PAN_CLASS_B2M_ALPHA2_SLOTS) == 100
+    assert len(IMGT_PAN_CLASS_ALPHA3_BETA2_SLOTS) == 100
+    assert len(IMGT_PAN_CLASS_STALK_SLOTS) == 200
+    assert len(IMGT_PAN_CLASS_ECTODOMAIN_SLOTS) == 402
+
+    assert c_domain_structural_element("23") == "B-STRAND"
+    assert c_domain_structural_element("41") == "C-STRAND"
+    assert c_domain_structural_element("45.5") == "CD-STRAND"
+    assert c_domain_structural_element("85.2") == "DE-TURN"
+    assert c_domain_structural_element("104") == "F-STRAND"
+    assert c_domain_structural_element("118") == "G-STRAND"
+
+    assert normalize_c_domain_name("alpha3") == "C-ALPHA3"
+    assert normalize_c_domain_name("b2m") == "B2M"
+    assert normalize_c_domain_name("II-alpha2") == "C-ALPHA2"
+    assert normalize_c_domain_name("beta2") == "C-BETA2"
+    with pytest.raises(ValueError, match="Unsupported IMGT C-DOMAIN"):
+        normalize_c_domain_name("G-ALPHA1")
+
+    prof = load_c_domain_profile()
+    assert set(prof["domains"]) == {"C-ALPHA3", "B2M", "C-ALPHA2", "C-BETA2"}
+
+
+def test_four_canonical_domains_align_all_3d_landmarks_and_class_indels():
+    """Verify exact 3D-superposed IMGT C-DOMAIN landmarks and class-defining structural gaps."""
+    # Note: mhcseqs ig_domain for HLA-A*02:01 starts at mature 184 (A, IMGT 2), skipping D183
+    a3_ig = HLA_A0201_C_ALPHA3[1:]
+    a3_full = align_c_domain_to_imgt(HLA_A0201_C_ALPHA3, "C-ALPHA3")
+    a3_mhcseqs = align_c_domain_to_imgt(a3_ig, "C-ALPHA3")
+    b2m = align_c_domain_to_imgt(HUMAN_B2M_C_DOMAIN, "B2M")
+    a2 = align_c_domain_to_imgt(HLA_DRA0101_C_ALPHA2, "C-ALPHA2")
+    b2 = align_c_domain_to_imgt(HLA_DRB1_0101_C_BETA2, "C-BETA2")
+
+    assert b2m.pan_class_role == "B2M_ALPHA2"
+    assert a2.pan_class_role == "B2M_ALPHA2"
+    assert a3_full.pan_class_role == "ALPHA3_BETA2"
+    assert b2.pan_class_role == "ALPHA3_BETA2"
+
+    for aln in (a3_full, a3_mhcseqs, b2m, a2, b2):
+        assert len(aln.fixed_seq) == 100
+        assert set(aln.fixed_seq).issubset(set(FIXED_FRAME_ALPHABET))
+        # Conserved 3D C1-set core landmarks across all four domains
+        assert aln.fixed_slot_to_aa[C_DOMAIN_LANDMARK_POSITIONS["1st-CYS"]] == "C"
+        assert aln.fixed_slot_to_aa[C_DOMAIN_LANDMARK_POSITIONS["CD-GLY"]] == "G"
+        assert aln.fixed_slot_to_aa[C_DOMAIN_LANDMARK_POSITIONS["DE-ASP"]] == "D"
+        assert aln.fixed_slot_to_aa[C_DOMAIN_LANDMARK_POSITIONS["E-PHE"]] == "F"
+        assert aln.fixed_slot_to_aa[C_DOMAIN_LANDMARK_POSITIONS["F-TYR"]] == "Y"
+        assert aln.fixed_slot_to_aa[C_DOMAIN_LANDMARK_POSITIONS["2nd-CYS"]] == "C"
+        assert aln.fixed_slot_to_aa[C_DOMAIN_LANDMARK_POSITIONS["FG-VAL"]] == "V"
+        assert aln.fixed_slot_to_aa[C_DOMAIN_LANDMARK_POSITIONS["FG-HIS"]] == "H"
+        assert aln.fixed_slot_to_aa[C_DOMAIN_LANDMARK_POSITIONS["G-PRO"]] == "P"
+        assert aln.fixed_slot_to_aa[C_DOMAIN_LANDMARK_POSITIONS["G-TRP"]] == "W"
+        # Lossless reconstruction of the query sequence
+        assert "".join(r.aa for r in aln.residues) == aln.query_sequence
+
+    # CONSERVED-TRP 41 is W in alpha3/alpha2/beta2 and conserved hydrophobic L in B2M
+    assert a3_full.fixed_slot_to_aa["41"] == "W"
+    assert a2.fixed_slot_to_aa["41"] == "W"
+    assert b2.fixed_slot_to_aa["41"] == "W"
+    assert b2m.fixed_slot_to_aa["41"] == "L"
+
+    # Class-defining structural gaps encoded by '-' (not 'X'):
+    # 1. C-ALPHA3 has 2-aa shorter AB-turn at IMGT 15-16 vs B2M, C-ALPHA2, C-BETA2
+    assert a3_full.fixed_slot_to_aa["15"] == "-"
+    assert a3_full.fixed_slot_to_aa["16"] == "-"
+    for aln in (b2m, a2, b2):
+        assert aln.fixed_slot_to_aa["15"] != "-"
+        assert aln.fixed_slot_to_aa["16"] != "-"
+
+    # 2. B2M has 1-aa shorter CD-strand at IMGT 45.5 (HLA-A2 Q226 CD8 contact!)
+    assert b2m.fixed_slot_to_aa["45.5"] == "-"
+    assert a3_full.fixed_slot_to_aa["45.5"] == "Q"
+    assert a2.fixed_slot_to_aa["45.5"] == "T"
+    assert b2.fixed_slot_to_aa["45.5"] == "A"
+
+    # 3. Terminal truncation vs structural gap distinction: a3_mhcseqs starts at IMGT 2 (missing IMGT 1)
+    assert a3_mhcseqs.fixed_slot_to_aa["1"] == "X"
+    assert a3_mhcseqs.fixed_slot_to_aa["1.2"] == "-"
+    assert a3_mhcseqs.fixed_slot_to_aa["1.1"] == "-"
+    assert a3_mhcseqs.fixed_slot_to_aa["2"] == "A"
+
+
+def test_pan_class_stalk_pairing_aligns_b2m_with_alpha2_and_alpha3_with_beta2():
+    """Class I (alpha3, B2M) and Class II (alpha2, beta2) pair into homologous B2M_ALPHA2 + ALPHA3_BETA2."""
+    c1_stalk = align_stalk_to_imgt(HLA_A0201_C_ALPHA3, HUMAN_B2M_C_DOMAIN, mhc_class="I")
+    c2_stalk = align_stalk_to_imgt(HLA_DRA0101_C_ALPHA2, HLA_DRB1_0101_C_BETA2, mhc_class="II")
+
+    assert c1_stalk.b2m is c1_stalk.b2m_alpha2
+    assert c1_stalk.c_alpha3 is c1_stalk.alpha3_beta2
+    assert c2_stalk.c_alpha2 is c2_stalk.b2m_alpha2
+    assert c2_stalk.c_beta2 is c2_stalk.alpha3_beta2
+
+    assert len(c1_stalk.pan_class_fixed_seq) == 200
+    assert len(c2_stalk.pan_class_fixed_seq) == 200
+    assert len(c1_stalk.pan_class_insertion_counts) == 200
+    assert len(c2_stalk.pan_class_insertion_counts) == 200
+
+    # Shared CD8 (1AKJ) / CD4 (3T0E) D-strand & E-strand docking positions on ALPHA3_BETA2
+    shared_cd8_cd4 = ("77", "78", "79", "80", "93")
+    assert c1_stalk.alpha3_beta2 is not None
+    assert c2_stalk.alpha3_beta2 is not None
+    assert c1_stalk.alpha3_beta2.extract_positions(shared_cd8_cd4) == "TELVV"
+    assert c2_stalk.alpha3_beta2.extract_positions(shared_cd8_cd4) == "VVSTE"
+    assert set(shared_cd8_cd4).issubset(set(IMGT_C_DOMAIN_CD8_ALPHA3_SLOTS))
+    assert set(shared_cd8_cd4).issubset(set(IMGT_C_DOMAIN_CD4_BETA2_SLOTS))
+
+    assert len(c1_stalk.extract_coreceptor_docking_seq()) == len(IMGT_PAN_CLASS_CORECEPTOR_SLOTS)
+    assert len(c2_stalk.extract_coreceptor_docking_seq()) == len(IMGT_PAN_CLASS_CORECEPTOR_SLOTS)
+
+    # Keyword-based invocation gives identical result
+    c1_kw = align_stalk_to_imgt(b2m=HUMAN_B2M_C_DOMAIN, alpha3=HLA_A0201_C_ALPHA3)
+    assert c1_kw.pan_class_fixed_seq == c1_stalk.pan_class_fixed_seq
+    c2_kw = align_stalk_to_imgt(alpha2=HLA_DRA0101_C_ALPHA2, beta2=HLA_DRB1_0101_C_BETA2)
+    assert c2_kw.pan_class_fixed_seq == c2_stalk.pan_class_fixed_seq
+
+
+def test_full_402_slot_pan_class_ectodomain_alignment():
+    """align_ectodomain_to_imgt aligns all 4 domains (202 groove + 200 stalk = 402 slots)."""
+    c1_rec = EctodomainRecord(
+        allele="HLA-A*02:01",
+        mhc_class="I",
+        species="Homo sapiens",
+        species_category="human",
+        groove1=HLA_A0201_G_ALPHA1,
+        groove2=HLA_A0201_G_ALPHA2,
+        stalk1=HLA_A0201_C_ALPHA3[1:],
+        stalk2=HUMAN_B2M_C_DOMAIN,
+        stalk_source="exact",
+        stalk1_source="exact",
+        stalk2_source="exact",
+    )
+    c2_rec = EctodomainRecord(
+        allele="HLA-DRA*01:01/HLA-DRB1*01:01",
+        mhc_class="II",
+        species="Homo sapiens",
+        species_category="human",
+        groove1=HLA_DRA0101_G_ALPHA,
+        groove2=HLA_DRB1_0101_G_BETA,
+        stalk1=HLA_DRA0101_C_ALPHA2,
+        stalk2=HLA_DRB1_0101_C_BETA2,
+        stalk_source="exact",
+        stalk1_source="exact",
+        stalk2_source="exact",
+    )
+
+    c1_aln = align_ectodomain_to_imgt(c1_rec)
+    c2_aln = align_ectodomain_to_imgt(c2_rec)
+
+    f1 = c1_aln.to_pan_class_features()
+    f2 = c2_aln.to_pan_class_features()
+
+    for f in (f1, f2):
+        assert len(f["seq"]) == 402
+        assert len(f["groove_seq"]) == 202
+        assert len(f["stalk_seq"]) == 200
+        assert len(f["b2m_alpha2_seq"]) == 100
+        assert len(f["alpha3_beta2_seq"]) == 100
+        assert len(f["pocket_seq"]) == 46
+        assert len(f["insertion_counts"]) == 402
+        assert f["seq"] == f["groove_seq"] + f["stalk_seq"]
+        assert f["stalk_seq"] == f["b2m_alpha2_seq"] + f["alpha3_beta2_seq"]
+        assert f["stalk_source"] == "exact"
+
+    # Top-level package exports match
+    assert mhcseqs.align_c_domain_to_imgt is align_c_domain_to_imgt
+    assert mhcseqs.align_stalk_to_imgt is align_stalk_to_imgt
+    assert mhcseqs.align_ectodomain_to_imgt is align_ectodomain_to_imgt
+
+
+def test_all_287_curated_vertebrate_b2m_sequences_align_c23_and_c104():
+    """Real biological check across every curated jawed-vertebrate B2M in b2m_sequences.csv."""
+    table = load_b2m_table()
+    assert len(table) >= 287
+    for key, rec in table.items():
+        aln = align_c_domain_to_imgt(rec.mature_sequence, "B2M")
+        assert len(aln.fixed_seq) == 100, key
+        assert set(aln.fixed_seq).issubset(set(FIXED_FRAME_ALPHABET)), key
+        assert aln.fixed_slot_to_aa["23"] == "C", f"{key} ({rec.uniprot_accession}) missed C23"
+        assert aln.fixed_slot_to_aa["104"] == "C", f"{key} ({rec.uniprot_accession}) missed C104"
+        assert "".join(r.aa for r in aln.residues) == rec.mature_sequence.upper(), key
+
+    # Spot-check distant clades (chicken, zebrafish, Atlantic cod, nurse shark, frog)
+    for sp in ("chicken", "zebrafish", "atlantic_cod", "nurse_shark", "xenopus_laevis"):
+        rec = lookup_b2m(sp)
+        assert rec is not None
+        aln = align_c_domain_to_imgt(rec.mature_sequence, "B2M")
+        assert aln.fixed_slot_to_aa["23"] == "C"
+        assert aln.fixed_slot_to_aa["104"] == "C"
+        assert aln.fixed_slot_to_aa["41"] in ("L", "I", "V", "M", "F", "W")
+
+
+def test_cross_species_avian_and_murine_stalk_alignment():
+    """Non-human classical Class I alpha3 and Class II alpha2/beta2 align all C1-set landmarks."""
+    chicken_bla_a2 = "FVTPELALFPAEAVSLEEPNVLICYADKFWPPVATMEWRRNGAVVSEGVYDSVYYGRPDLLFRKFSYLPFVPQRGDVYSCAVRHWGAEGPVQRMWEPEV"
+    chicken_blb2_b2 = "SVEPKVRVSALQSGSLPETDRLACYVTGFYPPEIEVKWFLNGREETERVVSTDVMQNGDWTYQVLVVLETVPRRGDSYVCRVEHASLRQPISQAWEPPA"
+    mouse_kb_a3 = "SPKAHVTHHSRPEDKVTLRCWALGFYPADITLTWQLNGEELIQDMELVETRPAGDGTFQKWASVVVPLGKEQYYTCHVYHQGLPEPLTLRWEPPP"
+    mouse_b2m = lookup_b2m("mouse")
+    assert mouse_b2m is not None
+
+    c1_mouse = align_stalk_to_imgt(mouse_kb_a3, mouse_b2m.mature_sequence, mhc_class="I")
+    c2_chicken = align_stalk_to_imgt(chicken_bla_a2, chicken_blb2_b2, mhc_class="II")
+
+    for stalk in (c1_mouse, c2_chicken):
+        assert stalk.b2m_alpha2 is not None and stalk.alpha3_beta2 is not None
+        for dom in (stalk.b2m_alpha2, stalk.alpha3_beta2):
+            assert dom.fixed_slot_to_aa["23"] == "C"
+            assert dom.fixed_slot_to_aa["104"] == "C"
+            assert dom.fixed_slot_to_aa["123"] in ("W", "Y")
+            assert dom.fixed_slot_to_aa["102"] in ("Y", "F")
+
+
+def test_c_domain_truncation_and_insertion_tracking():
+    """Terminal truncations emit 'X' while internal insertions populate insertion_counts losslessly."""
+    # N- and C-terminally truncated B2M
+    trunc_b2m = HUMAN_B2M_C_DOMAIN[10:-8]
+    aln = align_c_domain_to_imgt(trunc_b2m, "B2M")
+    assert aln.is_truncated
+    assert aln.n_term_missing == 10
+    assert aln.c_term_missing == 8
+    assert aln.fixed_slot_to_aa["1.2"] == "X"
+    assert aln.fixed_slot_to_aa["127"] == "X"
+    # Structural CD-loop gap at 45.5 stays '-' even on a truncated B2M
+    assert aln.fixed_slot_to_aa["45.5"] == "-"
+    assert aln.fixed_slot_to_aa["23"] == "C"
+    assert aln.fixed_slot_to_aa["104"] == "C"
+    assert "".join(r.aa for r in aln.residues) == trunc_b2m
+
+    # Synthetic 2-aa insertion inside DE-turn of C-ALPHA3
+    idx_d = HLA_A0201_C_ALPHA3.index("GDGTFQ")
+    ins_seq = HLA_A0201_C_ALPHA3[: idx_d + 2] + "GS" + HLA_A0201_C_ALPHA3[idx_d + 2 :]
+    ins_aln = align_c_domain_to_imgt(ins_seq, "C-ALPHA3")
+    assert ins_aln.has_insertions
+    assert sum(ins_aln.insertion_counts) == 2
+    assert len(ins_aln.fixed_seq) == 100
+    assert "".join(r.aa for r in ins_aln.residues) == ins_seq
+
+
+def test_catalog_align_ectodomain_and_pan_class_features():
+    """AlleleCatalog.align_ectodomain and pan_class_ectodomain_features work end-to-end."""
+    from mhcseqs.catalog import AlleleCatalog, CatalogEntry
+
+    catalog = AlleleCatalog(
+        (
+            CatalogEntry(
+                two_field_allele="HLA-A*02:01",
+                representative_allele="HLA-A*02:01:01:01",
+                gene="A",
+                mhc_class="I",
+                chain="alpha",
+                species="Homo sapiens",
+                species_category="human",
+                species_prefix="HLA",
+                groove1=HLA_A0201_G_ALPHA1,
+                groove2=HLA_A0201_G_ALPHA2,
+                ig_domain=HLA_A0201_C_ALPHA3[1:],
+                groove_status="ok",
+                is_functional=True,
+            ),
+            CatalogEntry(
+                two_field_allele="HLA-DRA*01:01",
+                representative_allele="HLA-DRA*01:01:01:01",
+                gene="DRA",
+                mhc_class="II",
+                chain="alpha",
+                species="Homo sapiens",
+                species_category="human",
+                species_prefix="HLA",
+                groove1=HLA_DRA0101_G_ALPHA,
+                ig_domain=HLA_DRA0101_C_ALPHA2,
+                groove_status="ok",
+                is_functional=True,
+            ),
+            CatalogEntry(
+                two_field_allele="HLA-DRB1*01:01",
+                representative_allele="HLA-DRB1*01:01:01:01",
+                gene="DRB1",
+                mhc_class="II",
+                chain="beta",
+                species="Homo sapiens",
+                species_category="human",
+                species_prefix="HLA",
+                groove2=HLA_DRB1_0101_G_BETA,
+                ig_domain=HLA_DRB1_0101_C_BETA2,
+                groove_status="ok",
+                is_functional=True,
+            ),
+        )
+    )
+    f1 = catalog.pan_class_ectodomain_features("HLA-A*02:01")
+    f2 = catalog.pan_class_ectodomain_features("HLA-DRB1*01:01")
+    assert f1["mhc_class"] == "I" and len(f1["seq"]) == 402
+    assert f2["mhc_class"] == "II" and len(f2["seq"]) == 402
+    assert f1["b2m_alpha2_seq"][IMGT_C_DOMAIN_SLOTS.index("23")] == "C"
+    assert f2["b2m_alpha2_seq"][IMGT_C_DOMAIN_SLOTS.index("23")] == "C"
+    assert f1["alpha3_beta2_seq"][IMGT_C_DOMAIN_SLOTS.index("104")] == "C"
+    assert f2["alpha3_beta2_seq"][IMGT_C_DOMAIN_SLOTS.index("104")] == "C"

@@ -897,6 +897,21 @@ def test_cli_ectodomain_formats_and_errors(capsys, tmp_path, monkeypatch):
     assert fasta_headers[0].startswith(">HLA-A*02:01|groove1 ")
     assert fasta_headers[3].startswith(">HLA-A*02:01|stalk2 ")
 
+    # --align emits 402-slot pan-class IMGT ectodomain alignment (202 groove + 200 stalk)
+    main(["ectodomain", "HLA-A*02:01", "--output-dir", str(tmp_path), "--align", "--format", "json"])
+    aligned_payload = json.loads(capsys.readouterr().out)
+    pc = aligned_payload["pan_class_imgt"]
+    assert len(pc["ectodomain_seq"]) == 402
+    assert len(pc["groove_seq"]) == 202
+    assert len(pc["b2m_alpha2_seq"]) == 100
+    assert len(pc["alpha3_beta2_seq"]) == 100
+    assert len(pc["pocket_seq"]) == 46
+
+    main(["ectodomain", "HLA-A*02:01", "--output-dir", str(tmp_path), "--align", "--format", "fasta"])
+    aligned_fasta = capsys.readouterr().out
+    assert ">HLA-A*02:01|B2M_ALPHA2 " in aligned_fasta
+    assert ">HLA-A*02:01|ALPHA3_BETA2 " in aligned_fasta
+
     with pytest.raises(SystemExit) as exc_info:
         main(["ectodomain", "HLA-B*07:02", "--output-dir", str(tmp_path)])
     assert exc_info.value.code == 1
@@ -914,6 +929,11 @@ def test_cli_b2m_lookup_and_list(capsys, tmp_path):
     assert payload["species"] == "Homo sapiens"
     assert payload["uniprot_accession"] == "P61769"
     assert payload["mature_sequence"].startswith("IQRTPKIQVY")
+
+    main(["b2m", "HLA", "--align", "--format", "json"])
+    aligned_b2m = json.loads(capsys.readouterr().out)
+    assert len(aligned_b2m["imgt_c_domain_seq"]) == 100
+    assert aligned_b2m["imgt_c_domain_role"] == "B2M_ALPHA2"
 
     main(["b2m", "Scyliorhinus canicula", "--genus-fallback", "--format", "fasta"])
     fasta = capsys.readouterr().out

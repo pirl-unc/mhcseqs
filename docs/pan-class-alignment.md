@@ -81,3 +81,57 @@ f2 = c2.to_pan_class_features()
 assert len(f2["seq"]) == 202
 assert len(f2["pocket_seq"]) == 46
 ```
+
+## Pan-Class IMGT C-DOMAIN Stalk and 402-Slot Ectodomain Alignment
+
+Starting in `v2.53.0`, `mhcseqs.imgt_c_domain` extends the pan-class alignment
+to all four immunoglobulin C1-set stalk domains (`B2M`, `C-ALPHA2`, `C-ALPHA3`,
+`C-BETA2`) using the official IMGT C-LIKE-DOMAIN unique numbering
+([Lefranc et al. 2005](https://pubmed.ncbi.nlm.nih.gov/15572068/)) verified via
+4-way 3D Kabsch Cα superposition of PDB `1HHK` (HLA-A\*02:01 α3 + human B2M)
+against `1DLH` (HLA-DRA\*01:01 α2 + HLA-DRB1\*01:01 β2), `1JK8`, and `3LQZ`
+(**1.38–1.57 Å** core Cα RMSD across 85–86 residues).
+
+Across MHC Class I and Class II, the two stalk C1-set domains pair by
+structural and coreceptor-docking homology rather than chain order:
+
+| Pan-Class Stalk Role | Class I Domain | Class II Domain | Structural / Functional Role |
+|---|---|---|---|
+| `B2M_ALPHA2` (100 slots) | `B2M` | `C-ALPHA2` | Groove-floor support partner C1-set domain |
+| `ALPHA3_BETA2` (100 slots) | `C-ALPHA3` | `C-BETA2` | Coreceptor-docking C1-set domain (CD8 on α3, CD4 on β2) |
+
+Key structural invariants on the 100-slot `IMGT_C_DOMAIN_SLOTS` frame (zero dead
+columns, `'-'` = structural gap vs `'X'` = terminal truncation):
+
+- **Conserved core landmarks:** `1st-CYS 23` (B-strand), `CONSERVED-TRP 41`
+  (`W` in α3/α2/β2, hydrophobic `L/I/V/M` in B2M), `CD-GLY 45`, `DE-ASP 85.2`,
+  `E-PHE 86`, `F-TYR 102`, `2nd-CYS 104`, `FG-VAL 106`, `FG-HIS 108`,
+  `G-PRO 118`, and `G-TRP 123`.
+- **Class-defining structural gaps:** `C-ALPHA3` carries a 2-aa shorter AB-turn
+  (`'-'` at `15–16`), and `B2M` carries a 1-aa shorter CD-strand (`'-'` at
+  `45.5`, the exact `Q226` CD8 contact residue in `HLA-A*02:01`).
+- **Shared CD8 / CD4 docking patch (`1AKJ` & `3T0E`):** On `ALPHA3_BETA2`, five
+  atomic contact residues (`77, 78, 79, 80, 93` on strands D and E) are shared
+  directly between CD8 on Class I α3 and CD4 on Class II β2, exported via
+  `IMGT_PAN_CLASS_CORECEPTOR_SLOTS`.
+- **Audit across 31,151 functional vertebrate stalk domains:** `C23`+`C104`
+  alignment accuracy is **100.00%** on all 287 curated vertebrate B2Ms and
+  **100.00%** on all intact classical IMGT/HLA and IPD-MHC stalk domains
+  (99.88% `C-ALPHA3`, 99.53% `C-ALPHA2`, 99.97% `C-BETA2` across all catalog
+  entries including non-classical/Class Ic alleles with mutated cysteines such
+  as `Eqca-17*002:02` `C104W` and `BoLA-MIC1*001:01` `C23G`).
+
+```python
+import mhcseqs
+
+catalog = mhcseqs.load_catalog()
+
+# Full 402-slot 4-domain pan-class ectodomain (202 groove + 100 B2M_ALPHA2 + 100 ALPHA3_BETA2)
+f1 = catalog.pan_class_ectodomain_features("HLA-A*02:01")
+f2 = catalog.pan_class_ectodomain_features("HLA-DRB1*01:01")  # auto-pairs with DRA*01:01
+assert len(f1["seq"]) == 402 and len(f2["seq"]) == 402
+
+# Standalone B2M vs MHC-II alpha2 alignment on the same 100-slot C-DOMAIN grid
+b2m_aln = mhcseqs.align_c_domain_to_imgt(mhcseqs.get_b2m_sequence("human"), "B2M")
+assert len(b2m_aln.fixed_seq) == 100
+```

@@ -1,6 +1,6 @@
 # mhcseqs Technical Report
 
-**Package version:** `2.52.0`
+**Package version:** `2.53.0`
 **Last updated:** `2026-12-11`
 **Repository:** [pirl-unc/mhcseqs](https://github.com/pirl-unc/mhcseqs)
 
@@ -122,6 +122,27 @@ representations:
 4. **46-slot pocket union** (`extract_pan_class_pocket_seq()`): exact union of
    NetMHCpan (34 positions) and NetMHCIIpan (34 positions) contact residues for
    joint Class I / Class II models.
+
+### 4.1 Pan-class IMGT C-DOMAIN stalk and 402-slot ectodomain alignment
+
+Starting in `v2.53.0`, `mhcseqs.imgt_c_domain` aligns all four immunoglobulin
+C1-set stalk domains (`B2M`, `C-ALPHA2`, `C-ALPHA3`, `C-BETA2`) onto a unified
+100-slot IMGT C-LIKE-DOMAIN frame (Lefranc et al., *Dev Comp Immunol*
+2005;29:185–203, PMID `15572068`), verified via 4-way 3D Kabsch superposition
+of PDB `1HHK` (`alpha3`, `B2M`) against `1DLH` (`alpha2`, `beta2`), `1JK8`, and
+`3LQZ` (1.38–1.57 Å core Cα RMSD across 85–86 residues):
+
+- **`B2M_ALPHA2` (100 slots):** aligns Class I `B2M` directly onto Class II
+  `C-ALPHA2` (with `B2M`'s 1-aa shorter CD-strand encoded as `'-'` at `45.5`).
+- **`ALPHA3_BETA2` (100 slots):** aligns Class I `C-ALPHA3` directly onto Class
+  II `C-BETA2` (with `C-ALPHA3`'s 2-aa shorter AB-turn encoded as `'-'` at
+  `15–16`), aligning five shared atomic coreceptor contact positions
+  (`77, 78, 79, 80, 93`, verified on `1AKJ` CD8 and `3T0E` CD4) column-for-column.
+- **`IMGT_PAN_CLASS_ECTODOMAIN_SLOTS` (402 slots):** concatenates the 202-slot
+  pan-class groove (`HALF1` + `HALF2`) with the 200-slot pan-class stalk
+  (`B2M_ALPHA2` + `ALPHA3_BETA2`), audited across 31,151 functional vertebrate
+  stalk domains (100.00% `C23`+`C104` on all 287 curated B2Ms and all intact
+  classical IMGT/HLA and IPD-MHC stalk domains).
 
 ---
 

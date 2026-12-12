@@ -221,6 +221,15 @@ IMGT G-DOMAIN numbering and multi-clade structural profile Class I, Class II, an
 - `mature_to_imgt(mature_pos, mhc_class="I", chain="")` / `imgt_to_mature(domain, imgt_pos)` — canonical fixed-reference coordinate converters
 - `structural_element(imgt_pos)` — structural element lookup (`A-STRAND`, `HELIX`, etc.)
 
+### `mhcseqs.imgt_c_domain`
+
+IMGT C-LIKE-DOMAIN unique numbering and pan-class stalk / 4-domain ectodomain alignment (Lefranc et al. 2005, PMID 15572068).
+
+- `align_c_domain_to_imgt(seq, domain)` — align a single `C-ALPHA3`, `B2M`, `C-ALPHA2`, or `C-BETA2` sequence onto the unified 100-slot `IMGT_C_DOMAIN_SLOTS` frame (`CDomainAlignment`)
+- `align_stalk_to_imgt(stalk1_or_record, stalk2=None, *, mhc_class=None, b2m=None, alpha3=None, alpha2=None, beta2=None)` — align both stalk C1-set domains into the 200-slot `IMGT_PAN_CLASS_STALK_SLOTS` frame pairing `B2M_ALPHA2` (`B2M` <-> `C-ALPHA2`) and `ALPHA3_BETA2` (`C-ALPHA3` <-> `C-BETA2`) (`StalkAlignment`)
+- `align_ectodomain_to_imgt(record_or_groove1, groove2=None, stalk1=None, stalk2=None, *, mhc_class=None)` — align all four ectodomain domains into the unified 402-slot `IMGT_PAN_CLASS_ECTODOMAIN_SLOTS` frame (202 groove + 200 stalk) (`EctodomainAlignment`); also exposed as `AlleleCatalog.align_ectodomain(...)` and `AlleleCatalog.pan_class_ectodomain_features(...)`
+- `IMGT_C_DOMAIN_SLOTS`, `IMGT_PAN_CLASS_B2M_ALPHA2_SLOTS`, `IMGT_PAN_CLASS_ALPHA3_BETA2_SLOTS`, `IMGT_PAN_CLASS_STALK_SLOTS`, `IMGT_PAN_CLASS_ECTODOMAIN_SLOTS`, `IMGT_PAN_CLASS_CORECEPTOR_SLOTS`, `c_domain_structural_element`
+
 ### `mhcseqs.ectodomain`
 
 Uniform four-domain MHC ectodomain assembly with opt-in stalk completion and chimeric overrides.

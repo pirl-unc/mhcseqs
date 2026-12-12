@@ -54,6 +54,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "validate_catalog": (".catalog", "validate_catalog"),
     "list_coreceptors": (".coreceptors", "list_coreceptors"),
     "resolve_coreceptor": (".coreceptors", "resolve_coreceptor"),
+    "align_c_domain_to_imgt": (".imgt_c_domain", "align_c_domain_to_imgt"),
+    "align_ectodomain_to_imgt": (".imgt_c_domain", "align_ectodomain_to_imgt"),
     "FULL_SEQS_CSV": (".datafiles", "FULL_SEQS_CSV"),
     "MERGE_REPORT": (".datafiles", "MERGE_REPORT"),
     "RAW_CSV": (".datafiles", "RAW_CSV"),
@@ -200,8 +202,48 @@ def write_cli_output(rendered: str, output_path: Path | None) -> None:
         sys.stdout.write(rendered)
 
 
-def format_ectodomain_result(rec: Any, fmt: str = "text") -> str:
-    """Format a resolved :class:`EctodomainRecord` in text, JSON, or FASTA."""
+def format_ectodomain_result(rec: Any, fmt: str = "text", *, alignment: Any = None) -> str:
+    """Format a resolved :class:`EctodomainRecord` (optionally with pan-class IMGT alignment)."""
+    if alignment is not None:
+        feats = alignment.to_pan_class_features()
+        if fmt == "json":
+            payload = {
+                **rec.to_dict(),
+                "pan_class_imgt": {
+                    "groove_seq": feats["groove_seq"],
+                    "b2m_alpha2_seq": feats["b2m_alpha2_seq"],
+                    "alpha3_beta2_seq": feats["alpha3_beta2_seq"],
+                    "stalk_seq": feats["stalk_seq"],
+                    "ectodomain_seq": feats["seq"],
+                    "pocket_seq": feats["pocket_seq"],
+                    "coreceptor_seq": feats["coreceptor_seq"],
+                    "insertion_counts": list(feats["insertion_counts"]),
+                },
+            }
+            return json.dumps(payload, indent=2) + "\n"
+        if fmt == "fasta":
+            allele_id = rec.allele.replace(" ", "_")
+            g_seq = feats["groove_seq"]
+            entries = (
+                ("HALF1", g_seq[:100]),
+                ("HALF2", g_seq[100:]),
+                ("B2M_ALPHA2", feats["b2m_alpha2_seq"]),
+                ("ALPHA3_BETA2", feats["alpha3_beta2_seq"]),
+            )
+            lines = [f">{allele_id}|{role} class={rec.mhc_class} frame=pan_class_imgt len={len(seq)}\n{seq}" for role, seq in entries]
+            return "\n".join(lines) + "\n"
+        if fmt == "text":
+            base = format_ectodomain_result(rec, fmt="text", alignment=None).rstrip("\n")
+            extra = [
+                f"pan_class_groove ({len(feats['groove_seq'])} slots): {feats['groove_seq']}",
+                f"pan_class_b2m_alpha2 ({len(feats['b2m_alpha2_seq'])} slots): {feats['b2m_alpha2_seq']}",
+                f"pan_class_alpha3_beta2 ({len(feats['alpha3_beta2_seq'])} slots): {feats['alpha3_beta2_seq']}",
+                f"pan_class_pocket ({len(feats['pocket_seq'])} slots): {feats['pocket_seq']}",
+                f"pan_class_coreceptor ({len(feats['coreceptor_seq'])} slots): {feats['coreceptor_seq']}",
+            ]
+            return base + "\n" + "\n".join(extra) + "\n"
+        raise ValueError(f"Unsupported ectodomain format: {fmt!r}")
+
     if fmt == "json":
         return json.dumps(rec.to_dict(), indent=2) + "\n"
 
@@ -253,7 +295,7 @@ def format_ectodomain_result(rec: Any, fmt: str = "text") -> str:
     raise ValueError(f"Unsupported ectodomain format: {fmt!r}")
 
 
-def format_b2m_record(rec: Any, *, fmt: str = "text", full: bool = False) -> str:
+def format_b2m_record(rec: Any, *, fmt: str = "text", full: bool = False, alignment: Any = None) -> str:
     """Format a single :class:`B2MRecord` in text, JSON, or FASTA."""
     payload = {
         "allele": rec.allele,
@@ -270,9 +312,18 @@ def format_b2m_record(rec: Any, *, fmt: str = "text", full: bool = False) -> str
         "mature_sequence": rec.mature_sequence,
         "sequence": rec.sequence,
     }
+    if alignment is not None:
+        payload["imgt_c_domain_seq"] = alignment.fixed_seq
+        payload["imgt_c_domain_a3m"] = alignment.a3m_seq
+        payload["imgt_c_domain_role"] = alignment.pan_class_role
     if fmt == "json":
         return json.dumps(payload, indent=2) + "\n"
     if fmt == "fasta":
+        if alignment is not None:
+            return (
+                f">{rec.allele}|{rec.uniprot_accession}|B2M_ALPHA2 "
+                f"species={rec.species.replace(' ', '_')} frame=imgt_c_domain len={len(alignment.fixed_seq)}\n{alignment.fixed_seq}\n"
+            )
         seq = rec.sequence if full else rec.mature_sequence
         region = "precursor" if full else "mature"
         return (
@@ -291,6 +342,8 @@ def format_b2m_record(rec: Any, *, fmt: str = "text", full: bool = False) -> str
             f"mature_sequence ({len(rec.mature_sequence)} aa): {rec.mature_sequence}",
             f"sequence ({len(rec.sequence)} aa): {rec.sequence}",
         ]
+        if alignment is not None:
+            lines.append(f"imgt_c_domain_b2m_alpha2 ({len(alignment.fixed_seq)} slots): {alignment.fixed_seq}")
         return "\n".join(lines) + "\n"
     raise ValueError(f"Unsupported b2m format: {fmt!r}")
 
@@ -468,7 +521,8 @@ def cmd_ectodomain(args):
         print(f"error: {msg}", file=sys.stderr)
         sys.exit(1)
 
-    rendered = format_ectodomain_result(rec, fmt=args.format)
+    alignment = _resolve("align_ectodomain_to_imgt")(rec) if getattr(args, "align", False) else None
+    rendered = format_ectodomain_result(rec, fmt=args.format, alignment=alignment)
     write_cli_output(rendered, args.output)
 
 
@@ -493,7 +547,8 @@ def cmd_b2m(args):
         print(f"No curated B2M entry found for '{args.species}'{hint}", file=sys.stderr)
         sys.exit(1)
 
-    rendered = format_b2m_record(rec, fmt=args.format, full=args.full)
+    alignment = _resolve("align_c_domain_to_imgt")(rec.mature_sequence, "B2M") if getattr(args, "align", False) else None
+    rendered = format_b2m_record(rec, fmt=args.format, full=args.full, alignment=alignment)
     write_cli_output(rendered, args.output)
 
 
@@ -1246,6 +1301,11 @@ def build_parser() -> tuple[HelpArgumentParser, HelpArgumentParser]:
         help="Directory searched first for mhc-full-seqs.csv",
     )
     ecto_parser.add_argument(
+        "--align",
+        action="store_true",
+        help="Include 402-slot pan-class IMGT ectodomain alignment (202 groove + 200 C-DOMAIN stalk)",
+    )
+    ecto_parser.add_argument(
         "--format",
         choices=RECORD_FORMATS,
         default="text",
@@ -1290,6 +1350,11 @@ def build_parser() -> tuple[HelpArgumentParser, HelpArgumentParser]:
         "--category",
         default=None,
         help="Filter --list output by species_category (e.g. human, murine, fish)",
+    )
+    b2m_parser.add_argument(
+        "--align",
+        action="store_true",
+        help="Include 100-slot IMGT C-DOMAIN alignment (aligned with MHC-II alpha2)",
     )
     b2m_parser.add_argument(
         "--format",
