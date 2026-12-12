@@ -42,32 +42,42 @@ print("mature starts at", r.mature_start)
 print("groove1", r.groove1)
 print("architecture", r.domain_architecture)
 
-# Fast cached O(1) catalog index for batch lookup, filtering, and pan-class alignment
+# Fast cached O(1) catalog index for batch lookup, ectodomain assembly, and pan-class alignment
 catalog = mhcseqs.load_catalog()
 hits = catalog.lookup_many(["HLA-A*02:01", "FLA-E*003:01", "B3F369"])
 feats = catalog.pan_class_features("HLA-DRB1*01:01")  # auto-pairs with DRA*01:01
+
+# Uniform 4-domain ectodomain (groove1, groove2, stalk1, stalk2) with stalk provenance
+ecto = catalog.resolve_ectodomain("HLA-A*02:01")  # (alpha1, alpha2, alpha3, mature B2M)
+
+# Curated vertebrate B2M (287 species) and MHC-docking coreceptors (447 entries, 155 species)
+b2m = mhcseqs.lookup_b2m("Sus sp.")               # -> Sus scrofa mature B2M
+cd8 = mhcseqs.resolve_coreceptor("human_CD8ab")   # -> (CD8A, CD8B) mature ectodomains
 ```
 
 ```
-HomoSapiens-A*02:01 human I alpha
+HLA-A*02:01 human I alpha
 mature starts at 24
 groove1 GSHSMRYFFTSVSRPGRGEPRFIAVGYVDDTQFVRFDSDAASQRMEPRAPWIEQEGPEYWDGETRKVKAHSQTHRVDLGTLRGYYNQSEA
-architecture signal_peptide>g_alpha1>g_alpha2>c1_alpha3>tail_linker>transmembrane>cytoplasmic_tail
+architecture signal_peptide|g_alpha1|g_alpha2|c1_alpha3|tail_linker|transmembrane|cytoplasmic_tail
 ```
 
-`lookup` also takes IEDB-style mutations
-(`mhcseqs.lookup("HLA-A*02:01", mutations=["K66A", "D77S"])`), and
-`load_sequences_dataframe()` / `load_sequences_dict()` load the whole build at
-once. See the [Python API guide](https://pirl-unc.github.io/mhcseqs/python-api/).
+`lookup` and `resolve_ectodomain` accept explicit mutations (`mutations=["K66A", "D77S"]`)
+or inline mutant strings (`"HLA-B*08:01 E76C"`), and `load_sequences_dataframe()` /
+`load_sequences_dict()` load the whole build at once. See the
+[Python API guide](https://pirl-unc.github.io/mhcseqs/python-api/).
 
 ## Command line
 
 ```bash
-mhcseqs data install catalog       # download prebuilt release CSVs (fast)
-mhcseqs build                      # or build CSVs locally from IMGT/IPD FASTAs
-mhcseqs lookup "HLA-A*02:01"       # print one allele's record
-mhcseqs data list                  # cached downloads and built CSVs
-mhcseqs data install mhc-proteins  # versioned UniProt record dataset
+mhcseqs data install catalog                  # download prebuilt release CSVs
+mhcseqs build                                 # or build CSVs locally from IMGT/IPD FASTAs
+mhcseqs lookup "HLA-A*02:01"                  # print one allele's record
+mhcseqs ectodomain "HLA-A*02:01"              # resolve 4-domain ectodomain (groove1/2 + stalk1/2)
+mhcseqs b2m "Sus sp."                         # look up curated vertebrate B2M (offline)
+mhcseqs coreceptor "human_CD8ab"              # look up curated coreceptor/NK ectodomains (offline)
+mhcseqs data list                             # cached downloads and built CSVs
+mhcseqs data install mhc-proteins             # versioned UniProt record dataset
 ```
 
 `mhcseqs <command> --help` lists every option; the
@@ -90,11 +100,12 @@ eval "$(register-python-argcomplete mhcseqs)"
 
 Full documentation: [pirl-unc.github.io/mhcseqs](https://pirl-unc.github.io/mhcseqs/).
 
-- [Command line](https://pirl-unc.github.io/mhcseqs/cli/): `build`, `lookup`, and the `data` subcommands
-- [Python API](https://pirl-unc.github.io/mhcseqs/python-api/): `AlleleRecord` fields, `AlleleCatalog`, Class II pair & pan-class helpers, allele and species utilities, module reference
+- [Command line](https://pirl-unc.github.io/mhcseqs/cli/): `build`, `lookup`, `ectodomain`, `b2m`, `coreceptor`, and the `data` subcommands
+- [Python API](https://pirl-unc.github.io/mhcseqs/python-api/): `AlleleRecord`, `AlleleCatalog`, 4-domain `EctodomainRecord`, `B2MRecord`, `CoreceptorComplex`, pan-class IMGT helpers, and module reference
 - [Structural decomposition](https://pirl-unc.github.io/mhcseqs/parsing/): the domain grammar, how the alignment-free parser scores a decomposition, groove status codes, literature basis
 - [Pan-class IMGT alignment](https://pirl-unc.github.io/mhcseqs/pan-class-alignment/): unified 202-slot MHC-I / MHC-II IMGT coordinates, 46-slot NetMHCpan/NetMHCIIpan pocket union, insertion counts, and joint predictor design
-- [Datasets and columns](https://pirl-unc.github.io/mhcseqs/data/): what a build contains, column meanings, and the versioned `mhc-proteins` record layer
+- [Datasets and columns](https://pirl-unc.github.io/mhcseqs/data/): catalog columns, curated B2M and coreceptor tables, and the versioned `mhc-proteins` record layer
+- [Living Technical Report](https://pirl-unc.github.io/mhcseqs/technical-report/): up-to-date architecture, curation methods, quality-control invariants, and validation benchmarks (and the frozen November 2026 [whitepaper snapshot](https://pirl-unc.github.io/mhcseqs/whitepaper/))
 
 ## Development
 

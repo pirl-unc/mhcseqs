@@ -148,6 +148,58 @@ evidence. See the [prefix audit](https://github.com/pirl-unc/mhcseqs/blob/main/d
 The audit includes a versioned UniProtKB/UniSave provenance snapshot for all
 239 records behind the 21 historical pairs that previously lacked raw inputs.
 
+## Curated reference tables bundled with the package
+
+In addition to the built MHC catalog CSVs, the `mhcseqs` package ships curated
+offline CSV tables that power `resolve_ectodomain`, `lookup_b2m`, and
+`resolve_coreceptor`.
+
+### `b2m_sequences.csv` (287 species)
+
+Curated vertebrate beta-2-microglobulin (B2M) precursors and signal-peptide
+cleavage coordinates verified against UniProtKB 2026_04 across all nine MHC
+species categories (1 human, 9 NHP, 2 murine, 5 ungulate, 3 carnivore, 16 other
+mammal, 160 bird, 68 fish including cartilaginous fish, and 23 reptile /
+amphibian / other vertebrate species). Used by `mhcseqs.lookup_b2m()` and by
+`resolve_ectodomain()` to supply `stalk2` for MHC Class I complexes.
+
+### `coreceptor_sequences.csv` (447 entries, 155 species)
+
+Curated UniProt mature extracellular ectodomains for MHC-docking adaptive
+coreceptors and innate receptors across 155 jawed-vertebrate species (42
+Swiss-Prot reviewed and 405 TrEMBL entries; 378 Type I and 69 Type II
+transmembrane topologies):
+
+| Receptor | Entries | Topology | Lineage scope |
+|---|---:|---|---|
+| `CD8A` | 111 | Type I | Jawed vertebrates |
+| `CD8B` | 73 | Type I | Jawed vertebrates |
+| `CD4` | 97 | Type I | Jawed vertebrates (absent in Gadiformes) |
+| `LAG3` | 90 | Type I | Jawed vertebrates |
+| `KLRD1` (CD94) | 49 | Type II | Eutherian mammals |
+| `KLRC1` (NKG2A) | 10 | Type II | Eutherian mammals |
+| `KLRC2` (NKG2C) | 10 | Type II | Eutherian mammals |
+| `LILRB1` (ILT2) | 3 | Type I | Primates |
+| `KIR3DL1` | 2 | Type I | Primates |
+| `KIR3DS1` | 2 | Type I | Primates |
+
+Every entry is audited for ectodomain boundary consistency (signal cleavage to
+transmembrane start for Type I; transmembrane end to C-terminus for Type II),
+absence of ambiguous `X` residues, all-vs-all BLOSUM62 nearest-neighbor
+orthology, and receptor-specific signaling invariants (short N-terminal stem on
+`KLRD1`, cytoplasmic ITIM on inhibitory `KLRC1`, activating TM basic residue
+without ITIM on `KLRC2`, and long vs short cytoplasmic tails on `KIR3DL1` vs
+`KIR3DS1`).
+
+### `curated_genbank_sequences.csv`
+
+Ten full-length GenBank and UniProt reference overrides for alleles where
+upstream IPD-MHC submissions are truncated or carry an exon-3 deletion,
+including full-length UniProt replacements for `BoLA-DRB3*001:01` (`Q8MHP0`,
+replacing the 183-aa IPD entry `BOLA03100` which lacks 35 residues of exon 3),
+`BoLA-DRB3*002:01` (`A0A873AHY0`), `BoLA-DRB3*011:01` (`A0A8T9EEP0`),
+`BoLA-DRB3*012:01` (`Q9TVC5`), and `DLA-88*501:01` (`A0A6S4Q314`).
+
 ## Full UniProt protein records
 
 The independently versioned `mhc-proteins` dataset preserves all 55,719

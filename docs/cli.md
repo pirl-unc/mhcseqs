@@ -1,14 +1,18 @@
 # Command line
 
-`mhcseqs` is one executable with three subcommands: `build` downloads the
-sources and writes the CSVs, `lookup` reads one allele back out of them, and
-`data` manages the cache and the versioned datasets. Run
-`mhcseqs <command> --help` for every option.
+`mhcseqs` is one executable with six subcommands: `build` downloads the
+sources and writes the CSVs, `lookup` reads one allele back out of them,
+`ectodomain` assembles uniform 4-domain MHC ectodomains, `b2m` and `coreceptor`
+query the bundled vertebrate reference tables offline, and `data` manages the
+cache and versioned datasets. Run `mhcseqs <command> --help` for every option.
 
 | Command | Does |
 |---|---|
 | `mhcseqs build` | Download sources and build CSVs |
 | `mhcseqs lookup` | Look up an allele from built CSVs |
+| `mhcseqs ectodomain` | Resolve a 4-domain MHC ectodomain `(groove1, groove2, stalk1, stalk2)` |
+| `mhcseqs b2m` | Look up curated vertebrate beta-2-microglobulin (B2M) reference sequences |
+| `mhcseqs coreceptor` | Look up curated MHC-docking coreceptor and innate-receptor ectodomains |
 | `mhcseqs data list` | List cached source and built data files |
 | `mhcseqs data install` | Install prebuilt catalog CSVs or an immutable versioned dataset |
 | `mhcseqs data path` | Print the path to an installed catalog or versioned dataset |
@@ -50,6 +54,75 @@ report an error on `stderr` and exit with status 1.
 `--output-dir` (when explicitly given), then the resolved `mhcseqs` data
 directory (`$MHCSEQS_DATA` or the `datacache` cache dir). Non-human alleles
 work the same way: `mhcseqs lookup "Mamu-A1*001:01"`.
+
+## Resolve a 4-domain MHC ectodomain
+
+`mhcseqs ectodomain` returns the four ectodomain segments `(groove1, groove2,
+stalk1, stalk2)` for any MHC Class I allele (`alpha1, alpha2, alpha3, mature
+B2M`) or MHC Class II heterodimer (`alpha1, beta1, alpha2, beta2`), along with
+per-domain provenance (`exact`, `wt_parent`, `gene_consensus`,
+`species_consensus`, `genus_fallback`, `override`, or `missing`).
+
+```bash
+# Class I heavy chain + mature species-matched B2M
+mhcseqs ectodomain "HLA-A*02:01"
+
+# Class II pair (or single DRB allele, auto-paired with DRA*01:01)
+mhcseqs ectodomain "HLA-DQA1*01:02/DQB1*06:02" --format json
+mhcseqs ectodomain "HLA-DRB1*01:01" --format fasta -o drb1_ecto.fasta
+
+# Opt-in stalk completion for exon-2/3-only sequences or groove mutants
+mhcseqs ectodomain "BoLA-1*009:01" --stalk-fallback gene_consensus
+mhcseqs ectodomain "HLA-B*08:01 E76C" --stalk-fallback wt_parent
+
+# Chimeric AAD transgene (HLA-A*02:01 groove + H2-Dd alpha3 + mouse B2M)
+mhcseqs ectodomain "HLA-A*02:01" --stalk1 "H2-D*d" --b2m-species mouse
+```
+
+Supported `--format` values are `text` (default), `json`, and `fasta`. Pass
+`--mutations K66A D77S` for explicit point mutations, `--no-default-dra` to
+require an explicit Class II alpha chain, and `--no-b2m-genus-fallback` to
+require an exact species match in `b2m_sequences.csv`.
+
+## Look up vertebrate B2M sequences
+
+`mhcseqs b2m` queries the bundled 287-species beta-2-microglobulin table
+directly without downloading or building the MHC catalog. It normalizes genus
+labels (`Sus sp.`, `Bos sp.`, `Canis sp.`), UniProt parenthetical names,
+`mhcgnomes` MHC prefixes (`HLA`, `H2`, `BoLA`, `SLA`, `DLA`, `Mamu`), and
+common names.
+
+```bash
+mhcseqs b2m "Sus sp."
+mhcseqs b2m "HLA" --format json
+mhcseqs b2m "Scyliorhinus canicula" --genus-fallback --format fasta
+mhcseqs b2m --list --category fish
+```
+
+By default FASTA output emits the mature signal-stripped sequence; pass
+`--full` to emit the full precursor.
+
+## Look up coreceptor and innate-receptor ectodomains
+
+`mhcseqs coreceptor` queries the bundled 447-entry, 155-species reference table
+of mature extracellular ectodomains for T-cell coreceptors (`CD8A`, `CD8B`,
+`CD8ab`, `CD8aa`, `CD4`, `LAG3`), NK C-type lectin heterodimers (`CD94`/`KLRD1`,
+`NKG2A`/`KLRC1`, `NKG2C`/`KLRC2`, `NKG2A_CD94`, `NKG2C_CD94`), and primate
+Ig-superfamily MHC-I receptors (`KIR3DL1`, `KIR3DS1`, `LILRB1`).
+
+```bash
+mhcseqs coreceptor "human_CD8ab"
+mhcseqs coreceptor "human_NKG2A_CD94" --format fasta
+mhcseqs coreceptor CD8ab --species "Acrocephalus schoenobaenus" --fallback clade --format json
+mhcseqs coreceptor --list --species human
+mhcseqs coreceptor --list --receptor KLRD1
+```
+
+Taxonomic fallback is strictly opt-in (`--fallback exact` by default, or
+`--fallback genus` / `--fallback clade`) and enforces lineage-restricted
+orthology guardrails: Gadiformes lack `CD4`, non-primates lack `KIR3DL1`/
+`KIR3DS1`/`LILRB1`, and non-eutherians (including birds, fish, monotremes, and
+marsupials) lack canonical `CD94`/`NKG2A`/`NKG2C` orthologs.
 
 ## Inspect and manage cached data
 

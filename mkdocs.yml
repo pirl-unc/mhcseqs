@@ -17,7 +17,8 @@ nav:
   - Structural Decomposition: parsing.md
   - Pan-Class IMGT Alignment: pan-class-alignment.md
   - Datasets and Columns: data.md
-  - MHC Groove Whitepaper: whitepaper.md
+  - Technical Report: technical-report.md
+  - MHC Groove Whitepaper (v2.41.0): whitepaper.md
 
 markdown_extensions:
   - tables

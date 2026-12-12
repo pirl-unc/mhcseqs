@@ -246,11 +246,18 @@ def test_coreceptor_fallback_enforces_orthology_guardrails():
     with pytest.raises(KeyError):
         resolve_coreceptor("chicken_LILRB1", fallback=True)
 
-    # CD94 / NKG2A / NKG2C are mammalian-restricted
+    # CD94 / NKG2A / NKG2C are eutherian-mammal-restricted (excluded in non-mammals,
+    # monotremes, and marsupials; Belov et al. 2007, Wong et al. 2009)
     with pytest.raises(KeyError):
         resolve_coreceptor("chicken_NKG2A_CD94", fallback=True)
     with pytest.raises(KeyError):
         resolve_coreceptor("zebrafish_CD94", fallback=True)
+    with pytest.raises(KeyError):
+        resolve_coreceptor("KLRD1", species="Ornithorhynchus anatinus", fallback=True)
+    with pytest.raises(KeyError):
+        resolve_coreceptor("NKG2A_CD94", species="Monodelphis domestica", fallback=True)
+    with pytest.raises(KeyError):
+        resolve_coreceptor("KLRD1", species="Sarcophilus harrisii", fallback="clade")
 
     # Invalid fallback mode raises ValueError
     with pytest.raises(ValueError, match="Unsupported coreceptor fallback"):

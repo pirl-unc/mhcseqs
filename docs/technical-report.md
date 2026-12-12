@@ -1,0 +1,278 @@
+# mhcseqs Technical Report
+
+**Package version:** `2.52.0`
+**Last updated:** `2026-12-11`
+**Repository:** [pirl-unc/mhcseqs](https://github.com/pirl-unc/mhcseqs)
+
+> This document is the living technical report for `mhcseqs`. It tracks the
+> current architecture, scientific methods, curated datasets, quality-control
+> invariants, and design decisions across releases. The frozen November 2026
+> (`v2.41.0`) benchmark snapshot remains preserved unchanged in
+> [whitepaper.md](whitepaper.md) and [whitepaper.pdf](whitepaper.pdf).
+
+---
+
+## 1. Scope and Position in the OpenVax Stack
+
+`mhcseqs` is the protein-sequence and structural-domain layer for Major
+Histocompatibility Complex (MHC) molecules and their direct docking partners
+across jawed vertebrates (Gnathostomata). Within the OpenVax ecosystem:
+
+- [mhcgnomes](https://github.com/pirl-unc/mhcgnomes) handles MHC allele name
+  parsing, species provenance, gene classification, and mutant syntax.
+- [datacache](https://github.com/openvax/datacache) manages local caching,
+  offline enforcement, and checksummed downloads of external datasets.
+- `mhcseqs` turns parsed MHC identifiers into curated full-length proteins,
+  explicit domain decompositions, unified pan-class IMGT (International
+  ImMunoGeneTics information system) groove alignments, four-domain ectodomain
+  assemblies, vertebrate beta-2-microglobulin (B2M) chains, and MHC-docking
+  coreceptor and innate-receptor ectodomains.
+
+All core sequence decomposition, alignment, B2M lookup, and coreceptor lookup
+operations run locally in Python without BLAST, external aligners, or 3D
+structure databases.
+
+---
+
+## 2. System Architecture
+
+`mhcseqs` separates upstream catalog construction from fast O(1) runtime
+queries and offline reference tables:
+
+```mermaid
+flowchart LR
+    IMGT["IMGT/HLA & IPD-MHC FASTAs"] --> Pipe["pipeline.py (build)"]
+    Cur["Curated overrides (mouse H2, rat RT1, GenBank/UniProt)"] --> Pipe
+    Pipe --> FullCSV["mhc-full-seqs.csv (~56.4k reps, 558+ species)"]
+    FullCSV --> Cat["catalog.py (AlleleCatalog O(1) index)"]
+    B2M["b2m_sequences.csv (287 species)"] --> B2MMod["b2m.py"]
+    Cat --> Ecto["ectodomain.py (4-domain assembly)"]
+    B2MMod --> Ecto
+    Cat --> IMGTMod["imgt.py (202-slot pan-class alignment)"]
+    CorecCSV["coreceptor_sequences.csv (447 entries, 155 species)"] --> CorecMod["coreceptors.py"]
+    Cat --> CLI["mhcseqs CLI & Python API"]
+    Ecto --> CLI
+    B2MMod --> CLI
+    CorecMod --> CLI
+```
+
+Key architectural choices:
+
+1. **Lazy imports and snappy CLI startup.** Both `mhcseqs.__init__` and
+   `mhcseqs.__main__` resolve heavy modules (`pandas`, `biotite`, `mhcgnomes`,
+   `datacache`) lazily so `mhcseqs --help` and `argcomplete` shell completion
+   run without importing scientific dependencies.
+2. **Prebuilt catalog releases plus reproducible local builds.** GitHub
+   releases attach prebuilt `mhc-full-seqs.csv` artifacts installed via
+   `mhcseqs data install catalog`, while `mhcseqs build` reproduces the full
+   index locally from upstream IMGT/HLA and IPD-MHC FASTAs.
+3. **Separate data versioning.** The full 55,719-record UniProt Vertebrata
+   candidate layer (`mhc-proteins`) is versioned and checksummed independently
+   of Python library releases (default `uniprot-2026_03-r3`).
+
+---
+
+## 3. Structural Domain Decomposition
+
+`mhcseqs.domain_parsing` decomposes any MHC heavy chain or Class II chain into
+a typed domain grammar using conserved immunoglobulin-fold (Ig-fold) disulfide
+cysteine pairs, signal-peptide cleavage scoring, hydrophobic transmembrane
+detection, and groove length constraints (detailed in [parsing.md](parsing.md)):
+
+- **MHC Class I heavy chain:**
+  `signal_peptide|g_alpha1|g_alpha2|c1_alpha3|tail_linker|transmembrane|cytoplasmic_tail`
+- **MHC Class II alpha chain:**
+  `signal_peptide|g_alpha|c1_alpha2|tail_linker|transmembrane|cytoplasmic_tail`
+- **MHC Class II beta chain:**
+  `signal_peptide|g_beta|c1_beta2|tail_linker|transmembrane|cytoplasmic_tail`
+
+On the IMGT/HLA and IPD-MHC build (~56,440 two-field representatives across
+558+ species), the alignment-free parser achieves a 99.3% groove parse rate.
+Every row records an explicit `groove_status`, `anchor_type`, and
+`groove_flags` so partial fragments (for example exon-2/3-only submissions) are
+never silently confused with complete sequences.
+
+Signal-peptide cleavage validation against the frozen Swiss-Prot / UniProt
+experimental cohort (`uniprot-2026_03-r3`) is preserved in
+[whitepaper.md](whitepaper.md) and remains reproducible offline via
+`python -m scripts.regenerate_sp_benchmark`.
+
+---
+
+## 4. Pan-Class IMGT Groove Alignment
+
+`mhcseqs.imgt` aligns individual groove domains (`G-ALPHA1`, `G-ALPHA2`,
+`G-ALPHA`, `G-BETA`) and complete grooves to IMGT G-DOMAIN coordinates using
+multi-clade position-specific scoring matrices (PSSMs) and structural
+loop-aware gap penalties (detailed in
+[pan-class-alignment.md](pan-class-alignment.md)).
+
+A single alignment call (`align_groove_to_imgt`) yields four synchronized
+representations:
+
+1. **Lossless A3M and token sequence** (`a3m_seq`, `residues`), preserving
+   internal insertions, N/C-terminal overhangs, and explicit terminal
+   truncations (`n_term_missing`, `c_term_missing`).
+2. **Class-specific fixed frames** (`fixed_seq`): 198 slots for Class I and 185
+   slots for Class II, using a 22-token alphabet that distinguishes structural
+   deletions (`'-'`) from missing/truncated residues (`'X'`).
+3. **Unified 202-slot pan-class 3D-homologous frame** (`pan_class_fixed_seq`):
+   100 `HALF1` slots (`G-ALPHA1` / `G-ALPHA`) plus 102 `HALF2` slots
+   (`G-ALPHA2` / `G-BETA`) aligned across both MHC classes.
+4. **46-slot pocket union** (`extract_pan_class_pocket_seq()`): exact union of
+   NetMHCpan (34 positions) and NetMHCIIpan (34 positions) contact residues for
+   joint Class I / Class II models.
+
+---
+
+## 5. Four-Domain Ectodomain Resolution and B2M Curation
+
+Structure-prediction, docking, and TCR/coreceptor models often need the full
+soluble MHC ectodomain rather than only the peptide-binding groove. Starting in
+`v2.50.0`, `mhcseqs.ectodomain` and `mhcseqs.b2m` provide a uniform four-domain
+representation `(groove1, groove2, stalk1, stalk2)`:
+
+| MHC class | `groove1` | `groove2` | `stalk1` | `stalk2` |
+|---|---|---|---|---|
+| Class I | alpha1 | alpha2 | alpha3 (`ig_domain`) | mature B2M |
+| Class II | alpha1 | beta1 | alpha2 (`ig_domain`) | beta2 (`ig_domain`) |
+
+### 5.1 Transparent stalk completion and chimeric overrides
+
+Real-world MHC corpora contain three recurring edge cases for `stalk1`/`stalk2`:
+
+1. **Inline groove mutants** (for example `HLA-B*08:01 E76C` or
+   `HLA-A*02:01 K66A mutant`), where point mutations modify the groove while
+   inheriting the wild-type Ig stalk.
+2. **Exon-2/3-only IPD-MHC submissions** (such as partial cattle `BoLA-1` or
+   dog `DLA-88` alleles), where the groove is sequenced but exon 4 (`alpha3`) or
+   exon 3 (`beta2`) is absent.
+3. **Humanized transgenic chimeras** (such as AAD mice carrying `HLA-A*02:01`
+   alpha1/alpha2 fused to mouse `H2-D*d` alpha3 and paired with mouse B2M).
+
+`resolve_ectodomain` keeps strict exact matching as the default
+(`stalk_fallback=False`) and provides an opt-in fallback chain
+`exact -> wt_parent -> gene_consensus -> species_consensus`, plus explicit
+`stalk1`, `stalk2`, and `b2m_species` override parameters. Every resolved
+`EctodomainRecord` exposes `stalk_source`, `stalk1_source`, `stalk2_source`,
+`stalk1_allele`, and `stalk2_allele` so downstream pipelines can filter or
+stratify by provenance.
+
+Where full-length UniProt sequences exist for broken or truncated IPD-MHC
+entries, `mhcseqs` fixes the catalog directly rather than relying on fallback.
+In `v2.50.0`, `curated_genbank_sequences.csv` replaced the 183-aa IPD
+`BOLA03100` entry for `BoLA-DRB3*001:01` (which had a 35-aa deletion in exon 3)
+with full-length UniProt `Q8MHP0`, alongside full-length UniProt entries for
+`BoLA-DRB3*002:01` (`A0A873AHY0`), `BoLA-DRB3*011:01` (`A0A8T9EEP0`),
+`BoLA-DRB3*012:01` (`Q9TVC5`), and `DLA-88*501:01` (`A0A6S4Q314`).
+
+### 5.2 Vertebrate B2M reference table (`b2m_sequences.csv`)
+
+`b2m_sequences.csv` curates **287 vertebrate B2M sequences** verified against
+UniProtKB `2026_04` with explicit signal-peptide cleavage coordinates and
+evidence codes (`ECO:0000269` experimental vs `ECO:0000256` SignalP). Coverage
+spans all nine `species_category` buckets: 1 human, 9 non-human primates, 2
+murine, 5 ungulates, 3 carnivores, 16 other mammals, 160 birds, 68 fish
+(including zebrafish, Atlantic cod, Atlantic salmon, nurse shark, cloudy
+catshark, sandbar shark, clearnose skate, and elephant shark), and 23 reptiles
+and amphibians.
+
+`normalize_b2m_species` resolves genus-level IPD-MHC labels (`Sus sp.` -> `Sus
+scrofa`, `Bos sp.` -> `Bos taurus`, `Canis sp.` -> `Canis lupus familiaris`),
+UniProt parenthetical strings (`Mus musculus (Mouse)`), `mhcgnomes` MHC
+prefixes (`HLA`, `H2`, `BoLA`, `SLA`, `DLA`, `Mamu`, `Gaga`), and common names.
+An optional `allow_genus_fallback` bridges congeners when the exact species has
+no sequenced B2M (for example `Scyliorhinus canicula` -> `Scyliorhinus
+torazame`).
+
+---
+
+## 6. MHC-Docking Coreceptors and Innate Receptors
+
+Starting in `v2.50.0` and expanded and audited in `v2.51.0`–`v2.52.0`,
+`mhcseqs.coreceptors` and `coreceptor_sequences.csv` curate verified mature
+extracellular ectodomains for ten MHC-docking receptor genes across **447
+UniProt entries and 155 jawed-vertebrate species**:
+
+- **Adaptive T-cell coreceptors (Type I transmembrane, mature N-terminus to TM
+  start):** `CD8A` (111), `CD8B` (73), `CD4` (97), `LAG3` (90).
+- **NK C-type lectin-like heterodimers (Type II transmembrane, TM end to
+  C-terminus):** `KLRD1`/`CD94` (49), `KLRC1`/`NKG2A` (10), `KLRC2`/`NKG2C`
+  (10).
+- **Primate Ig-superfamily MHC-I receptors (Type I transmembrane):**
+  `LILRB1`/`ILT2` (3), `KIR3DL1` (2), `KIR3DS1` (2).
+
+`resolve_coreceptor` resolves single chains and canonical dimers (`CD8ab`,
+`CD8aa`, `NKG2A_CD94`, `NKG2C_CD94`) from combined category labels
+(`human_CD8ab`, `shark_CD8`, `human_NKG2A_CD94`) or explicit `(receptor,
+species)` arguments.
+
+### 6.1 Sequence curation, alignment audit, and motif invariants
+
+Automated UniProt/Ensembl gene-symbol transfers (such as ARBA rules) can assign
+paralogous or unrelated receptors to canonical gene names. Every entry in
+`coreceptor_sequences.csv` was therefore audited with three orthogonal checks:
+
+1. **Topology and boundary verification:** Type I ectodomains span from signal
+   cleavage (`SIGNAL` feature) to transmembrane onset (`TRANSMEM` start minus
+   1); Type II ectodomains span from transmembrane exit (`TRANSMEM` end plus 1)
+   to C-terminus. Entries with ambiguous `X` residues or incomplete fragments
+   are excluded.
+2. **All-vs-all BLOSUM62 nearest-neighbor and cross-receptor specificity audit:**
+   Every curated ectodomain is aligned against all other entries to verify that
+   its closest homolog belongs to the same receptor family at a score consistent
+   with true orthologs.
+3. **Receptor-specific signaling and structural invariants (enforced in CI by
+   `test_coreceptor_immunological_topology_and_motif_invariants`):**
+   - `KLRD1` (CD94): short cytoplasmic + TM N-terminal stem (`ectodomain_start <= 50`).
+   - `KLRC1` (inhibitory NKG2A): carries a cytoplasmic ITIM motif (`[IVLS]xYxx[LVI]`).
+   - `KLRC2` (activating NKG2C): lacks an inhibitory ITIM and carries a basic
+     `K`/`R` residue in its transmembrane helix for DAP12 pairing.
+   - `KIR3DL1` vs `KIR3DS1`: long inhibitory tail (`>= 70 aa` C-terminal to
+     ectodomain) vs short activating tail (`<= 75 aa`).
+
+During the `v2.51.0` audit, these checks caught and resolved five upstream
+UniProt/Ensembl annotation errors:
+
+| Accession | Species | Upstream label | Audit finding | Resolution |
+|---|---|---|---|---|
+| `A0A3B1JAR1` | *Astyanax mexicanus* | `CD8A` | ARBA false positive (BLOSUM62 NN 0.79, no Lck motif) | Replaced with verified `W5KH36` |
+| `A0A5A9NQP7` | *Triplophysa tibetana* | `CD8A` | ARBA false positive aligning closer to `CD8B` | Removed; added verified `CD8B` `A0A5A9PFZ9` |
+| `A0A1U7R460` | *Mesocricetus auratus* | `KLRD1` | Misannotated Dectin-1 (`CLEC7A`, ectodomain start 67) | Replaced with verified `A0A3Q0CAN5` |
+| `A0A6I8MXY5` | *Ornithorhynchus anatinus* | `KLRD1` | Divergent 240-aa monotreme NKC lectin (start 72) | Removed (no canonical monotreme CD94) |
+| `A0A8I4A2X0` | *Callithrix jacchus* | `KLRC2` | Ensembl swap carrying dual NKG2A ITIMs (`VIYSDL`, `ITYAEL`) | Re-filed as `KLRC1`; added `A0ACM8QCC1` as `KLRC2` |
+
+### 6.2 Opt-in taxonomic fallback and lineage-restricted orthology guardrails
+
+Across the ~56.4k MHC catalog rows, the 155 curated species provide 75.4% exact
+species-level coreceptor coverage. For uncurated species, `resolve_coreceptor`
+offers opt-in `fallback="genus"` and `fallback="clade"` (achieving 100.0%
+catalog `CD8ab` coverage under clade fallback) while recording exact per-chain
+provenance (`match_source`, `chain_match_sources`, `queried_species`).
+
+To avoid inventing biologically absent receptors, fallback enforces three
+primary-literature orthology guardrails:
+
+1. **Gadiformes `CD4` loss:** Atlantic cod (*Gadus morhua*), haddock
+   (*Melanogrammus aeglefinus*), and allied gadiform genera lost `CD4` and MHC
+   Class II (Star et al., *Nature* 2011; Malmstrom et al., *Nature Genetics*
+   2016). `CD4` fallback is forbidden for Gadiformes.
+2. **Primate-restricted `KIR3DL1`, `KIR3DS1`, and `LILRB1`:** Clade fallback is
+   restricted to primates (`human`, `nhp`).
+3. **Eutherian-mammal-restricted `CD94`/`NKG2A`/`NKG2C` (`KLRD1`/`KLRC1`/`KLRC2`):**
+   Clade fallback is restricted to placental mammals, excluding non-mammals as
+   well as monotremes and marsupials (Belov et al., *Immunogenetics* 2007; Wong
+   et al., *BMC Genomics* 2009).
+
+---
+
+## 7. Verification and Release Discipline
+
+Every release is gated by:
+
+- `./lint.sh` (`ruff check`, `ruff format --check`, and `ty check --error-on-warning`),
+- `./test.sh` (830+ unit and biological-invariant tests across Python 3.11–3.14),
+- `mkdocs build --strict` documentation validation,
+- automated GitHub release publishing of version-matched catalog CSVs and
+  checksums (`.github/workflows/auto-release.yml`), and
+- PyPI publication via `./deploy.sh`.
