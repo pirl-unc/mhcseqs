@@ -606,9 +606,14 @@ def load_raw_dict(path: str | None = None) -> list[dict]:
     """
     import csv as _csv
 
+    from .datafiles import validate_csv_header
+
     p = path or _resolve("find_csv")(_resolve("RAW_CSV"))
-    with open(p, "r", encoding="utf-8") as f:
-        return list(_csv.DictReader(f))
+    with open(p, "r", encoding="utf-8", newline="") as f:
+        reader = _csv.DictReader(f)
+        if reader.fieldnames is not None:
+            validate_csv_header(reader.fieldnames, path=p)
+        return list(reader)
 
 
 def load_raw_dataframe(path: str | None = None):
@@ -660,9 +665,14 @@ def load_sequences_dict(path: str | None = None) -> list[dict]:
     """
     import csv as _csv
 
+    from .datafiles import validate_csv_header
+
     p = path or _resolve("find_csv")(_resolve("FULL_SEQS_CSV"))
-    with open(p, "r", encoding="utf-8") as f:
-        return list(_csv.DictReader(f))
+    with open(p, "r", encoding="utf-8", newline="") as f:
+        reader = _csv.DictReader(f)
+        if reader.fieldnames is not None:
+            validate_csv_header(reader.fieldnames, path=p)
+        return list(reader)
 
 
 def load_sequences_dataframe(path: str | None = None):

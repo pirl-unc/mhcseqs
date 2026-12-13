@@ -507,7 +507,14 @@ def iter_mhc_protein_records(
     are caller-managed and stream directly without cache validation or locks.
     """
     with _open_mhc_protein_records(path, version=version, data_dir=data_dir) as handle:
-        yield from csv.DictReader(handle)
+        from .datafiles import validate_csv_header
+
+        reader = csv.DictReader(handle)
+        try:
+            validate_csv_header(reader.fieldnames, path=path)
+        except ValueError as exc:
+            raise ProteinDatasetError(str(exc)) from exc
+        yield from reader
 
 
 def load_mhc_protein_records(

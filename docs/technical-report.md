@@ -1,7 +1,7 @@
 # mhcseqs Technical Report
 
-**Package version:** `2.55.0`
-**Last updated:** `2026-12-12`
+**Package version:** `2.56.0`
+**Last updated:** `2026-12-13`
 **Repository:** [pirl-unc/mhcseqs](https://github.com/pirl-unc/mhcseqs)
 
 > This document is the living technical report for `mhcseqs`. It tracks the

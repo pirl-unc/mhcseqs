@@ -368,8 +368,16 @@ def validate_release_artifact_counts(
         functional_class_ii=0,
     )
 
-    with open(raw_csv, "r", encoding="utf-8") as f:
-        for row in csv.DictReader(f):
+    from .datafiles import validate_csv_header
+
+    header_errors: list[str] = []
+    with open(raw_csv, "r", encoding="utf-8", newline="") as f:
+        raw_reader = csv.DictReader(f)
+        try:
+            validate_csv_header(raw_reader.fieldnames, path=raw_csv)
+        except ValueError as exc:
+            header_errors.append(str(exc))
+        for row in raw_reader:
             counts["raw_total"] += 1
             if row.get("source") == "imgt":
                 counts["raw_imgt"] += 1
@@ -377,8 +385,13 @@ def validate_release_artifact_counts(
                 counts["raw_human"] += 1
 
     span_errors = []
-    with open(full_csv, "r", encoding="utf-8") as f:
-        for row in csv.DictReader(f):
+    with open(full_csv, "r", encoding="utf-8", newline="") as f:
+        full_reader = csv.DictReader(f)
+        try:
+            validate_csv_header(full_reader.fieldnames, path=full_csv)
+        except ValueError as exc:
+            header_errors.append(str(exc))
+        for row in full_reader:
             span_errors.extend(check_domain_spans(row))
             counts["full_total"] += 1
             if row.get("is_functional") != "True":
@@ -393,7 +406,7 @@ def validate_release_artifact_counts(
 
     required = minimums or MIN_RELEASE_ARTIFACT_COUNTS
     errors = [f"{name}={counts[name]:,} is below the release minimum of {minimum:,}" for name, minimum in required.items() if counts[name] < minimum]
-    return errors + span_errors, dict(counts)
+    return header_errors + errors + span_errors, dict(counts)
 
 
 # ---------------------------------------------------------------------------
@@ -417,8 +430,15 @@ def validate_build(
     raw_rows = []
     sp_sequences = []
     b2m_rows = []
-    with open(raw_csv, "r", encoding="utf-8") as f:
-        for row in csv.DictReader(f):
+    from .datafiles import validate_csv_header
+
+    with open(raw_csv, "r", encoding="utf-8", newline="") as f:
+        raw_reader = csv.DictReader(f)
+        try:
+            validate_csv_header(raw_reader.fieldnames, path=raw_csv)
+        except ValueError as exc:
+            warnings.append(f"HEADER: {exc}")
+        for row in raw_reader:
             raw_rows.append(row)
 
     stats["raw_total"] = len(raw_rows)
@@ -488,8 +508,13 @@ def validate_build(
     # --- Full seqs CSV checks ---
     full_rows = []
     mature_by_class: Dict[str, List[str]] = {"I_alpha": [], "II_alpha": [], "II_beta": []}
-    with open(full_csv, "r", encoding="utf-8") as f:
-        for row in csv.DictReader(f):
+    with open(full_csv, "r", encoding="utf-8", newline="") as f:
+        full_reader = csv.DictReader(f)
+        try:
+            validate_csv_header(full_reader.fieldnames, path=full_csv)
+        except ValueError as exc:
+            warnings.append(f"HEADER: {exc}")
+        for row in full_reader:
             full_rows.append(row)
 
     stats["full_total"] = len(full_rows)

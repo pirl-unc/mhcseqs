@@ -42,6 +42,7 @@ from .datafiles import (
     build_query_candidates,
     find_csv,
     resolve_data_dir,
+    validate_csv_header,
 )
 from .mhc_protein_dataset import publication_lock
 from .version import __version__
@@ -131,6 +132,17 @@ def _sha256_file(path: Path) -> tuple[int, str]:
     return total, digest.hexdigest()
 
 
+def _parse_catalog_csv_header(
+    header: Sequence[str] | None,
+    path: Path,
+    required_columns: frozenset[str] = frozenset(),
+) -> dict[str, int]:
+    try:
+        return validate_csv_header(header, path=path, required_columns=required_columns)
+    except ValueError as exc:
+        raise CatalogError(str(exc)) from exc
+
+
 def _validate_csv_header(path: Path, required_columns: frozenset[str]) -> None:
     try:
         with path.open("r", encoding="utf-8", newline="") as handle:
@@ -138,11 +150,7 @@ def _validate_csv_header(path: Path, required_columns: frozenset[str]) -> None:
             header = next(reader, None)
     except OSError as exc:
         raise CatalogError(f"Cannot read CSV {path}: {exc}") from exc
-    if not header:
-        raise CatalogError(f"CSV file is empty: {path}")
-    missing = required_columns - set(header)
-    if missing:
-        raise CatalogError(f"CSV {path.name} is missing required column(s): {', '.join(sorted(missing))}")
+    _parse_catalog_csv_header(header, path, required_columns=required_columns)
 
 
 def _verify_file_metadata(path: Path, metadata: Mapping[str, Any]) -> None:
@@ -897,7 +905,7 @@ class AlleleCatalog:
             if not header:
                 return cls((), path=csv_path)
 
-            col = {name: i for i, name in enumerate(header)}
+            col = _parse_catalog_csv_header(header, csv_path)
             i_tfa = col.get("two_field_allele", -1)
             i_rep = col.get("representative_allele", -1)
             i_sel = col.get("protein_seq_selection", -1)
@@ -1276,10 +1284,6 @@ class AlleleCatalog:
                 if fallback is None:
                     fallback = entry
         return fallback
-
-    def _find_default_dra_alpha(self, beta_entry: CatalogEntry) -> CatalogEntry | None:
-        """Backward-compatible alias for :meth:`_find_default_monomorphic_alpha`."""
-        return self._find_default_monomorphic_alpha(beta_entry)
 
     def _find_cognate_class_ii_partner(self, entry: CatalogEntry) -> CatalogEntry | None:
         """Locate the tandem genomic alpha/beta partner for curated teleost Class II loci (e.g. Cagi-DDA <-> Cagi-DDB)."""

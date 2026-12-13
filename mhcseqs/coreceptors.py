@@ -424,8 +424,16 @@ def _load_coreceptor_index() -> tuple[
     if not CORECEPTOR_CSV_PATH.exists():
         return (), by_pair, species_key_by_token, by_genus_receptor, by_clade_receptor, clade_by_species_key
 
+    from .datafiles import validate_csv_header
+
     with CORECEPTOR_CSV_PATH.open("r", encoding="utf-8", newline="") as handle:
-        for row in csv.DictReader(handle):
+        reader = csv.DictReader(handle)
+        validate_csv_header(
+            reader.fieldnames,
+            path=CORECEPTOR_CSV_PATH,
+            required_columns=("receptor", "species_key", "ectodomain_sequence"),
+        )
+        for row in reader:
             rec = CoreceptorRecord(
                 receptor=(row.get("receptor") or "").strip(),
                 receptor_alias=(row.get("receptor_alias") or "").strip(),

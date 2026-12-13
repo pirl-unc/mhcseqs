@@ -23,7 +23,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Generator, TextIO, cast
+from typing import Collection, Generator, Sequence, TextIO, cast
 
 from .download import SOURCES
 
@@ -55,6 +55,73 @@ def open_text_file(
     else:
         with p.open(mode, encoding=encoding, newline=newline) as handle:
             yield cast(TextIO, handle)
+
+
+def validate_csv_header(
+    header: Sequence[str] | None,
+    *,
+    path: str | Path | None = None,
+    required_columns: Collection[str] = (),
+) -> dict[str, int]:
+    """Validate a CSV header row and return its ``{column_name: index}`` position map.
+
+    Rejects empty headers, blank column names, duplicate column names (required
+    or optional), and missing required columns while preserving support for
+    reordered unique columns.
+
+    Parameters
+    ----------
+    header : sequence of str or None
+        Header row returned by ``next(csv.reader(...), None)`` or
+        ``csv.DictReader.fieldnames``.
+    path : str or Path, optional
+        File path included in error messages when validation fails.
+    required_columns : collection of str, optional
+        Column names that must be present in *header*.
+
+    Returns
+    -------
+    dict of str to int
+        Mapping from validated column name to 0-based column index.
+
+    Raises
+    ------
+    ValueError
+        If the header is empty, contains blank or repeated column names, or
+        omits any column in *required_columns*.
+    """
+    label = f"CSV {Path(path).name}" if path is not None else "CSV"
+    if not header:
+        loc = f": {path}" if path is not None else ""
+        raise ValueError(f"CSV file is empty{loc}")
+
+    seen: dict[str, int] = {}
+    duplicates: list[str] = []
+    seen_duplicates: set[str] = set()
+    blank_positions: list[int] = []
+    for idx, raw_name in enumerate(header):
+        name = raw_name.strip()
+        if not name:
+            blank_positions.append(idx)
+            continue
+        if name in seen:
+            if name not in seen_duplicates:
+                duplicates.append(name)
+                seen_duplicates.add(name)
+        else:
+            seen[name] = idx
+
+    if blank_positions:
+        pos_list = ", ".join(str(p) for p in blank_positions)
+        raise ValueError(f"{label} has blank header column name(s) at index {pos_list}")
+    if duplicates:
+        dup_list = ", ".join(sorted(duplicates))
+        raise ValueError(f"{label} has duplicate header column(s): {dup_list}")
+
+    missing = set(required_columns) - set(seen)
+    if missing:
+        raise ValueError(f"{label} is missing required column(s): {', '.join(sorted(missing))}")
+    return seen
 
 
 # Environment variable that overrides the default data directory.
