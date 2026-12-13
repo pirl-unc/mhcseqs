@@ -1181,3 +1181,65 @@ def test_catalog_export_preserves_raw_and_normalized_lookup_aliases(tmp_path):
     plain = AlleleCatalog.from_rows([dict(two_field_allele="HomoSapiens-A*02:01", source_id="HLA00005")])
     assert "allele_raw" not in plain.to_dicts()[0]
     assert "allele_normalized" not in plain.to_dicts()[0]
+
+
+def test_catalog_csv_validation_rejects_duplicate_and_blank_headers_and_allows_reordering(tmp_path):
+    """Issue #271: reject duplicate (required or optional) and blank CSV headers while preserving reordered unique columns."""
+    import gzip
+
+    import mhcseqs
+    from mhcseqs.catalog import _REQUIRED_FULL_CSV_COLUMNS, CatalogError, _validate_csv_header
+    from mhcseqs.mhc_protein_dataset import ProteinDatasetError, iter_mhc_protein_records
+    from mhcseqs.validate import validate_release_artifact_counts
+
+    # 1. Duplicate optional column (exact reproducer from #271)
+    dup_opt = tmp_path / "dup_optional.csv"
+    dup_opt.write_text("sequence,two_field_allele,source_id,source_id\nMAAA,HLA-A*02:01,first,last\n", encoding="utf-8")
+    with pytest.raises(CatalogError, match=r"dup_optional\.csv.*source_id"):
+        _validate_csv_header(dup_opt, _REQUIRED_FULL_CSV_COLUMNS)
+    with pytest.raises(CatalogError, match=r"dup_optional\.csv.*source_id"):
+        AlleleCatalog.from_csv(dup_opt)
+    with pytest.raises(ValueError, match=r"dup_optional\.csv.*source_id"):
+        mhcseqs.load_sequences_dict(str(dup_opt))
+
+    # 2. Duplicate required column
+    dup_req = tmp_path / "dup_required.csv"
+    dup_req.write_text("sequence,two_field_allele,sequence\nMAAA,HLA-A*02:01,MGGG\n", encoding="utf-8")
+    with pytest.raises(CatalogError, match=r"dup_required\.csv.*sequence"):
+        _validate_csv_header(dup_req, _REQUIRED_FULL_CSV_COLUMNS)
+    with pytest.raises(CatalogError, match=r"dup_required\.csv.*sequence"):
+        AlleleCatalog.from_csv(dup_req)
+
+    # 3. Blank column name
+    blank_hdr = tmp_path / "blank_col.csv"
+    blank_hdr.write_text("two_field_allele,,sequence\nHLA-A*02:01,extra,MAAA\n", encoding="utf-8")
+    with pytest.raises(CatalogError, match=r"blank_col\.csv.*blank header"):
+        _validate_csv_header(blank_hdr, _REQUIRED_FULL_CSV_COLUMNS)
+    with pytest.raises(CatalogError, match=r"blank_col\.csv.*blank header"):
+        AlleleCatalog.from_csv(blank_hdr)
+
+    # 4. Reordered unique columns work identically
+    reordered_a = tmp_path / "reordered_a.csv"
+    reordered_a.write_text("source_id,sequence,two_field_allele\nHLA00005,MAAA,HLA-A*02:01\n", encoding="utf-8")
+    reordered_b = tmp_path / "reordered_b.csv"
+    reordered_b.write_text("two_field_allele,source_id,sequence\nHLA-A*02:01,HLA00005,MAAA\n", encoding="utf-8")
+    for p in (reordered_a, reordered_b):
+        _validate_csv_header(p, _REQUIRED_FULL_CSV_COLUMNS)
+        cat = AlleleCatalog.from_csv(p)
+        hit = cat.get("HLA00005")
+        assert hit is not None
+        assert hit.two_field_allele == "HLA-A*02:01"
+        assert hit.sequence == "MAAA"
+
+    # 5. Protein dataset gzipped CSV reader rejects duplicate headers cleanly
+    gz_dup = tmp_path / "dup_proteins.csv.gz"
+    with gzip.open(gz_dup, "wt", encoding="utf-8", newline="") as handle:
+        handle.write("accession,sequence,accession\nP01892,MAAA,P99999\n")
+    with pytest.raises(ProteinDatasetError, match=r"dup_proteins\.csv\.gz.*accession"):
+        list(iter_mhc_protein_records(gz_dup))
+
+    # 6. Build release validator surfaces duplicate header errors
+    raw_ok = tmp_path / "raw_ok.csv"
+    raw_ok.write_text("allele_normalized,sequence,source,species\nHLA-A*02:01,MAAA,imgt,Homo sapiens\n", encoding="utf-8")
+    errors, _ = validate_release_artifact_counts(raw_ok, dup_opt, minimums={"raw_total": 1, "full_total": 1})
+    assert any("dup_optional.csv" in e and "source_id" in e for e in errors)

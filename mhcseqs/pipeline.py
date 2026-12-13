@@ -1482,36 +1482,12 @@ def _imgt_grooves_equivalent(
     return True
 
 
-def _groove_signature(row: dict) -> Optional[Tuple[str, str]]:
-    """Compute groove signature for a raw record (parses on the fly)."""
-    groove = parse_domain_record(
-        row["sequence"],
-        mhc_class=row.get("mhc_class", ""),
-        gene=row.get("gene", ""),
-        allele=row.get("allele_normalized", ""),
-        chain=row.get("chain", ""),
-        species=row.get("species", ""),
-    )
-    if groove is None or not groove.ok:
-        return None
-    return (groove.groove1.upper(), groove.groove2.upper())
-
-
 def _sp_len_from_row(row: dict) -> int:
     """Get signal peptide length (= mature start offset) from a raw CSV row."""
     try:
         return int(row.get("signal_peptide_len", "0") or "0")
     except (ValueError, TypeError):
         return 0
-
-
-def _pairwise_mismatches(a: str, b: str) -> List[Tuple[int, str, str]]:
-    """Find mismatches between two sequences aligned at position 0."""
-    mm = []
-    for i in range(min(len(a), len(b))):
-        if a[i] != b[i]:
-            mm.append((i, a[i], b[i]))
-    return mm
 
 
 def _classify_group(

@@ -254,8 +254,16 @@ def _load_b2m_index() -> tuple[dict[str, B2MRecord], dict[str, B2MRecord], dict[
     if not B2M_CSV_PATH.exists():
         return by_key, by_token, by_genus
 
+    from .datafiles import validate_csv_header
+
     with B2M_CSV_PATH.open("r", encoding="utf-8", newline="") as handle:
-        for row in csv.DictReader(handle):
+        reader = csv.DictReader(handle)
+        validate_csv_header(
+            reader.fieldnames,
+            path=B2M_CSV_PATH,
+            required_columns=("species_key", "sequence"),
+        )
+        for row in reader:
             key = (row.get("species_key") or "").strip()
             seq = (row.get("sequence") or "").strip()
             if not key or not seq:

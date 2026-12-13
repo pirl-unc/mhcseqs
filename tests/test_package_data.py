@@ -29,6 +29,7 @@ from mhcseqs.imgt import (
     load_class_i_profile,
     load_class_ii_profile,
 )
+from mhcseqs.imgt_c_domain import IMGT_C_DOMAIN_PROFILE_PATH, load_c_domain_profile
 from mhcseqs.pipeline import (
     CURATED_GENBANK_CSV,
     CURATED_UNIPROT_ALLELES_CSV,
@@ -49,6 +50,7 @@ RUNTIME_DATA_PATHS = (
     SP_SEQUENCE_CUE_MODEL_PATH,
     IMGT_CLASS_I_PROFILE_PATH,
     IMGT_CLASS_II_PROFILE_PATH,
+    IMGT_C_DOMAIN_PROFILE_PATH,
     GENBANK_SAHA_CSV,
     CURATED_GENBANK_CSV,
     CURATED_UNIPROT_ALLELES_CSV,
@@ -104,11 +106,13 @@ def test_fail_soft_loaders_actually_loaded_something():
     assert profile.get("domains", {}).get("G-ALPHA1") and profile.get("domains", {}).get("G-ALPHA2"), "IMGT Class I profile did not load"
     c2_profile = load_class_ii_profile()
     assert c2_profile.get("domains", {}).get("G-ALPHA") and c2_profile.get("domains", {}).get("G-BETA"), "IMGT Class II profile did not load"
+    c_dom_profile = load_c_domain_profile()
+    assert set(c_dom_profile.get("domains", {})) == {"C-ALPHA3", "B2M", "C-ALPHA2", "C-BETA2"}, "IMGT C-DOMAIN profile did not load"
 
 
 def test_shipped_data_files_are_parseable():
     """A truncated or corrupt file passes an existence check but breaks fail-soft loaders."""
-    from mhcseqs.datafiles import open_text_file
+    from mhcseqs.datafiles import open_text_file, validate_csv_header
 
     for name in sorted(_shipped_data_files()):
         path = PACKAGE_DIR / name
@@ -117,5 +121,10 @@ def test_shipped_data_files_are_parseable():
             with open_text_file(path, "r", encoding="utf-8") as handle:
                 assert json.load(handle), f"{name} parsed as empty JSON"
         elif path.suffix == ".csv" or suffixes[-2:] == [".csv", ".gz"]:
-            with open_text_file(path, "r", encoding="utf-8") as handle:
-                assert next(csv.reader(handle), None), f"{name} has no header row"
+            with open_text_file(path, "r", encoding="utf-8", newline="") as handle:
+                reader = csv.reader(handle)
+                header = next(reader, None)
+                col_map = validate_csv_header(header, path=path)
+                expected_cols = len(col_map)
+                for row_num, row in enumerate(reader, start=2):
+                    assert len(row) == expected_cols, f"{name}:{row_num} has {len(row)} columns, expected {expected_cols}"

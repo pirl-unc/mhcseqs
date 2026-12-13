@@ -1319,13 +1319,6 @@ def _normalize_groove_domain(domain: str) -> str:
     raise ValueError(f"Unsupported IMGT groove domain: {domain!r} (expected 'G-ALPHA1', 'G-ALPHA2', 'G-ALPHA', or 'G-BETA')")
 
 
-def _normalize_class_i_domain(domain: str) -> str:
-    norm = _normalize_groove_domain(domain)
-    if norm not in ("G-ALPHA1", "G-ALPHA2"):
-        raise ValueError(f"Unsupported Class I groove domain: {domain!r} (expected 'G-ALPHA1' or 'G-ALPHA2')")
-    return norm
-
-
 def _disulfide_cys_anchor_bonus(
     qry: str,
     ref_c1_idx: int,
