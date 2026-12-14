@@ -55,9 +55,6 @@ if TYPE_CHECKING:
     from .imgt_c_domain import CDomainAlignment, EctodomainAlignment
 
 _INLINE_MUTATION_TOKEN_RE = re.compile(r"^[A-Za-z]\d+[A-Za-z]$")
-# Mouse I-A^b haplotype shorthand ("H2-Ab" / "H-2-Ab" / "H-2Ab") hits case-insensitive
-# Gene(H2, AB) in mhcgnomes (tracked upstream in pirl-unc/mhcgnomes#375) unlike H2-Ad/Ak/Au.
-_H2_AB_SHORTHAND_RE = re.compile(r"^H-?2-?Ab(?=$|\s)", re.IGNORECASE)
 # Tandem genomic alpha/beta Class II pairs in Carassius gibelio (GCF_023724105.1; PMID 41459947)
 _CAGI_COGNATE_PARTNERS: dict[str, str] = {
     "DDA": "DDB",
@@ -69,16 +66,6 @@ _CAGI_COGNATE_PARTNERS: dict[str, str] = {
     "DHA": "DHB",
     "DHB": "DHA",
 }
-
-
-def normalize_pair_shorthand(query: str) -> str:
-    """Normalize known Class II heterodimer shorthands (e.g. ``H2-Ab`` -> ``H2-IAb``)."""
-    token = (query or "").strip()
-    if not token or "/" in token:
-        return token
-    if _H2_AB_SHORTHAND_RE.match(token):
-        return _H2_AB_SHORTHAND_RE.sub("H2-IAb", token, count=1)
-    return token
 
 
 CATALOG_DATASET_NAME = "catalog"
@@ -1333,7 +1320,7 @@ class AlleleCatalog:
             alpha_query, alpha_muts = self._split_inline_mutations(str(alpha_or_pair or ""))
             beta_query, beta_muts = self._split_inline_mutations(str(beta or ""))
         else:
-            raw = normalize_pair_shorthand(str(alpha_or_pair or "").strip())
+            raw = str(alpha_or_pair or "").strip()
             if not raw:
                 raise KeyError("Empty pair query")
             parsed = mhcgnomes.parse(raw, raise_on_error=False)
@@ -1413,7 +1400,7 @@ class AlleleCatalog:
             alpha_entry, beta_entry = self.resolve_pair(allele, beta, allow_default_dra=allow_default_dra)
             return align_groove_to_imgt(alpha_entry.groove1, beta_entry.groove2, mhc_class="II")
 
-        raw = normalize_pair_shorthand(str(allele or "").strip())
+        raw = str(allele or "").strip()
         if not raw:
             raise KeyError("Empty allele query")
 

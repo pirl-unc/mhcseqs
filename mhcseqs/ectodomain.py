@@ -355,8 +355,6 @@ def resolve_catalog_ectodomain(
     """Resolve an MHC Class I allele or Class II pair into a 4-domain :class:`EctodomainRecord`."""
     import mhcgnomes
 
-    from .catalog import normalize_pair_shorthand
-
     allowed_sources = parse_stalk_fallback(stalk_fallback)
     explicit_muts: tuple[object, ...] = (mutations,) if isinstance(mutations, str) else tuple(mutations or ())
 
@@ -365,8 +363,6 @@ def resolve_catalog_ectodomain(
     raw = str(allele or "").strip()
     if not raw:
         raise KeyError("Empty allele query")
-    if not is_pair:
-        raw = normalize_pair_shorthand(raw)
 
     if not is_pair:
         parsed_raw = mhcgnomes.parse(raw, raise_on_error=False)
