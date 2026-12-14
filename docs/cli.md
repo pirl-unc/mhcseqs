@@ -107,7 +107,7 @@ mhcseqs align --mode ectodomain --species "Homo sapiens" --stalk-fallback gene_c
 
 ## Look up vertebrate B2M sequences
 
-`mhcseqs b2m` queries the bundled 287-species beta-2-microglobulin table
+`mhcseqs b2m` queries the bundled 288-species beta-2-microglobulin table
 directly without downloading or building the MHC catalog. It normalizes genus
 labels (`Sus sp.`, `Bos sp.`, `Canis sp.`), UniProt parenthetical names,
 `mhcgnomes` MHC prefixes (`HLA`, `H2`, `BoLA`, `SLA`, `DLA`, `Mamu`), and
