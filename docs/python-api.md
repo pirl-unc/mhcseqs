@@ -112,7 +112,7 @@ df_ecto = catalog.align_all(mode="ectodomain", stalk_fallback="gene_consensus")
 
 ## Curated vertebrate B2M lookup
 
-The bundled 287-species B2M table works offline without installing the MHC
+The bundled 288-species B2M table works offline without installing the MHC
 catalog:
 
 ```python
@@ -250,7 +250,7 @@ Uniform four-domain MHC ectodomain assembly with opt-in stalk completion and chi
 
 ### `mhcseqs.b2m`
 
-Curated 287-species beta-2-microglobulin reference table and alias normalizer.
+Curated 288-species beta-2-microglobulin reference table and alias normalizer.
 
 - `lookup_b2m(species, *, allow_genus_fallback=False)` — returns a `B2MRecord` or `None`
 - `get_b2m_sequence(species, *, mature=True, allow_genus_fallback=False)` — returns mature or precursor sequence string

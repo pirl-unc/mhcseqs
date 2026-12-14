@@ -1,6 +1,6 @@
 # mhcseqs Technical Report
 
-**Package version:** `2.56.1`
+**Package version:** `2.56.2`
 **Last updated:** `2026-12-14`
 **Repository:** [pirl-unc/mhcseqs](https://github.com/pirl-unc/mhcseqs)
 
@@ -45,7 +45,7 @@ flowchart LR
     Cur["Curated overrides (mouse H2, rat RT1, GenBank/UniProt)"] --> Pipe
     Pipe --> FullCSV["mhc-full-seqs.csv (~56.4k reps, 558+ species)"]
     FullCSV --> Cat["catalog.py (AlleleCatalog O(1) index)"]
-    B2M["b2m_sequences.csv (287 species)"] --> B2MMod["b2m.py"]
+    B2M["b2m_sequences.csv (288 species)"] --> B2MMod["b2m.py"]
     Cat --> Ecto["ectodomain.py (4-domain assembly)"]
     B2MMod --> Ecto
     Cat --> IMGTMod["imgt.py (202-slot pan-class alignment)"]
@@ -140,8 +140,8 @@ of PDB `1HHK` (`alpha3`, `B2M`) against `1DLH` (`alpha2`, `beta2`), `1JK8`, and
   (`77, 78, 79, 80, 93`, verified on `1AKJ` CD8 and `3T0E` CD4) column-for-column.
 - **`IMGT_PAN_CLASS_ECTODOMAIN_SLOTS` (402 slots):** concatenates the 202-slot
   pan-class groove (`HALF1` + `HALF2`) with the 200-slot pan-class stalk
-  (`B2M_ALPHA2` + `ALPHA3_BETA2`), audited across 31,151 functional vertebrate
-  stalk domains (100.00% `C23`+`C104` on all 287 curated B2Ms and all intact
+  (`B2M_ALPHA2` + `ALPHA3_BETA2`), audited across 31,152 functional vertebrate
+  stalk domains (100.00% `C23`+`C104` on all 288 curated B2Ms and all intact
   classical IMGT/HLA and IPD-MHC stalk domains).
 
 ---

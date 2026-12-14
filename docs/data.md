@@ -154,12 +154,12 @@ In addition to the built MHC catalog CSVs, the `mhcseqs` package ships curated
 offline CSV tables that power `resolve_ectodomain`, `lookup_b2m`, and
 `resolve_coreceptor`.
 
-### `b2m_sequences.csv` (287 species)
+### `b2m_sequences.csv` (288 species)
 
 Curated vertebrate beta-2-microglobulin (B2M) precursors and signal-peptide
 cleavage coordinates verified against UniProtKB 2026_04 across all nine MHC
 species categories (1 human, 9 NHP, 2 murine, 5 ungulate, 3 carnivore, 16 other
-mammal, 160 bird, 68 fish including cartilaginous fish, and 23 reptile /
+mammal, 160 bird, 69 fish including cartilaginous fish, and 23 reptile /
 amphibian / other vertebrate species). Used by `mhcseqs.lookup_b2m()` and by
 `resolve_ectodomain()` to supply `stalk2` for MHC Class I complexes.
 

@@ -114,8 +114,8 @@ columns, `'-'` = structural gap vs `'X'` = terminal truncation):
   atomic contact residues (`77, 78, 79, 80, 93` on strands D and E) are shared
   directly between CD8 on Class I α3 and CD4 on Class II β2, exported via
   `IMGT_PAN_CLASS_CORECEPTOR_SLOTS`.
-- **Audit across 31,151 functional vertebrate stalk domains:** `C23`+`C104`
-  alignment accuracy is **100.00%** on all 287 curated vertebrate B2Ms and
+- **Audit across 31,152 functional vertebrate stalk domains:** `C23`+`C104`
+  alignment accuracy is **100.00%** on all 288 curated vertebrate B2Ms and
   **100.00%** on all intact classical IMGT/HLA and IPD-MHC stalk domains
   (99.88% `C-ALPHA3`, 99.53% `C-ALPHA2`, 99.97% `C-BETA2` across all catalog
   entries including non-classical/Class Ic alleles with mutated cysteines such
