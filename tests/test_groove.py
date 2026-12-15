@@ -1396,3 +1396,70 @@ def test_issue_191_fallback_domain_gates_and_alpha2_rerouting():
     assert 75 <= res_dxb.groove2_len <= 85
     assert res_dxb.ig_domain.startswith("SAPPTVRL")
     assert res_dxb.groove2 + res_dxb.ig_domain == fish_dxb
+
+
+def test_issue_275_recover_shifted_class_ii_alpha_long_nterm_dma_and_controls():
+    """Issue #275: long N-terminal-extension Class II alpha / DMA isoforms recover real C-ALPHA2."""
+    from mhcseqs.imgt_c_domain import align_c_domain_to_imgt
+
+    rano_dma = (
+        "MSLGLECQAGLRGSGNGNRSRGRGLLFTNGKQPNYFKCCVCVLASHFSNEEMGLCWLKRPEHILFTKWGNDK"
+        "SPRTSPQAWWDESQNHTFRHTLFCQDGFPNIGLSETYDEDALFSFDFSQNTRVPRLPEFAEWAQEQGDASAIAFDKGFCDMLMQNVSPRLEGQIPVS"
+        "RGLPSAEVFTLKPLEFGKPNTLVCFISNLFPPTLTVTWQHHFVPVEGASPTSVSAIDGLTFQAFSYLNFTPEPFDLYSCTVTHEIDRYTAIAYWVPQ"
+        "NALPSDLLENVLCGVAFGLGVLGLVVGIVFFIRSQRPCSGD"
+    )
+    fuda_dma = (
+        "MTRGAGKALANQDRPKATYQLGEGVREPGLQGRQLPPAEWCEGMDREPGRGAAPLPLLRLLWLLPHSWA"
+        "VLAAHTPVWRDDLQNHTFRHTVFCQEGTPSIGLSESYDEDQLFSFDFSKNTRVPRLPEFTDWAQDLSDASAIAFDKDFCSAMVQQLDPIFDGQIPVS"
+        "RGFPIPEVFTLKPLEFGKPNTLVCLVSNLFPPMLTVSWQHNSEPVEGAGPTFVSAVDGLGFEAFSYLNFTPEYSDVFSCMATHEIDSYTAIAYWVPH"
+        "NALPSDLLENVLCGVGFGLGVLGIIVGTFLIAYFRGPCSGD"
+    )
+    hegl_dma = (
+        "METPLGPLGRGRRPWSKLGSRRGCPLPEPSLPRRRTTTAQKVPPHLAPGSRTPRGRAQGGPHRPSPLCPPIGTEARDPPAFRLEIVSLPTRTLWLSHA"
+        "DPSETAVGSRSSISDDCSVLQRADSPFALFTPDSV"
+        "GSHSYTPVWRDDLQNHTFRHTVFCQEGTPSIGLSESYDEDLLFSFDFSKNTRVPRLPDFADWAQDQSDAPAIAFDKQFCEIMVQQLDPVLDGQIPVS"
+        "RGFPVPEVFTLKPLEFGKPNTLVCFVSNLFPPMLTVSWEHNSEPVEGVGPTFVSAVDGLSFQAFSYLNFTPEHSDVFSCMATHEIDRYTAIAYWDTQ"
+        "VVALGRGLLSQVPMLTCTFPPVPHNALPSDLLENVLCGVAFGLGVLGIIVGTVLTVYFGWPCSGD"
+    )
+
+    for allele, gene, seq, expected_g1_prefix, expected_tail_len in (
+        ("Rano-DMA*uniprot:M0RCN9", "DMA", rano_dma, "SPRTSPQAWWDESQNH", 40),
+        ("FukomysDamarensis-classII*uniprot:A0A091CWQ1", "", fuda_dma, "VLAAHTPVWRDDLQNH", 40),
+        ("HeterocephalusGlaber-classII*uniprot:A0AAX6T487", "", hegl_dma, "GSHSYTPVWRDDLQNH", 64),
+    ):
+        rec = decompose_class_ii_alpha(seq, allele=allele, gene=gene)
+        assert rec.status == "ok"
+        assert rec.mature_start == 0
+        assert rec.groove1_len == 97
+        assert rec.groove1.startswith(expected_g1_prefix)
+        assert rec.ig_domain_len == 98
+        assert rec.tail_len == expected_tail_len
+        assert "imgt_recovered_shifted_class_ii_alpha" in rec.flags
+        assert not any(f.startswith(("alpha1_short", "groove1_short")) for f in rec.flags)
+        aln = align_c_domain_to_imgt(rec.ig_domain, domain="c_alpha2")
+        assert aln.score >= 350.0
+        assert aln.imgt_to_aa.get("23") == "C"
+        assert aln.imgt_to_aa.get("41") == "W"
+        assert aln.imgt_to_aa.get("104") == "C"
+
+    # Negative controls: canonical HLA-DMA*01:01 and HLA-DRA*01:01 stay untouched
+    hla_dma = (
+        "MGHEQNQGAALLQMLPLLWLLPHSWAVPEAPTPMWPDDLQNHTFLHTVYCQDGSPSVGLSEAYDEDQLFFFDFSQNTRVPRLPEFADWAQEQGDAPAILFDKEFCE"
+        "WMIQQIGPKLDGKIPVSRGFPIAEVFTLKPLEFGKPNTLVCFVSNLFPPMLTVNWQHHSVPVEGFGPTFVSAVDGLSFQAFSYLNFTPEPSDIFSCIVTHEIDRYTA"
+        "IAYWVPRNALPSDLLENVLCGVAFGLGVLGIIVGIVLIIYFRKPCSGD"
+    )
+    res_dma = decompose_class_ii_alpha(hla_dma, allele="HLA-DMA*01:01", gene="DMA")
+    assert res_dma.status == "ok"
+    assert res_dma.mature_start == 26
+    assert res_dma.groove1_len == 97
+    assert "imgt_recovered_shifted_class_ii_alpha" not in res_dma.flags
+
+    hla_dra = (
+        "MAISGVPVLGFFIIAVLMSAQESWAIKEEHVIIQAEFYLNPDQSGEFMFDFDGDEIFHVDMAKKETVWRLEEFGRFASFEAQGALANIAVDKANLEIMTKRSNYTP"
+        "ITNVPPEVTVLTNSPVELREPNVLICFIDKFTPPVVNVTWLRNGKPVTTGVSETVFLPREDHLFRKFHYLPFLPSTEDVYDCRVEHWGLDEPLLKHWEFDAPSPLPE"
+        "TTENVVCALGLTVGLVGIIIGTIFIIKGVRKSNAAERRGPL"
+    )
+    res_dra = decompose_class_ii_alpha(hla_dra, allele="HLA-DRA*01:01", gene="DRA")
+    assert res_dra.status == "ok"
+    assert res_dra.mature_start == 25
+    assert "imgt_recovered_shifted_class_ii_alpha" not in res_dra.flags

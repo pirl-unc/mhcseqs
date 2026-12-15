@@ -1027,6 +1027,135 @@ def _recover_class_i_missing_groove(selected: AlleleRecord) -> AlleleRecord:
     return selected
 
 
+_SHIFTED_ALPHA_MAX_IG_SUBSCORE = -1.5
+_SHIFTED_ALPHA_MIN_TAIL = 85
+_SHIFTED_ALPHA_CUR_IG_MAX_SCORE = 50.0
+_SHIFTED_ALPHA_CAND_IG_MIN_SCORE = 200.0
+_SHIFTED_ALPHA_IMGT_G1_MIN_SCORE = 120.0
+
+
+def recover_shifted_class_ii_alpha(selected: AlleleRecord) -> AlleleRecord:
+    """Re-anchor Class II α ``ok`` parses where an upstream extension pushed α1 into ``ig_domain``.
+
+    Full-length Class II alpha chains with long (70-130 aa) 5'-UTR or propeptide
+    N-terminal extensions exceed ``MAX_PLAUSIBLE_SP``. When α1 itself carries an
+    internal ~55-aa Cys-Cys pair (as in non-classical DMA α1), the primary
+    parser can anchor ``ig_domain`` on that false upstream pair (producing a
+    strongly negative ``ig_subscore``) and dump the true C-ALPHA2 Ig domain into
+    ``tail`` (<0.2% of Class II alpha rows; zero overhead on healthy parses).
+
+    Parameters
+    ----------
+    selected : AlleleRecord
+        Candidate Class II alpha parse produced by ``decompose_class_ii_alpha``.
+
+    Returns
+    -------
+    AlleleRecord
+        Re-anchored ``ok`` record when a canonical downstream C-ALPHA2 domain
+        (``score >= 200``, ``C23``, ``W41``, ``C104``) is found in ``tail``;
+        otherwise ``selected`` unchanged.
+    """
+    if (
+        selected.status != "ok"
+        or selected.mhc_class != "II"
+        or selected.chain != "alpha"
+        or selected.ig_subscore > _SHIFTED_ALPHA_MAX_IG_SUBSCORE
+        or selected.tail_len < _SHIFTED_ALPHA_MIN_TAIL
+        or not selected.ig_domain
+        or not selected.sequence
+    ):
+        return selected
+
+    from .imgt_c_domain import align_c_domain_to_imgt
+
+    cur_aln = align_c_domain_to_imgt(selected.ig_domain, domain="c_alpha2")
+    if cur_aln.score >= _SHIFTED_ALPHA_CUR_IG_MAX_SCORE or (cur_aln.imgt_to_aa.get("23") == "C" and cur_aln.imgt_to_aa.get("104") == "C"):
+        return selected
+
+    seq = selected.sequence
+    cur_ig_start = max(0, selected.anchor_cys1 - 23) if selected.anchor_cys1 is not None else seq.find(selected.ig_domain)
+    if cur_ig_start < 0:
+        return selected
+    cur_ig_end = cur_ig_start + len(selected.ig_domain)
+
+    best_match = None
+    for c1, c2, _sep in find_cys_pairs(seq):
+        ig_start = c1 - 23
+        if ig_start < cur_ig_end - 10 or ig_start < 70:
+            continue
+        ann = classify_cys_pair(seq, c1, c2)
+        if ann.domain_type != "ig" and ann.ig_score < 4.0:
+            continue
+        ig_end = min(len(seq), c2 + 20)
+        cand_ig = seq[ig_start:ig_end]
+        cand_aln = align_c_domain_to_imgt(cand_ig, domain="c_alpha2")
+        if (
+            cand_aln.score >= _SHIFTED_ALPHA_CAND_IG_MIN_SCORE
+            and cand_aln.imgt_to_aa.get("23") == "C"
+            and cand_aln.imgt_to_aa.get("41") == "W"
+            and cand_aln.imgt_to_aa.get("104") == "C"
+        ):
+            if best_match is None or cand_aln.score > best_match[0]:
+                best_match = (cand_aln.score, c1, c2, ig_start, ig_end, cand_ig, ann)
+
+    if best_match is None:
+        return selected
+
+    _, best_c1, best_c2, ig_start, ig_end, cand_ig, best_ann = best_match
+
+    # Determine α1 groove start immediately upstream of ig_start:
+    # 1. Classical G-ALPHA1 IMGT alignment when strong (DRA/DQA/DPA extensions).
+    # 2. Upstream false-anchor offset (DMA α1 C1 sits 23 aa downstream of mature
+    #    N-terminus, matching HLA-DMA*01:01's 97-aa α1 domain).
+    g1_start: Optional[int] = None
+    win_start = max(0, ig_start - 115)
+    win = seq[win_start:ig_start]
+    a1_aln = align_groove_to_imgt(win, "", mhc_class="II").alpha1
+    if (
+        a1_aln is not None
+        and a1_aln.score >= _SHIFTED_ALPHA_IMGT_G1_MIN_SCORE
+        and a1_aln.n_term_missing == 0
+        and a1_aln.c_term_missing <= _CLASS_II_MG_MAX_CMIS
+        and len(a1_aln.c_term_overhang) <= 3
+    ):
+        cand_g1_start = win_start + len(a1_aln.n_term_overhang)
+        if 70 <= ig_start - cand_g1_start <= 105:
+            g1_start = cand_g1_start
+
+    if g1_start is None and selected.anchor_cys1 is not None:
+        cand_g1_start = max(0, selected.anchor_cys1 - 23)
+        if 65 <= ig_start - cand_g1_start <= 105:
+            g1_start = cand_g1_start
+
+    if g1_start is None:
+        return selected
+
+    groove1 = seq[g1_start:ig_start]
+    tail = seq[ig_end:]
+    kept_flags = tuple(f for f in selected.flags if not f.startswith(("alpha1_short", "groove1_short")))
+    flags = _flags_to_tuple((*kept_flags, "imgt_recovered_shifted_class_ii_alpha"))
+    return replace(
+        selected,
+        status="ok",
+        mature_start=0,
+        groove1=groove1,
+        groove1_len=len(groove1),
+        groove2="",
+        groove2_len=0,
+        groove_seq=groove1,
+        ig_domain=cand_ig,
+        ig_domain_len=len(cand_ig),
+        ig_subscore=round(best_ann.ig_score * 0.35, 3),
+        tail=tail,
+        tail_len=len(tail),
+        anchor_type="alpha2_cys",
+        anchor_cys1=best_c1,
+        anchor_cys2=best_c2,
+        flags=flags,
+    )
+
+
 def _recover_shifted_class_ii_beta_ok(selected: AlleleRecord) -> AlleleRecord:
     """Re-anchor Class II β ``ok`` parses where an upstream extension pushed β1 into ``ig_domain``."""
     if selected.status != "ok" or selected.mhc_class != "II" or selected.chain != "beta" or selected.ig_domain_len < 102 or not selected.groove2:
@@ -1274,6 +1403,7 @@ def decompose_class_ii_alpha(
     selected = _select_best_record_candidate(candidates)
     selected = _validate_class_ii_fallback_selection(selected, candidates, chain="alpha")
     selected = _recover_class_ii_missing_groove(selected, chain="alpha")
+    selected = recover_shifted_class_ii_alpha(selected)
     selected = _refine_ok_groove_nterm_boundary(selected)
     return _apply_requested_mutations(selected, mutations)
 
