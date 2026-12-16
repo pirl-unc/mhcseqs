@@ -457,3 +457,43 @@ def test_simplified_ectodomain_and_full_catalog_alignment_api(tmp_path):
     top_df = mhcseqs.align_catalog(mode="ectodomain", search_dir=str(tmp_path))
     assert len(top_df) == 2
     assert all(len(s) == 402 for s in top_df["ectodomain_aligned"])
+
+
+def test_iter_aligned_include_b2m_preserves_species_category_and_filters():
+    from mhcseqs.catalog import AlleleCatalog
+
+    catalog = AlleleCatalog.from_rows([])
+    all_b2ms = list(catalog.iter_aligned(mode="chain", include_b2m=True))
+    assert len(all_b2ms) == 288
+    assert all(row["species_category"] for row in all_b2ms)
+
+    murine = list(catalog.iter_aligned(mode="chain", include_b2m=True, species_category="murine"))
+    assert len(murine) >= 1
+    assert all(row["species_category"] == "murine" for row in murine)
+    assert any(row["allele"] == "B2M_mouse" for row in murine)
+
+    birds = list(catalog.iter_aligned(mode="chain", include_b2m=True, species_category="bird"))
+    assert len(birds) >= 1
+    assert all(row["species_category"] == "bird" for row in birds)
+
+
+def test_align_c_domain_strips_hyphens_and_whitespace():
+    clean = align_c_domain_to_imgt(HUMAN_B2M_C_DOMAIN, "B2M")
+    dirty = HUMAN_B2M_C_DOMAIN[:10] + "-" + HUMAN_B2M_C_DOMAIN[10:20] + "\n " + HUMAN_B2M_C_DOMAIN[20:]
+    aln = align_c_domain_to_imgt(dirty, "B2M")
+    assert aln.query_sequence == clean.query_sequence
+    assert aln.a3m_seq == clean.a3m_seq
+    assert aln.fixed_seq == clean.fixed_seq
+    assert aln.imgt_to_query_index == clean.imgt_to_query_index
+    assert aln.deletions == clean.deletions
+    assert aln.insertions == clean.insertions
+
+
+def test_align_stalk_to_imgt_normalizes_mhc_class_case():
+    class_i = align_stalk_to_imgt(HLA_A0201_C_ALPHA3, HUMAN_B2M_C_DOMAIN, mhc_class=" i ")
+    assert class_i.mhc_class == "I"
+    assert class_i.b2m_alpha2 is not None and class_i.alpha3_beta2 is not None
+
+    class_ii = align_stalk_to_imgt({"mhc_class": " ii ", "stalk1": HLA_DRA0101_C_ALPHA2, "stalk2": HLA_DRB1_0101_C_BETA2})
+    assert class_ii.mhc_class == "II"
+    assert class_ii.b2m_alpha2 is not None and class_ii.alpha3_beta2 is not None

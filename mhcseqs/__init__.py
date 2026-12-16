@@ -574,6 +574,11 @@ def build(
     with open(validation_path, "w", encoding="utf-8") as f:
         f.write(format_validation_report(warnings, stats) + "\n")
 
+    # A local build supersedes any previously installed release manifest in out.
+    from .catalog import CATALOG_MANIFEST_FILENAME
+
+    (out / CATALOG_MANIFEST_FILENAME).unlink(missing_ok=True)
+
     return BuildPaths(
         raw=str(raw_csv),
         sequences=str(full_csv),

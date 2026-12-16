@@ -9,7 +9,8 @@ ectodomain ``(groove1, groove2, stalk1, stalk2)``:
   ``(HLA-A*02:01 alpha1, HLA-A*02:01 alpha2, H-2-Dd alpha3, mouse/human B2M)``
 
 For alleles lacking an exact ``ig_domain`` (groove point mutants or exon-2/3-only
-IPD-MHC submissions), :func:`resolve_ectodomain` exposes an explicit opt-in
+IPD-MHC submissions), :func:`resolve_catalog_ectodomain` (and top-level
+:func:`mhcseqs.resolve_ectodomain`) exposes an explicit opt-in
 fallback chain (``exact`` -> ``wt_parent`` -> ``gene_consensus`` ->
 ``species_consensus``) with transparent provenance flags on the returned
 :class:`EctodomainRecord`.
@@ -321,7 +322,7 @@ def _resolve_stalk_override(
             return seq, entry.two_field_allele, b2m_rec
         if entry.ig_domain:
             return entry.ig_domain, entry.two_field_allele, None
-        # Allow consensus lookup for chimeric override if caller opted into fallback
+        # Fall back to gene/species consensus when the chimeric override lacks its own ig_domain
         seq, _, label = resolve_entry_stalk(
             catalog,
             entry,
@@ -417,9 +418,14 @@ def resolve_catalog_ectodomain(
                     applied_muts.extend(_format_mutation(m) for m in a_m)
                     applied_muts.extend(_format_mutation(m) for m in b_m)
                 else:
-                    _, b_inline = catalog._split_inline_mutations(raw)
-                    beta_is_mutant = bool(b_inline)
-                    applied_muts.extend(_format_mutation(m) for m in b_inline)
+                    base_raw, inline_muts = catalog._split_inline_mutations(raw)
+                    if inline_muts:
+                        base_entry = catalog.get(base_raw)
+                        if base_entry is not None and base_entry.chain == "alpha":
+                            alpha_is_mutant = True
+                        else:
+                            beta_is_mutant = True
+                        applied_muts.extend(_format_mutation(m) for m in inline_muts)
             alpha_entry, beta_entry = catalog.resolve_pair(raw, allow_default_dra=allow_default_dra)
 
         if explicit_muts:

@@ -202,41 +202,6 @@ NON_MHC_GENE_NAMES = frozenset(
     }
 )
 
-# Gene name patterns for inferring class/chain when mhcgnomes can't parse.
-# These cover rat RT1, mouse H2, rabbit RLA, and IPD-MHC non-model organisms.
-GENE_CLASS_I_PATTERNS = (
-    "RT1.A",
-    "RT1.D",
-    "RT1-A",
-    "RT1-S",
-    "RT1-M",
-    "RT1-O",
-    "RT1-T24",
-    "RT1-CE",
-    "Db2",
-    "Mill",
-    "Chse-H2-Q",
-    "rt1-E",
-)
-GENE_CLASS_II_ALPHA_PATTERNS = (
-    "H2-Oa",
-    "RT1-DOa",
-    "RLA-DR-alpha",
-    "A-alpha MHC",
-    "I-A-alpha",
-    "RT1.Ag",
-)
-GENE_CLASS_II_BETA_PATTERNS = (
-    "H2-Ob",
-    "RT1-DOb",
-    "RT1-Ba",
-    "RT1.B",
-    "RLA-DR-beta",
-    "A-beta MHC",
-    "I-A-beta",
-    "MHC II H2-IE-beta",
-    "rt1-El",
-)
 # Boundary-family log-odds: residue-class enrichment at SP boundaries vs
 # nearby non-boundary positions.  Derived from 2,403 GT boundaries and
 # 16,821 background positions.  Used as a species-independent boundary

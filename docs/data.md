@@ -193,12 +193,14 @@ without ITIM on `KLRC2`, and long vs short cytoplasmic tails on `KIR3DL1` vs
 
 ### `curated_genbank_sequences.csv`
 
-Ten full-length GenBank and UniProt reference overrides for alleles where
-upstream IPD-MHC submissions are truncated or carry an exon-3 deletion,
-including full-length UniProt replacements for `BoLA-DRB3*001:01` (`Q8MHP0`,
-replacing the 183-aa IPD entry `BOLA03100` which lacks 35 residues of exon 3),
-`BoLA-DRB3*002:01` (`A0A873AHY0`), `BoLA-DRB3*011:01` (`A0A8T9EEP0`),
-`BoLA-DRB3*012:01` (`Q9TVC5`), and `DLA-88*501:01` (`A0A6S4Q314`).
+Twenty-seven full-length GenBank and UniProt reference overrides for alleles
+where upstream IPD-MHC submissions are truncated, carry an exon-3 deletion, or
+are absent from IPD-MHC, including full-length UniProt replacements for
+`BoLA-DRB3*001:01` (`Q8MHP0`, replacing the 183-aa IPD entry `BOLA03100` which
+lacks 35 residues of exon 3), `BoLA-DRB3*002:01` (`A0A873AHY0`),
+`BoLA-DRB3*011:01` (`A0A8T9EEP0`), `BoLA-DRB3*012:01` (`Q9TVC5`),
+`DLA-88*501:01` (`A0A6S4Q314`), seven Tasmanian devil (*Sarcophilus harrisii*)
+references, and ten gibel carp (*Carassius gibelio*) references.
 
 ## Full UniProt protein records
 

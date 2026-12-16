@@ -1753,7 +1753,6 @@ class AlleleCatalog:
                     and (src_norm is None or src_norm == "uniprot")
                 ):
                     from .b2m import load_b2m_table
-                    from .species import normalize_species
 
                     for b2m_rec in load_b2m_table().values():
                         b2m_allele = f"B2M_{b2m_rec.species_key}"
@@ -1763,7 +1762,7 @@ class AlleleCatalog:
                             continue
                         if sp_norm is not None and b2m_rec.species.casefold() != sp_norm:
                             continue
-                        b2m_cat = normalize_species(b2m_rec.species) or ""
+                        b2m_cat = b2m_rec.species_category or ""
                         if cat_norm is not None and b2m_cat.casefold() != cat_norm:
                             continue
                         yield {
@@ -1893,7 +1892,7 @@ class AlleleCatalog:
         """Return a :class:`pandas.DataFrame` of pan-class IMGT alignments across the catalog.
 
         Wraps :meth:`iter_aligned`. Use ``mode="chain"`` (default) for every
-        catalog row (optionally with ``include_b2m=True`` to place all 287
+        catalog row (optionally with ``include_b2m=True`` to place all 288
         curated B2Ms on the same ``b2m_alpha2_aligned`` column as Class II α2),
         or ``mode="ectodomain"`` for full 402-slot 4-domain complexes.
         """

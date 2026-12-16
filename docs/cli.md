@@ -1,8 +1,9 @@
 # Command line
 
-`mhcseqs` is one executable with six subcommands: `build` downloads the
+`mhcseqs` is one executable with seven subcommands: `build` downloads the
 sources and writes the CSVs, `lookup` reads one allele back out of them,
-`ectodomain` assembles uniform 4-domain MHC ectodomains, `b2m` and `coreceptor`
+`ectodomain` assembles uniform 4-domain MHC ectodomains, `align` exports
+pan-class IMGT alignments across the catalog, `b2m` and `coreceptor`
 query the bundled vertebrate reference tables offline, and `data` manages the
 cache and versioned datasets. Run `mhcseqs <command> --help` for every option.
 
@@ -11,9 +12,12 @@ cache and versioned datasets. Run `mhcseqs <command> --help` for every option.
 | `mhcseqs build` | Download sources and build CSVs |
 | `mhcseqs lookup` | Look up an allele from built CSVs |
 | `mhcseqs ectodomain` | Resolve a 4-domain MHC ectodomain `(groove1, groove2, stalk1, stalk2)` |
+| `mhcseqs align` | Export pan-class IMGT alignments across the catalog (chain or 4-domain ectodomain mode) |
 | `mhcseqs b2m` | Look up curated vertebrate beta-2-microglobulin (B2M) reference sequences |
 | `mhcseqs coreceptor` | Look up curated MHC-docking coreceptor and innate-receptor ectodomains |
 | `mhcseqs data list` | List cached source and built data files |
+| `mhcseqs data dirs` | Print resolved cache, source, and build directories |
+| `mhcseqs data verify` | Verify an installed or locally built catalog offline |
 | `mhcseqs data install` | Install prebuilt catalog CSVs or an immutable versioned dataset |
 | `mhcseqs data path` | Print the path to an installed catalog or versioned dataset |
 | `mhcseqs data refresh` | Re-download source FASTA(s) |

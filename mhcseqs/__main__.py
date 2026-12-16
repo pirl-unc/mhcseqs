@@ -9,6 +9,8 @@ Usage:
     mhcseqs b2m [SPECIES] [--full] [--genus-fallback] [--align] [--list] [--format {text,json,fasta}]
     mhcseqs coreceptor [QUERY] [--species SPECIES] [--fallback {exact,genus,clade}] [--list] [--format {text,json,fasta}]
     mhcseqs data list [--details]
+    mhcseqs data dirs
+    mhcseqs data verify [--output-dir DIR]
     mhcseqs data install catalog [--version VERSION] [--include-raw] [--force]
     mhcseqs data install mhc-proteins [--version VERSION] [--with-sources] [--force]
     mhcseqs data path catalog [--version VERSION] [--json]
@@ -360,7 +362,7 @@ def format_b2m_record(rec: Any, *, fmt: str = "text", full: bool = False, alignm
     raise ValueError(f"Unsupported b2m format: {fmt!r}")
 
 
-def format_b2m_list(records: list[Any], *, fmt: str = "text", full: bool = False) -> str:
+def format_b2m_list(records: list[Any], *, fmt: str = "text", full: bool = False, color_stream: Any = None) -> str:
     """Format a list of :class:`B2MRecord` rows in text, JSON, or FASTA."""
     if fmt == "json":
         payload = [
@@ -402,7 +404,10 @@ def format_b2m_list(records: list[Any], *, fmt: str = "text", full: bool = False
         ]
         headers = ("SPECIES_KEY", "ACCESSION", "MATURE_LEN", "CATEGORY", "SPECIES")
         widths = [max(len(headers[i]), *(len(row[i]) for row in rows)) if rows else len(headers[i]) for i in range(5)]
-        out_lines = [style_table_header("  ".join(h.ljust(widths[i]) for i, h in enumerate(headers)).rstrip(), sys.stdout)]
+        header_line = "  ".join(h.ljust(widths[i]) for i, h in enumerate(headers)).rstrip()
+        if color_stream is not None:
+            header_line = style_table_header(header_line, color_stream)
+        out_lines = [header_line]
         for row in rows:
             out_lines.append("  ".join(val.ljust(widths[i]) for i, val in enumerate(row)).rstrip())
         return "\n".join(out_lines) + "\n"
@@ -447,7 +452,7 @@ def format_coreceptor_complex(comp: Any, *, fmt: str = "text") -> str:
     raise ValueError(f"Unsupported coreceptor format: {fmt!r}")
 
 
-def format_coreceptor_list(records: list[Any], *, fmt: str = "text") -> str:
+def format_coreceptor_list(records: list[Any], *, fmt: str = "text", color_stream: Any = None) -> str:
     """Format a list of :class:`CoreceptorRecord` entries in text, JSON, or FASTA."""
     if fmt == "json":
         payload = [
@@ -493,7 +498,10 @@ def format_coreceptor_list(records: list[Any], *, fmt: str = "text") -> str:
         ]
         headers = ("SPECIES_KEY", "RECEPTOR", "ACCESSION", "ECTO_LEN", "TOPOLOGY", "SPECIES")
         widths = [max(len(headers[i]), *(len(row[i]) for row in rows)) if rows else len(headers[i]) for i in range(6)]
-        out_lines = [style_table_header("  ".join(h.ljust(widths[i]) for i, h in enumerate(headers)).rstrip(), sys.stdout)]
+        header_line = "  ".join(h.ljust(widths[i]) for i, h in enumerate(headers)).rstrip()
+        if color_stream is not None:
+            header_line = style_table_header(header_line, color_stream)
+        out_lines = [header_line]
         for row in rows:
             out_lines.append("  ".join(val.ljust(widths[i]) for i, val in enumerate(row)).rstrip())
         return "\n".join(out_lines) + "\n"
@@ -557,7 +565,16 @@ def format_aligned_rows(
         writer.writerows(rows)
         return buf.getvalue()
     if fmt == "fasta":
-        col = column or ("ectodomain_aligned" if mode == "ectodomain" else "groove1_aligned")
+        if column:
+            col = column
+        elif mode == "ectodomain":
+            col = "ectodomain_aligned"
+        else:
+            col = "groove1_aligned"
+            for candidate in ("groove1_aligned", "groove2_aligned", "b2m_alpha2_aligned", "alpha3_beta2_aligned"):
+                if any(row.get(candidate) for row in rows):
+                    col = candidate
+                    break
         lines: list[str] = []
         for row in rows:
             seq = str(row.get(col) or "")
@@ -623,7 +640,7 @@ def cmd_b2m(args):
         if args.category:
             cat = args.category.strip().casefold()
             records = [r for r in records if r.species_category.casefold() == cat]
-        rendered = format_b2m_list(records, fmt=args.format, full=args.full)
+        rendered = format_b2m_list(records, fmt=args.format, full=args.full, color_stream=None if args.output else sys.stdout)
         write_cli_output(rendered, args.output)
         return
 
@@ -645,7 +662,7 @@ def cmd_b2m(args):
 def cmd_coreceptor(args):
     if args.list:
         records = _resolve("list_coreceptors")(species=args.species, receptor=args.receptor)
-        rendered = format_coreceptor_list(records, fmt=args.format)
+        rendered = format_coreceptor_list(records, fmt=args.format, color_stream=None if args.output else sys.stdout)
         write_cli_output(rendered, args.output)
         return
 
@@ -716,6 +733,11 @@ def cmd_build(args):
         f.write(report + "\n")
     print(f"  -> {validation_path}")
     print()
+
+    # A local build supersedes any previously installed release manifest in out_dir.
+    from .catalog import CATALOG_MANIFEST_FILENAME
+
+    (out_dir / CATALOG_MANIFEST_FILENAME).unlink(missing_ok=True)
 
     print("=" * 60)
     print("Done!")

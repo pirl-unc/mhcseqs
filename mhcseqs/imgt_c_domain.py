@@ -599,7 +599,7 @@ def align_c_domain_to_imgt(seq: str, domain: str) -> CDomainAlignment:
     """
     norm_domain = normalize_c_domain_name(domain)
     role = C_DOMAIN_PAN_CLASS_ROLE[norm_domain]
-    qry = str(seq or "").strip().upper()
+    qry = "".join(ch for ch in str(seq or "").strip().upper() if ch.isalpha())
     ref = C_DOMAIN_REFERENCES[norm_domain]
     positions = C_DOMAIN_POSITIONS[norm_domain]
 
@@ -865,30 +865,32 @@ def align_stalk_to_imgt(
       - explicit domain keywords ``b2m=..., alpha3=...`` (Class I) or
         ``alpha2=..., beta2=...`` (Class II).
     """
-    resolved_class = mhc_class
+    resolved_class = mhc_class.strip().upper() if isinstance(mhc_class, str) and mhc_class.strip() else None
     b2m_seq = b2m
     a3_seq = alpha3
     a2_seq = alpha2
     b2_seq = beta2
 
     if isinstance(stalk1_or_record, EctodomainRecord):
-        resolved_class = resolved_class or stalk1_or_record.mhc_class
+        raw_class = resolved_class or stalk1_or_record.mhc_class
+        resolved_class = str(raw_class or "").strip().upper() or None
         s1 = stalk1_or_record.stalk1
         s2 = stalk1_or_record.stalk2
         if resolved_class == "I":
             a3_seq = a3_seq if a3_seq is not None else s1
             b2m_seq = b2m_seq if b2m_seq is not None else s2
-        else:
+        elif resolved_class == "II":
             a2_seq = a2_seq if a2_seq is not None else s1
             b2_seq = b2_seq if b2_seq is not None else s2
     elif isinstance(stalk1_or_record, Mapping):
-        resolved_class = resolved_class or str(stalk1_or_record.get("mhc_class") or "")
+        raw_class = resolved_class or str(stalk1_or_record.get("mhc_class") or "")
+        resolved_class = raw_class.strip().upper() or None
         s1 = str(stalk1_or_record.get("stalk1") or "")
         s2 = str(stalk1_or_record.get("stalk2") or "")
         if resolved_class == "I":
             a3_seq = a3_seq if a3_seq is not None else s1
             b2m_seq = b2m_seq if b2m_seq is not None else s2
-        else:
+        elif resolved_class == "II":
             a2_seq = a2_seq if a2_seq is not None else s1
             b2_seq = b2_seq if b2_seq is not None else s2
     elif stalk1_or_record is not None or stalk2 is not None:
