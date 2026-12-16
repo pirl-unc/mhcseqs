@@ -175,7 +175,7 @@ categories = mhcseqs.available_coreceptor_categories()
 >>> mhcseqs.get_latin_name("macaque")
 'Macaca mulatta'
 >>> mhcseqs.get_canonical_prefix("macaque")
-'MacacaMulatta'
+'Mamu'
 ```
 
 `normalize_species` gives the fine-grained class and `normalize_mhc_species`
@@ -244,7 +244,7 @@ IMGT C-LIKE-DOMAIN unique numbering and pan-class stalk / 4-domain ectodomain al
 
 Uniform four-domain MHC ectodomain assembly with opt-in stalk completion and chimeric overrides.
 
-- `resolve_ectodomain(allele, beta=None, *, mutations=(), allow_default_dra=True, stalk_fallback=False, stalk1=None, stalk2=None, b2m_species=None, allow_b2m_genus_fallback=True, search_dir=None)` — top-level convenience wrapper around `AlleleCatalog.resolve_ectodomain`
+- `resolve_catalog_ectodomain(catalog, allele, beta=None, *, mutations=(), allow_default_dra=True, stalk_fallback=False, stalk1=None, stalk2=None, b2m_species=None, allow_b2m_genus_fallback=True)` — core resolver on an `AlleleCatalog` (also exposed as `AlleleCatalog.resolve_ectodomain(...)` and the top-level `mhcseqs.resolve_ectodomain(...)` convenience wrapper)
 - `EctodomainRecord` — frozen slotted dataclass holding `(groove1, groove2, stalk1, stalk2)` and provenance (`stalk_source`, `stalk1_source`, `stalk2_source`, `stalk1_allele`, `stalk2_allele`, `mutations`, `is_complete`, `to_dict()`)
 - `STALK_FALLBACK_ORDER` — `("exact", "wt_parent", "gene_consensus", "species_consensus")`
 

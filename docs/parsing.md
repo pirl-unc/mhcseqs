@@ -27,8 +27,8 @@ The exported contiguous sequence fields are:
 `domain_architecture` and `domain_spans` expose the typed domain grammar
 directly, for example:
 
-- class I: `signal_peptide>g_alpha1>g_alpha2>c1_alpha3>tail_linker>transmembrane>cytoplasmic_tail`
-- class II beta: `signal_peptide>g_beta1>c1_beta2>tail_linker>transmembrane>cytoplasmic_tail`
+- class I: `signal_peptide|g_alpha1|g_alpha2|c1_alpha3|tail_linker|transmembrane|cytoplasmic_tail`
+- class II beta: `signal_peptide|g_beta1|c1_beta2|tail_linker|transmembrane|cytoplasmic_tail`
 
 ## How parsing works
 

@@ -40,7 +40,7 @@ from .domain_parsing import (
     refine_signal_peptide,
 )
 from .imgt import align_groove_to_imgt
-from .species import extract_latin_binomial, full_species_name_alias, get_latin_name, normalize_mhc_species
+from .species import extract_latin_binomial, full_species_name_alias, get_canonical_prefix, get_latin_name, normalize_mhc_species
 
 # Minimum protein length to include (allows groove-bearing fragments)
 MIN_MHC_SEQUENCE_LEN = 70
@@ -475,8 +475,9 @@ def load_rat_rt1_references() -> List[dict]:
     """
     if not _RAT_RT1_CSV.exists():
         return []
+
     rows = []
-    species_prefix = canonical_species_prefix("Rattus norvegicus") or "Rano"
+    species_prefix = get_canonical_prefix("Rattus norvegicus") or "Rano"
     with open(_RAT_RT1_CSV, "r", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             raw_allele_name = row["allele_name"]

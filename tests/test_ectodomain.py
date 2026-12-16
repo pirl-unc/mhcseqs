@@ -530,3 +530,24 @@ def test_issue_268_saha_cagi_and_h2_ab_four_domain_ectodomain_resolution():
     mut_rec = cat.resolve_ectodomain("H2-Ab", mutations="I67F")
     assert mut_rec.mutations == ("I67F",)
     assert mut_rec.groove2[66] == "F"
+
+    # Inline mutation on a single Class II alpha allele (cognate tandem locus)
+    # must mark alpha_is_mutant (stalk1), not beta_is_mutant (stalk2).
+    dda_wt = cat.resolve_ectodomain("Cagi-DDA")
+    pos10_aa = dda_wt.groove1[9]
+    alt_aa = "A" if pos10_aa != "A" else "G"
+    mut_tok = f"{pos10_aa}10{alt_aa}"
+
+    dda_mut_exact = cat.resolve_ectodomain(f"Cagi-DDA {mut_tok}", stalk_fallback=False)
+    assert dda_mut_exact.mutations == (mut_tok,)
+    assert dda_mut_exact.groove1[9] == alt_aa
+    assert dda_mut_exact.stalk1 == ""
+    assert dda_mut_exact.stalk1_source == "missing"
+    assert dda_mut_exact.stalk2 == dda_wt.stalk2
+    assert dda_mut_exact.stalk2_source == "exact"
+
+    dda_mut_wt = cat.resolve_ectodomain(f"Cagi-DDA {mut_tok}", stalk_fallback="wt_parent")
+    assert dda_mut_wt.stalk1 == dda_wt.stalk1
+    assert dda_mut_wt.stalk1_source == "wt_parent"
+    assert dda_mut_wt.stalk2 == dda_wt.stalk2
+    assert dda_mut_wt.stalk2_source == "exact"

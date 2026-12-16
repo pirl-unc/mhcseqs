@@ -19,7 +19,7 @@ pip install mhcseqs
 ```
 
 Requires Python 3.11 or later. Runtime dependencies are
-[mhcgnomes](https://github.com/pirl-unc/mhcgnomes) >= 3.100.0, `pandas >= 3, < 4`,
+[mhcgnomes](https://github.com/pirl-unc/mhcgnomes) >= 3.104.2, `pandas >= 3, < 4`,
 [datacache](https://github.com/openvax/datacache), `biotite`, and `argcomplete`.
 
 ## Quick start
@@ -71,9 +71,9 @@ architecture signal_peptide|g_alpha1|g_alpha2|c1_alpha3|tail_linker|transmembran
 
 Roughly in reading order:
 
-1. [Command line](cli.md): `build`, `lookup`, `ectodomain`, `b2m`, `coreceptor`,
-   and the `data` subcommands for prebuilt catalog installs, cached downloads,
-   and versioned datasets.
+1. [Command line](cli.md): `build`, `lookup`, `ectodomain`, `align`, `b2m`,
+   `coreceptor`, and the `data` subcommands for prebuilt catalog installs,
+   cached downloads, and versioned datasets.
 2. [Python API](python-api.md): `lookup` and `AlleleRecord`, `AlleleCatalog`,
    4-domain `EctodomainRecord`, `B2MRecord`, `CoreceptorComplex`, pan-class
    helpers, DataFrame loaders, and the module reference.

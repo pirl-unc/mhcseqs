@@ -23,7 +23,7 @@ pip install mhcseqs
 ```
 
 Requires Python 3.11 or later. Runtime dependencies are
-[mhcgnomes](https://github.com/pirl-unc/mhcgnomes) >= 3.100.0, pandas 3,
+[mhcgnomes](https://github.com/pirl-unc/mhcgnomes) >= 3.104.2, pandas 3,
 datacache, biotite, and argcomplete.
 
 ## Quick start
@@ -74,9 +74,12 @@ mhcseqs data install catalog                  # download prebuilt release CSVs
 mhcseqs build                                 # or build CSVs locally from IMGT/IPD FASTAs
 mhcseqs lookup "HLA-A*02:01"                  # print one allele's record
 mhcseqs ectodomain "HLA-A*02:01"              # resolve 4-domain ectodomain (groove1/2 + stalk1/2)
+mhcseqs align --mhc-class I --include-b2m     # pan-class IMGT alignment across the catalog
 mhcseqs b2m "Sus sp."                         # look up curated vertebrate B2M (offline)
 mhcseqs coreceptor "human_CD8ab"              # look up curated coreceptor/NK ectodomains (offline)
 mhcseqs data list                             # cached downloads and built CSVs
+mhcseqs data dirs                             # resolved cache, source, and build directories
+mhcseqs data verify                           # verify an installed or locally built catalog offline
 mhcseqs data install mhc-proteins             # versioned UniProt record dataset
 ```
 
@@ -100,7 +103,7 @@ eval "$(register-python-argcomplete mhcseqs)"
 
 Full documentation: [pirl-unc.github.io/mhcseqs](https://pirl-unc.github.io/mhcseqs/).
 
-- [Command line](https://pirl-unc.github.io/mhcseqs/cli/): `build`, `lookup`, `ectodomain`, `b2m`, `coreceptor`, and the `data` subcommands
+- [Command line](https://pirl-unc.github.io/mhcseqs/cli/): `build`, `lookup`, `ectodomain`, `align`, `b2m`, `coreceptor`, and the `data` subcommands
 - [Python API](https://pirl-unc.github.io/mhcseqs/python-api/): `AlleleRecord`, `AlleleCatalog`, 4-domain `EctodomainRecord`, `B2MRecord`, `CoreceptorComplex`, pan-class IMGT helpers, and module reference
 - [Structural decomposition](https://pirl-unc.github.io/mhcseqs/parsing/): the domain grammar, how the alignment-free parser scores a decomposition, groove status codes, literature basis
 - [Pan-class IMGT alignment](https://pirl-unc.github.io/mhcseqs/pan-class-alignment/): unified 202-slot MHC-I / MHC-II IMGT coordinates, 46-slot NetMHCpan/NetMHCIIpan pocket union, insertion counts, and joint predictor design

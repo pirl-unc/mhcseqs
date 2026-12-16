@@ -88,6 +88,7 @@ RECEPTOR_ALIASES: dict[str, str] = {
     "ilt2": "LILRB1",
     "lir1": "LILRB1",
     "lir-1": "LILRB1",
+    "lir_1": "LILRB1",
     "cd85j": "LILRB1",
 }
 

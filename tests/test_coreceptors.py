@@ -290,3 +290,12 @@ def test_coreceptor_immunological_topology_and_motif_invariants():
             assert len(full) - e >= 70, f"KIR3DL1 {rec.species} ({rec.uniprot_accession}) tail too short"
         elif rec.receptor == "KIR3DS1":
             assert len(full) - e <= 75, f"KIR3DS1 {rec.species} ({rec.uniprot_accession}) tail too long"
+
+
+def test_coreceptor_lir1_hyphenated_alias():
+    comp = resolve_coreceptor("human_LIR-1")
+    assert comp.chain_names == ("LILRB1",)
+    assert comp.species == "Homo sapiens"
+    assert resolve_coreceptor("LIR-1", species="human").chains[0].uniprot_accession == comp.chains[0].uniprot_accession
+    assert lookup_coreceptor("LIR-1", "human") is not None
+    assert len(list_coreceptors(receptor="LIR-1", species="human")) == 1

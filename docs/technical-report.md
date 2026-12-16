@@ -1,7 +1,7 @@
 # mhcseqs Technical Report
 
-**Package version:** `2.56.3`
-**Last updated:** `2026-12-15`
+**Package version:** `2.56.5`
+**Last updated:** `2026-12-16`
 **Repository:** [pirl-unc/mhcseqs](https://github.com/pirl-unc/mhcseqs)
 
 > This document is the living technical report for `mhcseqs`. It tracks the
@@ -82,9 +82,9 @@ detection, and groove length constraints (detailed in [parsing.md](parsing.md)):
 - **MHC Class I heavy chain:**
   `signal_peptide|g_alpha1|g_alpha2|c1_alpha3|tail_linker|transmembrane|cytoplasmic_tail`
 - **MHC Class II alpha chain:**
-  `signal_peptide|g_alpha|c1_alpha2|tail_linker|transmembrane|cytoplasmic_tail`
+  `signal_peptide|g_alpha1|c1_alpha2|tail_linker|transmembrane|cytoplasmic_tail`
 - **MHC Class II beta chain:**
-  `signal_peptide|g_beta|c1_beta2|tail_linker|transmembrane|cytoplasmic_tail`
+  `signal_peptide|g_beta1|c1_beta2|tail_linker|transmembrane|cytoplasmic_tail`
 
 On the IMGT/HLA and IPD-MHC build (~56,440 two-field representatives across
 558+ species), the alignment-free parser achieves a 99.3% groove parse rate.

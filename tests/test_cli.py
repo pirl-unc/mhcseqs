@@ -1088,3 +1088,99 @@ def test_cli_align_chain_and_ectodomain(tmp_path, capsys, monkeypatch):
     ecto_idx = header.index("ectodomain_aligned")
     for line in lines[1:]:
         assert len(line.split("\t")[ecto_idx]) == 402
+
+    # Default FASTA column in chain mode adapts to beta-only and B2M-only filters
+    main(["align", "--output-dir", str(tmp_path), "--mode", "chain", "--mhc-class", "II", "--chain", "beta", "--format", "fasta"])
+    beta_fasta = capsys.readouterr().out
+    assert ">HLA-DRB1*01:01|groove2_aligned" in beta_fasta
+
+    main(
+        [
+            "align",
+            "--output-dir",
+            str(tmp_path),
+            "--mode",
+            "chain",
+            "--chain",
+            "b2m",
+            "--include-b2m",
+            "--species",
+            "Homo sapiens",
+            "--format",
+            "fasta",
+        ]
+    )
+    b2m_fasta = capsys.readouterr().out
+    assert ">B2M_human|b2m_alpha2_aligned" in b2m_fasta
+
+
+def test_cli_list_to_output_file_has_no_ansi_codes(tmp_path, monkeypatch):
+    class _FakeTTY:
+        def isatty(self):
+            return True
+
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setattr("sys.stdout", _FakeTTY())
+
+    b2m_out = tmp_path / "b2m.txt"
+    main(["b2m", "--list", "--category", "human", "-o", str(b2m_out)])
+    b2m_text = b2m_out.read_text(encoding="utf-8")
+    assert "\033[" not in b2m_text
+    assert b2m_text.startswith("SPECIES_KEY")
+
+    cor_out = tmp_path / "coreceptors.txt"
+    main(["coreceptor", "--list", "--species", "human", "-o", str(cor_out)])
+    cor_text = cor_out.read_text(encoding="utf-8")
+    assert "\033[" not in cor_text
+    assert cor_text.startswith("SPECIES_KEY")
+
+
+def test_local_build_clears_stale_release_manifest(tmp_path, monkeypatch):
+    import mhcseqs
+    from mhcseqs.catalog import CATALOG_MANIFEST_FILENAME, validate_catalog
+
+    def _fake_download_all(dd, force=False):
+        return {"imgt_hla": tmp_path / "hla.fasta", "ipd_mhc": tmp_path / "ipd.fasta"}
+
+    def _fake_build_raw(inputs, raw_csv):
+        raw_csv.write_text("allele,sequence\n", encoding="utf-8")
+        return {"parsed": 0}
+
+    def _fake_build_full(raw_csv, full_csv, report_path=None):
+        _write_full_seqs_csv(full_csv, [])
+        if report_path is not None:
+            report_path.write_text("report\n", encoding="utf-8")
+        return {"total_groups": 0}
+
+    monkeypatch.setattr("mhcseqs.download_all", _fake_download_all)
+    monkeypatch.setattr("mhcseqs.build_raw_index", _fake_build_raw)
+    monkeypatch.setattr("mhcseqs.build_full_seqs", _fake_build_full)
+    monkeypatch.setattr("mhcseqs.validate.validate_build", lambda r, f: ([], {}))
+    monkeypatch.setattr("mhcseqs.validate.format_validation_report", lambda w, s: "ok")
+    monkeypatch.setattr("mhcseqs.__main__.download_all", _fake_download_all)
+    monkeypatch.setattr("mhcseqs.__main__.build_raw_index", _fake_build_raw)
+    monkeypatch.setattr("mhcseqs.__main__.build_full_seqs", _fake_build_full)
+    monkeypatch.setattr("mhcseqs.__main__.validate_build", lambda r, f: ([], {}))
+    monkeypatch.setattr("mhcseqs.__main__.format_validation_report", lambda w, s: "ok")
+
+    stale_payload = json.dumps({"version": "2.56.4", "files": {"mhc-full-seqs.csv": {"sha256": "0" * 64, "bytes": 1}}})
+
+    api_dir = tmp_path / "api_build"
+    api_dir.mkdir()
+    api_manifest = api_dir / CATALOG_MANIFEST_FILENAME
+    api_manifest.write_text(stale_payload, encoding="utf-8")
+    mhcseqs.build(output_dir=str(api_dir), data_dir=str(tmp_path / "fasta"))
+    assert not api_manifest.exists()
+    api_paths = validate_catalog(search_dir=api_dir)
+    assert api_paths.sequences == (api_dir / "mhc-full-seqs.csv").resolve()
+    assert api_paths.manifest is None
+
+    cli_dir = tmp_path / "cli_build"
+    cli_dir.mkdir()
+    cli_manifest = cli_dir / CATALOG_MANIFEST_FILENAME
+    cli_manifest.write_text(stale_payload, encoding="utf-8")
+    main(["build", "--output-dir", str(cli_dir), "--data-dir", str(tmp_path / "fasta")])
+    assert not cli_manifest.exists()
+    cli_paths = validate_catalog(search_dir=cli_dir)
+    assert cli_paths.sequences == (cli_dir / "mhc-full-seqs.csv").resolve()
+    assert cli_paths.manifest is None
