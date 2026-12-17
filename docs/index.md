@@ -51,7 +51,7 @@ catalog = mhcseqs.load_catalog()
 feats = catalog.pan_class_features("HLA-DRB1*01:01")  # auto-pairs with DRA*01:01
 ecto = catalog.resolve_ectodomain("HLA-A*02:01")      # (alpha1, alpha2, alpha3, B2M)
 
-# Bundled offline tables: B2M (288 species) and MHC-docking coreceptors (447 entries, 155 species)
+# Bundled offline tables: B2M (288 species) and MHC-docking coreceptors (450 entries, 155 species)
 b2m = mhcseqs.lookup_b2m("Sus sp.")
 cd8 = mhcseqs.resolve_coreceptor("human_CD8ab")
 ```

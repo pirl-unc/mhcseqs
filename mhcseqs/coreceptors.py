@@ -6,8 +6,8 @@ jawed-vertebrate lineages for:
 - Adaptive T-cell coreceptors: ``CD8A``, ``CD8B``, ``CD4``, ``LAG3``
 - NK C-type lectin-like heterodimers (Type II): ``CD94`` (``KLRD1``),
   ``NKG2A`` (``KLRC1``), ``NKG2C`` (``KLRC2``)
-- MHC-I-binding Ig-superfamily innate receptors: ``KIR3DL1``, ``KIR3DS1``,
-  ``LILRB1``
+- MHC-I-binding Ig-superfamily innate receptors: ``KIR2DL2``, ``KIR2DL3``,
+  ``KIR2DS2``, ``KIR3DL1``, ``KIR3DS1``, ``LILRB1``
 
 Supports transparent category-to-sequence resolution for downstream models,
 plus opt-in genus and vertebrate-clade taxonomic fallback with explicit
@@ -54,6 +54,8 @@ _MATCH_SOURCE_RANK: dict[str, int] = {
     "clade_fallback": 2,
 }
 
+KIR_RECEPTORS = ("KIR2DL2", "KIR2DL3", "KIR2DS2", "KIR3DL1", "KIR3DS1")
+
 # Canonical gene symbol normalization for individual receptor chains.
 RECEPTOR_ALIASES: dict[str, str] = {
     "cd8a": "CD8A",
@@ -82,8 +84,7 @@ RECEPTOR_ALIASES: dict[str, str] = {
     "nkg2c": "KLRC2",
     "nkg2-c": "KLRC2",
     "nkg2_c": "KLRC2",
-    "kir3dl1": "KIR3DL1",
-    "kir3ds1": "KIR3DS1",
+    **{gene.lower(): gene for gene in KIR_RECEPTORS},
     "lilrb1": "LILRB1",
     "ilt2": "LILRB1",
     "lir1": "LILRB1",
@@ -147,8 +148,7 @@ _GADIFORMES_NO_CD4_GENERA: frozenset[str] = frozenset(
 )
 
 _RECEPTOR_ALLOWED_CLADES: dict[str, frozenset[str]] = {
-    "KIR3DL1": _PRIMATE_CLADES,
-    "KIR3DS1": _PRIMATE_CLADES,
+    **dict.fromkeys(KIR_RECEPTORS, _PRIMATE_CLADES),
     "LILRB1": _PRIMATE_CLADES,
     "KLRD1": _EUTHERIAN_CLADES,
     "KLRC1": _EUTHERIAN_CLADES,
@@ -692,6 +692,7 @@ def resolve_coreceptor(
     """Resolve a user-facing receptor category name to canonical ectodomain sequence(s).
 
     Supports monomeric receptors (``"mouse_CD4"``, ``"human_LAG3"``,
+    ``"human_KIR2DL2"``, ``"human_KIR2DL3"``, ``"human_KIR2DS2"``,
     ``"human_KIR3DL1"``, ``"human_KIR3DS1"``, ``"human_LILRB1"``) and dimeric
     complexes (``"human_CD8ab"``, ``"human_CD8aa"``, ``"shark_CD8"``,
     ``"human_NKG2A_CD94"``, ``"human_NKG2C_CD94"``), as well as separate

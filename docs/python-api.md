@@ -130,11 +130,11 @@ table = mhcseqs.load_b2m_table()             # dict keyed by species_key
 
 ## Coreceptor and innate-receptor ectodomains
 
-The bundled 447-entry, 155-species coreceptor table stores mature extracellular
+The bundled 450-entry, 155-species coreceptor table stores mature extracellular
 ectodomains (respecting Type I vs Type II transmembrane topology) for T-cell
 coreceptors (`CD8A`, `CD8B`, `CD4`, `LAG3`), NK C-type lectin heterodimers
 (`CD94`/`KLRD1`, `NKG2A`/`KLRC1`, `NKG2C`/`KLRC2`), and primate Ig-superfamily
-receptors (`KIR3DL1`, `KIR3DS1`, `LILRB1`):
+receptors (`KIR2DL2`, `KIR2DL3`, `KIR2DS2`, `KIR3DL1`, `KIR3DS1`, `LILRB1`):
 
 ```python
 import mhcseqs
@@ -146,6 +146,10 @@ cd8.chain1, cd8.chain2   # mature ectodomain strings
 
 nk = mhcseqs.resolve_coreceptor("human_NKG2A_CD94")
 nk.chain_names           # ("NKG2A", "CD94")
+
+kir = mhcseqs.resolve_coreceptor("human_KIR2DL3")
+kir.chains[0].uniprot_accession  # "P43628"
+len(kir.chain1)                  # 224
 
 # Opt-in taxonomic fallback ("exact" default, "genus", or "clade") with orthology guardrails
 warbler = mhcseqs.resolve_coreceptor("CD8ab", species="Acrocephalus schoenobaenus", fallback="clade")
@@ -260,7 +264,7 @@ Curated 288-species beta-2-microglobulin reference table and alias normalizer.
 
 ### `mhcseqs.coreceptors`
 
-Curated 447-entry, 155-species vertebrate MHC-docking coreceptor and innate-receptor ectodomain table.
+Curated 450-entry, 155-species vertebrate MHC-docking coreceptor and innate-receptor ectodomain table.
 
 - `resolve_coreceptor(query, *, species=None, fallback=False)` — resolve a monomeric or dimeric `CoreceptorComplex` (`"human_CD8ab"`, `"mouse_CD4"`, `"human_NKG2A_CD94"`, `"shark_CD8"`, etc.) with optional `"genus"` or `"clade"` fallback and orthology guardrails
 - `lookup_coreceptor(receptor, species, *, fallback=False)` — look up a single `CoreceptorRecord` chain

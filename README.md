@@ -50,7 +50,7 @@ feats = catalog.pan_class_features("HLA-DRB1*01:01")  # auto-pairs with DRA*01:0
 # Uniform 4-domain ectodomain (groove1, groove2, stalk1, stalk2) with stalk provenance
 ecto = catalog.resolve_ectodomain("HLA-A*02:01")  # (alpha1, alpha2, alpha3, mature B2M)
 
-# Curated vertebrate B2M (288 species) and MHC-docking coreceptors (447 entries, 155 species)
+# Curated vertebrate B2M (288 species) and MHC-docking coreceptors (450 entries, 155 species)
 b2m = mhcseqs.lookup_b2m("Sus sp.")               # -> Sus scrofa mature B2M
 cd8 = mhcseqs.resolve_coreceptor("human_CD8ab")   # -> (CD8A, CD8B) mature ectodomains
 ```

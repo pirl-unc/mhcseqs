@@ -1,7 +1,7 @@
 # mhcseqs Technical Report
 
-**Package version:** `2.56.5`
-**Last updated:** `2026-12-16`
+**Package version:** `2.57.0`
+**Last updated:** `2026-12-17`
 **Repository:** [pirl-unc/mhcseqs](https://github.com/pirl-unc/mhcseqs)
 
 > This document is the living technical report for `mhcseqs`. It tracks the
@@ -49,7 +49,7 @@ flowchart LR
     Cat --> Ecto["ectodomain.py (4-domain assembly)"]
     B2MMod --> Ecto
     Cat --> IMGTMod["imgt.py (202-slot pan-class alignment)"]
-    CorecCSV["coreceptor_sequences.csv (447 entries, 155 species)"] --> CorecMod["coreceptors.py"]
+    CorecCSV["coreceptor_sequences.csv (450 entries, 155 species)"] --> CorecMod["coreceptors.py"]
     Cat --> CLI["mhcseqs CLI & Python API"]
     Ecto --> CLI
     B2MMod --> CLI
@@ -193,6 +193,16 @@ full-length teleost *Carassius gibelio* Class II loci (`Cagi-DDA/DDB`,
 `Cagi-DFA/DFB`, `Cagi-DAA/DAB`, `Cagi-DEA/DGB`, `Cagi-DHA/DHB` from RefSeq
 `GCF_023724105.1`; PMID `41459947`).
 
+The little brown bat allele `MyotisLucifugus-B*67:01` (`Mylu-B*67:01`) uses
+[RefSeq XP_006107180.2](https://www.ncbi.nlm.nih.gov/protein/XP_006107180.2).
+Residues 25–304 match [PDB 8HSM chain A](https://www.rcsb.org/structure/8HSM)
+exactly. The wild-type alpha1 domain retains MQQPW at mature positions 52–56.
+[Wang et al.](https://doi.org/10.1038/s42003-024-06292-5) also measured a
+deletion construct, so the allele name alone cannot distinguish the two arms.
+The default four-domain assembly uses *Myotis lucifugus* B2M. Pass
+`b2m_species="Pteropus alecto"` for the experimental partner
+([XP_006920478.1](https://www.ncbi.nlm.nih.gov/protein/XP_006920478.1), 8HSM chain B).
+
 ### 5.2 Vertebrate B2M reference table (`b2m_sequences.csv`)
 
 `b2m_sequences.csv` curates **288 vertebrate B2M sequences** verified against
@@ -217,10 +227,8 @@ torazame`).
 
 ## 6. MHC-Docking Coreceptors and Innate Receptors
 
-Starting in `v2.50.0` and expanded and audited in `v2.51.0`–`v2.52.0`,
-`mhcseqs.coreceptors` and `coreceptor_sequences.csv` curate verified mature
-extracellular ectodomains for ten MHC-docking receptor genes across **447
-UniProt entries and 155 jawed-vertebrate species**:
+`mhcseqs.coreceptors` and `coreceptor_sequences.csv` cover 13 MHC-docking
+receptor genes across **450 UniProt entries and 155 jawed-vertebrate species**.
 
 - **Adaptive T-cell coreceptors (Type I transmembrane, mature N-terminus to TM
   start):** `CD8A` (111), `CD8B` (73), `CD4` (97), `LAG3` (90).
@@ -228,7 +236,16 @@ UniProt entries and 155 jawed-vertebrate species**:
   C-terminus):** `KLRD1`/`CD94` (49), `KLRC1`/`NKG2A` (10), `KLRC2`/`NKG2C`
   (10).
 - **Primate Ig-superfamily MHC-I receptors (Type I transmembrane):**
-  `LILRB1`/`ILT2` (3), `KIR3DL1` (2), `KIR3DS1` (2).
+  `LILRB1`/`ILT2` (3), `KIR3DL1` (2), `KIR3DS1` (2), and one human entry
+  each for `KIR2DL2`, `KIR2DL3`, and `KIR2DS2`.
+
+For the human two-domain killer cell immunoglobulin-like receptors (KIR),
+the table uses residues 22–245 of the reviewed UniProt sequences
+[`KIR2DL2` (P43627)](https://www.uniprot.org/uniprotkb/P43627/entry),
+[`KIR2DL3` (P43628)](https://www.uniprot.org/uniprotkb/P43628/entry), and
+[`KIR2DS2` (P43631)](https://www.uniprot.org/uniprotkb/P43631/entry).
+These are distinct gene-level references for HLA-C studies. A receptor
+name alone does not identify an assay-specific variant.
 
 `resolve_coreceptor` resolves single chains and canonical dimers (`CD8ab`,
 `CD8aa`, `NKG2A_CD94`, `NKG2C_CD94`) from combined category labels
@@ -256,8 +273,8 @@ paralogous or unrelated receptors to canonical gene names. Every entry in
    - `KLRC1` (inhibitory NKG2A): carries a cytoplasmic ITIM motif (`[IVLS]xYxx[LVI]`).
    - `KLRC2` (activating NKG2C): lacks an inhibitory ITIM and carries a basic
      `K`/`R` residue in its transmembrane helix for DAP12 pairing.
-   - `KIR3DL1` vs `KIR3DS1`: long inhibitory tail (`>= 70 aa` C-terminal to
-     ectodomain) vs short activating tail (`<= 75 aa`).
+   - Inhibitory `KIR2DL2`, `KIR2DL3`, and `KIR3DL1` have at least 70 residues
+     after the ectodomain. Activating `KIR2DS2` and `KIR3DS1` have at most 75.
 
 During the `v2.51.0` audit, these checks caught and resolved five upstream
 UniProt/Ensembl annotation errors:
@@ -285,7 +302,7 @@ primary-literature orthology guardrails:
    (*Melanogrammus aeglefinus*), and allied gadiform genera lost `CD4` and MHC
    Class II (Star et al., *Nature* 2011; Malmstrom et al., *Nature Genetics*
    2016). `CD4` fallback is forbidden for Gadiformes.
-2. **Primate-restricted `KIR3DL1`, `KIR3DS1`, and `LILRB1`:** Clade fallback is
+2. **Curated KIR and `LILRB1` receptors:** Clade fallback is
    restricted to primates (`human`, `nhp`).
 3. **Eutherian-mammal-restricted `CD94`/`NKG2A`/`NKG2C` (`KLRD1`/`KLRC1`/`KLRC2`):**
    Clade fallback is restricted to placental mammals, excluding non-mammals as

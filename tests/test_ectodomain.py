@@ -346,6 +346,41 @@ def test_top_level_resolve_ectodomain_wrapper(sample_catalog: AlleleCatalog, tmp
     assert rec.to_dict()["is_complete"] is True
 
 
+def test_myotis_lucifugus_b67_wild_type_ectodomain(tmp_path):
+    """Wang et al. (2024), PDB 8HSM chain A, with species-matched B2M (#279)."""
+    from mhcseqs.pipeline import RAW_FIELDS, build_full_seqs, load_curated_genbank_references
+
+    allele = "MyotisLucifugus-B*67:01"
+    raw = next(r for r in load_curated_genbank_references() if r["two_field_allele"] == allele)
+    raw_path = tmp_path / "raw.csv"
+    with raw_path.open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=RAW_FIELDS)
+        writer.writeheader()
+        writer.writerow(raw)
+    full_path = tmp_path / "mhc-full-seqs.csv"
+    build_full_seqs(raw_path, full_path)
+    catalog = AlleleCatalog.from_csv(full_path)
+    entry = catalog.get(allele)
+    assert entry is not None and entry.source_id == "XP_006107180.2"
+    assert entry.species == "Myotis lucifugus" and entry.mature_start == 24
+    assert catalog.get("Mylu-B*67:01") == catalog.get("XP_006107180.2") == entry
+
+    rec = catalog.resolve_ectodomain(allele)
+    assert rec.is_complete and rec.stalk_source == "exact"
+    assert tuple(map(len, rec.as_tuple)) == (95, 93, 95, 99)
+    assert rec.groove1[51:56] == "MQQPW"  # Wild type, absent in the deletion construct
+    assert rec.groove1 + rec.groove2 + rec.stalk1 == entry.sequence[24:307]
+    assert rec.stalk2_allele == "B2M_myotis_lucifugus"
+    assert rec.stalk2 == mhcseqs.get_b2m_sequence("Myotis lucifugus")
+
+    # The experimental complex used Pteropus alecto B2M (8HSM chain B).
+    complex_8hsm = catalog.resolve_ectodomain(allele, b2m_species="Pteropus alecto")
+    assert complex_8hsm.as_tuple[:3] == rec.as_tuple[:3]
+    assert complex_8hsm.stalk2_source == "override"
+    assert complex_8hsm.stalk2_allele == "B2M_pteropus_alecto"
+    assert len(complex_8hsm.stalk2) == 98
+
+
 def test_curated_full_length_bola_drb3_and_dla88_replace_ipd_fragments(tmp_path, monkeypatch):
     """Issue #259 follow-up: full-length BoLA-DRB3*001:01/002:01/011:01/012:01 and DLA-88*501:01 replace partial/deleted IPD fragments."""
     from mhcseqs.pipeline import build_raw_index, load_curated_genbank_references, parse_domain_record

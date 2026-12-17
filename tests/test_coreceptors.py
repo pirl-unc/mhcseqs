@@ -127,6 +127,30 @@ def test_resolve_coreceptor_categories(
     assert get_coreceptor_sequences(query) == c.sequences
 
 
+@pytest.mark.parametrize(
+    ("gene", "accession", "residue16", "residue45"),
+    [
+        ("KIR2DL2", "P43627", "R", "F"),
+        ("KIR2DL3", "P43628", "P", "F"),
+        ("KIR2DS2", "P43631", "P", "Y"),
+    ],
+)
+def test_human_kir2d_ectodomains(gene, accession, residue16, residue45):
+    """The three HLA-C receptors have distinct mature sequences (UniProt 22–245)."""
+    receptor = resolve_coreceptor(f"human_{gene}")
+    assert receptor.match_source == "exact"
+    assert receptor.chain_names == (gene,)
+    (chain,) = receptor.chains
+    assert chain.uniprot_accession == accession
+    assert chain.is_reviewed and chain.topology == "type_I"
+    assert (chain.ectodomain_start, chain.ectodomain_end) == (21, 245)
+    assert receptor.chain1 == chain.full_sequence[21:245]
+    assert (receptor.chain1[15], receptor.chain1[44]) == (residue16, residue45)
+    assert get_coreceptor_sequences(gene, species="Homo sapiens") == (receptor.chain1,)
+    with pytest.raises(KeyError):
+        resolve_coreceptor(gene, species="mouse", fallback="clade")
+
+
 def test_coreceptor_dimer_properties_and_explicit_species():
     cd8ab = resolve_coreceptor("CD8ab", species="Homo sapiens")
     assert cd8ab.is_heterodimer and not cd8ab.is_homodimer
@@ -148,11 +172,13 @@ def test_coreceptor_dimer_properties_and_explicit_species():
 
 def test_coreceptor_filters_and_missing_orthologs():
     human_list = list_coreceptors(species="human")
-    assert len(human_list) == 10
+    assert all(rec.species == "Homo sapiens" for rec in human_list)
     cd8a_list = list_coreceptors(receptor="CD8A")
     assert len(cd8a_list) >= 14
     cats = available_coreceptor_categories()
     assert "human" in cats and "nurse_shark" in cats
+    assert {"KIR2DL2", "KIR2DL3", "KIR2DS2", "KIR3DL1", "KIR3DS1"}.issubset(cats["human"])
+    assert {rec.receptor_alias for rec in human_list} == set(cats["human"])
 
     # Atlantic cod biologically lost CD4/MHC-II; mice lack KIR3DL1
     with pytest.raises(KeyError):
@@ -286,10 +312,10 @@ def test_coreceptor_immunological_topology_and_motif_invariants():
             tm = full[max(0, s - 25) : s]
             assert not re.search(r"[IVL].Y..[LV]", cyto), f"KLRC2 {rec.species} ({rec.uniprot_accession}) carries NKG2A-like ITIM"
             assert ("K" in tm) or ("R" in tm), f"KLRC2 {rec.species} ({rec.uniprot_accession}) lacks TM basic residue for DAP12"
-        elif rec.receptor == "KIR3DL1":
-            assert len(full) - e >= 70, f"KIR3DL1 {rec.species} ({rec.uniprot_accession}) tail too short"
-        elif rec.receptor == "KIR3DS1":
-            assert len(full) - e <= 75, f"KIR3DS1 {rec.species} ({rec.uniprot_accession}) tail too long"
+        elif rec.receptor in {"KIR2DL2", "KIR2DL3", "KIR3DL1"}:
+            assert len(full) - e >= 70, f"{rec.receptor} {rec.species} ({rec.uniprot_accession}) tail too short"
+        elif rec.receptor in {"KIR2DS2", "KIR3DS1"}:
+            assert len(full) - e <= 75, f"{rec.receptor} {rec.species} ({rec.uniprot_accession}) tail too long"
 
 
 def test_coreceptor_lir1_hyphenated_alias():
