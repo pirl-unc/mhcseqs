@@ -163,12 +163,12 @@ mammal, 160 bird, 69 fish including cartilaginous fish, and 23 reptile /
 amphibian / other vertebrate species). Used by `mhcseqs.lookup_b2m()` and by
 `resolve_ectodomain()` to supply `stalk2` for MHC Class I complexes.
 
-### `coreceptor_sequences.csv` (447 entries, 155 species)
+### `coreceptor_sequences.csv` (450 entries, 155 species)
 
 Curated UniProt mature extracellular ectodomains for MHC-docking adaptive
-coreceptors and innate receptors across 155 jawed-vertebrate species (42
-Swiss-Prot reviewed and 405 TrEMBL entries; 378 Type I and 69 Type II
-transmembrane topologies):
+coreceptors and innate receptors across 155 jawed-vertebrate species.
+The table includes 45 reviewed Swiss-Prot and 405 TrEMBL entries, with
+381 Type I and 69 Type II transmembrane proteins.
 
 | Receptor | Entries | Topology | Lineage scope |
 |---|---:|---|---|
@@ -180,6 +180,9 @@ transmembrane topologies):
 | `KLRC1` (NKG2A) | 10 | Type II | Eutherian mammals |
 | `KLRC2` (NKG2C) | 10 | Type II | Eutherian mammals |
 | `LILRB1` (ILT2) | 3 | Type I | Primates |
+| [`KIR2DL2`](https://www.uniprot.org/uniprotkb/P43627/entry) | 1 | Type I | Human |
+| [`KIR2DL3`](https://www.uniprot.org/uniprotkb/P43628/entry) | 1 | Type I | Human |
+| [`KIR2DS2`](https://www.uniprot.org/uniprotkb/P43631/entry) | 1 | Type I | Human |
 | `KIR3DL1` | 2 | Type I | Primates |
 | `KIR3DS1` | 2 | Type I | Primates |
 
@@ -193,7 +196,7 @@ without ITIM on `KLRC2`, and long vs short cytoplasmic tails on `KIR3DL1` vs
 
 ### `curated_genbank_sequences.csv`
 
-Twenty-seven full-length GenBank and UniProt reference overrides for alleles
+Twenty-eight curated references cover alleles
 where upstream IPD-MHC submissions are truncated, carry an exon-3 deletion, or
 are absent from IPD-MHC, including full-length UniProt replacements for
 `BoLA-DRB3*001:01` (`Q8MHP0`, replacing the 183-aa IPD entry `BOLA03100` which
@@ -201,6 +204,9 @@ lacks 35 residues of exon 3), `BoLA-DRB3*002:01` (`A0A873AHY0`),
 `BoLA-DRB3*011:01` (`A0A8T9EEP0`), `BoLA-DRB3*012:01` (`Q9TVC5`),
 `DLA-88*501:01` (`A0A6S4Q314`), seven Tasmanian devil (*Sarcophilus harrisii*)
 references, and ten gibel carp (*Carassius gibelio*) references.
+The little brown bat heavy chain `MyotisLucifugus-B*67:01`
+([`XP_006107180.2`](https://www.ncbi.nlm.nih.gov/protein/XP_006107180.2))
+is the wild-type sequence reported by [Wang et al.](https://doi.org/10.1038/s42003-024-06292-5).
 
 ## Full UniProt protein records
 

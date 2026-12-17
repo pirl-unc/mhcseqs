@@ -71,6 +71,9 @@ per-domain provenance (`exact`, `wt_parent`, `gene_consensus`,
 # Class I heavy chain + mature species-matched B2M
 mhcseqs ectodomain "HLA-A*02:01"
 
+# Wild-type Myotis heavy chain with the experimental B2M partner in PDB 8HSM
+mhcseqs ectodomain "MyotisLucifugus-B*67:01" --b2m-species "Pteropus alecto"
+
 # Class II pair (or single DRB allele, auto-paired with DRA*01:01)
 mhcseqs ectodomain "HLA-DQA1*01:02/DQB1*06:02" --format json
 mhcseqs ectodomain "HLA-DRB1*01:01" --format fasta -o drb1_ecto.fasta
@@ -132,15 +135,16 @@ C-DOMAIN alignment (`B2M_ALPHA2`, aligned column-for-column with MHC Class II
 
 ## Look up coreceptor and innate-receptor ectodomains
 
-`mhcseqs coreceptor` queries the bundled 447-entry, 155-species reference table
+`mhcseqs coreceptor` queries the bundled 450-entry, 155-species reference table
 of mature extracellular ectodomains for T-cell coreceptors (`CD8A`, `CD8B`,
 `CD8ab`, `CD8aa`, `CD4`, `LAG3`), NK C-type lectin heterodimers (`CD94`/`KLRD1`,
 `NKG2A`/`KLRC1`, `NKG2C`/`KLRC2`, `NKG2A_CD94`, `NKG2C_CD94`), and primate
-Ig-superfamily MHC-I receptors (`KIR3DL1`, `KIR3DS1`, `LILRB1`).
+Ig-superfamily MHC-I receptors (`KIR2DL2`, `KIR2DL3`, `KIR2DS2`, `KIR3DL1`, `KIR3DS1`, `LILRB1`).
 
 ```bash
 mhcseqs coreceptor "human_CD8ab"
 mhcseqs coreceptor "human_NKG2A_CD94" --format fasta
+mhcseqs coreceptor "human_KIR2DL2" --format fasta
 mhcseqs coreceptor CD8ab --species "Acrocephalus schoenobaenus" --fallback clade --format json
 mhcseqs coreceptor --list --species human
 mhcseqs coreceptor --list --receptor KLRD1
@@ -148,9 +152,9 @@ mhcseqs coreceptor --list --receptor KLRD1
 
 Taxonomic fallback is strictly opt-in (`--fallback exact` by default, or
 `--fallback genus` / `--fallback clade`) and enforces lineage-restricted
-orthology guardrails: Gadiformes lack `CD4`, non-primates lack `KIR3DL1`/
-`KIR3DS1`/`LILRB1`, and non-eutherians (including birds, fish, monotremes, and
-marsupials) lack canonical `CD94`/`NKG2A`/`NKG2C` orthologs.
+orthology rules. The resolver excludes `CD4` fallback for Gadiformes,
+restricts the curated KIR and `LILRB1` receptors to primates, and restricts
+`CD94`/`NKG2A`/`NKG2C` to eutherian mammals.
 
 ## Inspect and manage cached data
 

@@ -978,7 +978,11 @@ def test_cli_coreceptor_resolve_fallback_and_list(capsys, tmp_path):
 
     main(["coreceptor", "--list", "--species", "human", "--format", "json"])
     human_rows = json.loads(capsys.readouterr().out)
-    assert len(human_rows) == 10
+    assert all(row["species_key"] == "human" for row in human_rows)
+    human_accessions = {row["receptor"]: row["uniprot_accession"] for row in human_rows}
+    assert human_accessions["KIR2DL2"] == "P43627"
+    assert human_accessions["KIR2DL3"] == "P43628"
+    assert human_accessions["KIR2DS2"] == "P43631"
 
     # Orthology guardrails surface cleanly as exit status 1
     with pytest.raises(SystemExit) as exc_info:
