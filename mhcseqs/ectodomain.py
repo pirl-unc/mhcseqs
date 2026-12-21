@@ -121,7 +121,7 @@ class EctodomainRecord:
         return bool(self.groove1 and self.groove2 and self.stalk1 and self.stalk2)
 
     def align(self) -> EctodomainAlignment:
-        """Align all four domains of this ectodomain onto the 402-slot pan-class IMGT frame."""
+        """Align all four domains of this ectodomain onto the 393-slot pan-class IMGT frame."""
         from .imgt_c_domain import align_ectodomain_to_imgt
 
         return align_ectodomain_to_imgt(self)
@@ -186,19 +186,36 @@ def combine_stalk_sources(stalk1_source: str, stalk2_source: str) -> str:
 
 
 def _format_mutation(mut: object) -> str:
-    """Format a mutation string, tuple, or ``mhcgnomes.Mutation`` as ``'E76C'``."""
+    """Format a mutation string, tuple/list, or ``mhcgnomes.Mutation`` as ``'E76C'``."""
     if isinstance(mut, str):
-        return mut.strip()
+        return mut.strip().upper()
     if hasattr(mut, "to_string") and callable(mut.to_string):
         return str(mut.to_string())
-    if isinstance(mut, tuple):
+    if isinstance(mut, (tuple, list)):
         if len(mut) == 3:
             pos, orig, alt = mut
-            return f"{orig}{pos}{alt}"
+            return f"{str(orig).strip().upper()}{pos}{str(alt).strip().upper()}"
         if len(mut) == 2:
             pos, alt = mut
-            return f"{pos}{alt}"
+            return f"{pos}{str(alt).strip().upper()}"
     return str(mut)
+
+
+def _normalize_explicit_mutations(mutations: str | Sequence[object] | None) -> tuple[object, ...]:
+    """Normalize explicit mutation input consistently with ``domain_features.apply_mutations``."""
+    if mutations is None:
+        return ()
+    if isinstance(mutations, (bytes, bytearray)):
+        raise TypeError(f"mutations must be a str or sequence of mutation specs, not {type(mutations).__name__}")
+    if isinstance(mutations, str):
+        token = mutations.strip()
+        return (token,) if token else ()
+    return tuple(mutations)
+
+
+def _is_b2m_entry(entry: CatalogEntry) -> bool:
+    """Return True if *entry* represents a beta-2-microglobulin chain."""
+    return entry.chain.strip().lower() == "b2m" or entry.gene.strip().upper() in ("B2M", "BETA-2-MICROGLOBULIN")
 
 
 def _is_raw_aa_sequence(value: str) -> bool:
@@ -210,14 +227,28 @@ def _is_raw_aa_sequence(value: str) -> bool:
     return set(token).issubset(VALID_AA)
 
 
+_MIN_CONSENSUS_IG_LEN = 70
+
+
 def _pick_consensus_sequence(counts: Counter[str]) -> str:
-    """Select the modal-length, highest-frequency native ``ig_domain`` sequence."""
+    """Select the modal-length, highest-frequency intact native ``ig_domain`` sequence.
+
+    Ranks intact, ambiguity-free Ig domains (``85 <= len <= 105`` and no ``'X'``)
+    ahead of truncated stubs or ambiguous sequences so partial exon fragments do
+    not outvote full-length Ig domains.
+    """
+    candidates = {seq: cnt for seq, cnt in counts.items() if len(seq) >= _MIN_CONSENSUS_IG_LEN}
+    if not candidates:
+        return ""
+    clean_candidates = {seq: cnt for seq, cnt in candidates.items() if "X" not in seq}
+    pool = clean_candidates or candidates
+
     len_counts: Counter[int] = Counter()
-    for seq, cnt in counts.items():
+    for seq, cnt in pool.items():
         len_counts[len(seq)] += cnt
-    # Prefer highest total count; break ties toward canonical Ig length (85-105 aa)
-    modal_len = max(len_counts.items(), key=lambda kv: (kv[1], 85 <= kv[0] <= 105, kv[0]))[0]
-    same_len = [(cnt, seq) for seq, cnt in counts.items() if len(seq) == modal_len]
+    # Prefer canonical Ig domain length (85-105 aa) over partial fragments, then highest frequency.
+    modal_len = max(len_counts.items(), key=lambda kv: (85 <= kv[0] <= 105, kv[1], kv[0]))[0]
+    same_len = [(cnt, seq) for seq, cnt in pool.items() if len(seq) == modal_len]
     same_len.sort(key=lambda x: (-x[0], x[1]))
     return same_len[0][1]
 
@@ -230,9 +261,13 @@ def build_stalk_consensus_index(
     by_species: dict[tuple[str, str, str], Counter[str]] = {}
 
     for entry in catalog.entries:
-        if not entry.ig_domain or entry.mhc_class not in ("I", "II") or entry.chain not in ("alpha", "beta"):
+        if not entry.ig_domain or len(entry.ig_domain) < _MIN_CONSENSUS_IG_LEN:
             continue
-        if entry.is_null or entry.is_pseudogene:
+        if entry.mhc_class not in ("I", "II") or entry.chain not in ("alpha", "beta"):
+            continue
+        if entry.is_null or entry.is_pseudogene or entry.is_questionable:
+            continue
+        if entry.source_is_fragment.strip().lower() in ("true", "1", "yes"):
             continue
         sp_norm = normalize_b2m_species(entry.species or entry.species_prefix).casefold()
         if not sp_norm:
@@ -252,8 +287,8 @@ def build_stalk_consensus_index(
         else:
             sbucket[entry.ig_domain] += 1
 
-    gene_consensus = {k: _pick_consensus_sequence(v) for k, v in by_gene.items()}
-    species_consensus = {k: _pick_consensus_sequence(v) for k, v in by_species.items()}
+    gene_consensus = {k: seq for k, v in by_gene.items() if (seq := _pick_consensus_sequence(v))}
+    species_consensus = {k: seq for k, v in by_species.items() if (seq := _pick_consensus_sequence(v))}
     return gene_consensus, species_consensus
 
 
@@ -314,12 +349,20 @@ def _resolve_stalk_override(
     # Try allele lookup in catalog
     entry = catalog.get(token)
     if entry is not None:
-        if entry.chain == "B2M":
+        entry_is_b2m = _is_b2m_entry(entry)
+        if expected_mhc_class == "I" and slot == "stalk2":
+            if not entry_is_b2m:
+                raise ValueError(
+                    f"Chimeric Class I stalk2 (B2M) override {token!r} resolved to non-B2M entry "
+                    f"(mhc_class={entry.mhc_class!r}, chain={entry.chain!r}, gene={entry.gene!r})."
+                )
             seq = entry.mature_sequence or entry.sequence
             if not seq:
                 raise ValueError(f"Chimeric {slot} B2M allele {token!r} has an empty sequence.")
             b2m_rec = lookup_b2m(entry.two_field_allele) or lookup_b2m(entry.species)
             return seq, entry.two_field_allele, b2m_rec
+        if entry_is_b2m:
+            raise ValueError(f"Chimeric {slot} override {token!r} is a B2M chain, which is only valid for Class I stalk2.")
         if entry.ig_domain:
             return entry.ig_domain, entry.two_field_allele, None
         # Fall back to gene/species consensus when the chimeric override lacks its own ig_domain
@@ -354,10 +397,8 @@ def resolve_catalog_ectodomain(
     allow_b2m_genus_fallback: bool = True,
 ) -> EctodomainRecord:
     """Resolve an MHC Class I allele or Class II pair into a 4-domain :class:`EctodomainRecord`."""
-    import mhcgnomes
-
     allowed_sources = parse_stalk_fallback(stalk_fallback)
-    explicit_muts: tuple[object, ...] = (mutations,) if isinstance(mutations, str) else tuple(mutations or ())
+    explicit_muts = _normalize_explicit_mutations(mutations)
 
     # Detect Class II pair vs single allele
     is_pair = beta is not None
@@ -365,9 +406,10 @@ def resolve_catalog_ectodomain(
     if not raw:
         raise KeyError("Empty allele query")
 
+    parsed_pair_tuple: tuple[str, str, tuple[object, ...], tuple[object, ...]] | None = None
     if not is_pair:
-        parsed_raw = mhcgnomes.parse(raw, raise_on_error=False)
-        if isinstance(parsed_raw, mhcgnomes.Pair) or "/" in raw:
+        parsed_pair_tuple = catalog.parse_pair_query(raw)
+        if parsed_pair_tuple is not None:
             is_pair = True
 
     if not is_pair:
@@ -400,39 +442,29 @@ def resolve_catalog_ectodomain(
             applied_muts.extend(_format_mutation(m) for m in a_inline)
             applied_muts.extend(_format_mutation(m) for m in b_inline)
         else:
-            if "/" in raw:
-                left, right = [p.strip() for p in raw.split("/", 1)]
-                _, a_inline = catalog._split_inline_mutations(left)
-                _, b_inline = catalog._split_inline_mutations(right)
+            if parsed_pair_tuple is not None:
+                _, _, a_inline, b_inline = parsed_pair_tuple
                 alpha_is_mutant = bool(a_inline)
                 beta_is_mutant = bool(b_inline)
                 applied_muts.extend(_format_mutation(m) for m in a_inline)
                 applied_muts.extend(_format_mutation(m) for m in b_inline)
             else:
-                parsed_pair = mhcgnomes.parse(raw, raise_on_error=False)
-                if isinstance(parsed_pair, mhcgnomes.Pair):
-                    a_m = tuple(getattr(parsed_pair.alpha, "mutations", ()) or ())
-                    b_m = tuple(getattr(parsed_pair.beta, "mutations", ()) or ())
-                    alpha_is_mutant = bool(a_m)
-                    beta_is_mutant = bool(b_m)
-                    applied_muts.extend(_format_mutation(m) for m in a_m)
-                    applied_muts.extend(_format_mutation(m) for m in b_m)
-                else:
-                    base_raw, inline_muts = catalog._split_inline_mutations(raw)
-                    if inline_muts:
-                        base_entry = catalog.get(base_raw)
-                        if base_entry is not None and base_entry.chain == "alpha":
-                            alpha_is_mutant = True
-                        else:
-                            beta_is_mutant = True
-                        applied_muts.extend(_format_mutation(m) for m in inline_muts)
+                base_raw, inline_muts = catalog._split_inline_mutations(raw)
+                if inline_muts:
+                    base_entry = catalog.get(base_raw)
+                    if base_entry is not None and base_entry.chain == "alpha":
+                        alpha_is_mutant = True
+                    else:
+                        beta_is_mutant = True
+                    applied_muts.extend(_format_mutation(m) for m in inline_muts)
             alpha_entry, beta_entry = catalog.resolve_pair(raw, allow_default_dra=allow_default_dra)
 
         if explicit_muts:
             # Explicit mutations on a Class II pair apply to the polymorphic beta chain by convention
+            mut_rec = beta_entry.as_allele_record(mutations=explicit_muts)
             beta_entry = beta_entry.with_mutations(explicit_muts)
             beta_is_mutant = True
-            applied_muts.extend(_format_mutation(m) for m in explicit_muts)
+            applied_muts.extend(mut_rec.mutations or tuple(_format_mutation(m) for m in explicit_muts))
 
         if stalk1 is not None:
             s1_seq, s1_allele, _ = _resolve_stalk_override(
@@ -501,13 +533,18 @@ def resolve_catalog_ectodomain(
         loc = f" in {catalog.path}" if catalog.path is not None else ""
         raise KeyError(f"Allele {raw!r} not found{loc}")
 
-    if base_entry.mhc_class != "I" or base_entry.chain == "B2M":
+    if base_entry.mhc_class != "I" or _is_b2m_entry(base_entry):
         raise ValueError(f"Cannot resolve {raw!r} (mhc_class={base_entry.mhc_class!r}, chain={base_entry.chain!r}) as a 4-domain MHC ectodomain.")
 
     combined_muts = inline_muts + explicit_muts
     is_mutant = bool(combined_muts)
-    resolved_entry = base_entry.with_mutations(combined_muts) if combined_muts else base_entry
-    mut_labels = tuple(_format_mutation(m) for m in combined_muts)
+    if combined_muts:
+        mut_rec = base_entry.as_allele_record(mutations=combined_muts)
+        resolved_entry = base_entry.with_mutations(combined_muts)
+        mut_labels = tuple(mut_rec.mutations) if mut_rec.mutations else tuple(_format_mutation(m) for m in combined_muts)
+    else:
+        resolved_entry = base_entry
+        mut_labels = ()
 
     if stalk1 is not None:
         s1_seq, s1_allele, _ = _resolve_stalk_override(

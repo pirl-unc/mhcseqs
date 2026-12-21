@@ -897,18 +897,21 @@ def test_cli_ectodomain_formats_and_errors(capsys, tmp_path, monkeypatch):
     assert fasta_headers[0].startswith(">HLA-A*02:01|groove1 ")
     assert fasta_headers[3].startswith(">HLA-A*02:01|stalk2 ")
 
-    # --align emits 402-slot pan-class IMGT ectodomain alignment (202 groove + 200 stalk)
+    # --align emits 393-slot pan-class IMGT ectodomain alignment (193 groove + 200 stalk)
     main(["ectodomain", "HLA-A*02:01", "--output-dir", str(tmp_path), "--align", "--format", "json"])
     aligned_payload = json.loads(capsys.readouterr().out)
     pc = aligned_payload["pan_class_imgt"]
-    assert len(pc["ectodomain_seq"]) == 402
-    assert len(pc["groove_seq"]) == 202
+    assert len(pc["ectodomain_seq"]) == 393
+    assert len(pc["groove_seq"]) == 193
+    assert len(pc["binding_groove_seq"]) == 97
     assert len(pc["b2m_alpha2_seq"]) == 100
     assert len(pc["alpha3_beta2_seq"]) == 100
     assert len(pc["pocket_seq"]) == 46
 
     main(["ectodomain", "HLA-A*02:01", "--output-dir", str(tmp_path), "--align", "--format", "fasta"])
     aligned_fasta = capsys.readouterr().out
+    assert ">HLA-A*02:01|HALF1 class=I frame=pan_class_imgt len=99\n" in aligned_fasta
+    assert ">HLA-A*02:01|HALF2 class=I frame=pan_class_imgt len=94\n" in aligned_fasta
     assert ">HLA-A*02:01|B2M_ALPHA2 " in aligned_fasta
     assert ">HLA-A*02:01|ALPHA3_BETA2 " in aligned_fasta
 
@@ -1091,7 +1094,35 @@ def test_cli_align_chain_and_ectodomain(tmp_path, capsys, monkeypatch):
     header = lines[0].split("\t")
     ecto_idx = header.index("ectodomain_aligned")
     for line in lines[1:]:
-        assert len(line.split("\t")[ecto_idx]) == 402
+        assert len(line.split("\t")[ecto_idx]) == 393
+
+    # Groove mode emits paired 193-slot full grooves and 97-slot compact binding grooves across Class I and Class II
+    main(["align", "--output-dir", str(tmp_path), "--mode", "groove", "--format", "fasta"])
+    groove_fasta = capsys.readouterr().out
+    assert ">HLA-A*02:01|groove_aligned\n" in groove_fasta
+    assert ">HLA-DRA*01:01/HLA-DRB1*01:01|groove_aligned\n" in groove_fasta
+    groove_seqs = [line for line in groove_fasta.strip().splitlines() if not line.startswith(">")]
+    assert len(groove_seqs) == 2 and all(len(s) == 193 for s in groove_seqs)
+
+    main(["align", "--output-dir", str(tmp_path), "--mode", "groove", "--format", "fasta", "--column", "binding_groove_aligned"])
+    bg_fasta = capsys.readouterr().out
+    assert ">HLA-A*02:01|binding_groove_aligned\n" in bg_fasta
+    assert ">HLA-DRA*01:01/HLA-DRB1*01:01|binding_groove_aligned\n" in bg_fasta
+    bg_seqs = [line for line in bg_fasta.strip().splitlines() if not line.startswith(">")]
+    assert len(bg_seqs) == 2 and all(len(s) == 97 for s in bg_seqs)
+
+    # Mixed chain-mode FASTA emits all non-empty aligned domain columns (does not drop Class II beta or B2M)
+    main(["align", "--output-dir", str(tmp_path), "--mode", "chain", "--include-b2m", "--species", "Homo sapiens", "--format", "fasta"])
+    mixed_fasta = capsys.readouterr().out
+    assert ">HLA-A*02:01|groove1_aligned\n" in mixed_fasta
+    assert ">HLA-DRB1*01:01|groove2_aligned\n" in mixed_fasta
+    assert ">B2M_human|b2m_alpha2_aligned\n" in mixed_fasta
+
+    # Incompatible --column for --mode fails fast with exit 2 instead of silently emitting 0 bytes
+    with pytest.raises(SystemExit) as bad_col_exc:
+        main(["align", "--output-dir", str(tmp_path), "--mode", "chain", "--format", "fasta", "--column", "ectodomain_aligned"])
+    assert bad_col_exc.value.code == 2
+    assert "not available in mode 'chain'" in capsys.readouterr().err
 
     # Default FASTA column in chain mode adapts to beta-only and B2M-only filters
     main(["align", "--output-dir", str(tmp_path), "--mode", "chain", "--mhc-class", "II", "--chain", "beta", "--format", "fasta"])

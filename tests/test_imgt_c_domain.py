@@ -37,7 +37,7 @@ def test_c_domain_schema_and_structural_elements():
     assert len(IMGT_PAN_CLASS_B2M_ALPHA2_SLOTS) == 100
     assert len(IMGT_PAN_CLASS_ALPHA3_BETA2_SLOTS) == 100
     assert len(IMGT_PAN_CLASS_STALK_SLOTS) == 200
-    assert len(IMGT_PAN_CLASS_ECTODOMAIN_SLOTS) == 402
+    assert len(IMGT_PAN_CLASS_ECTODOMAIN_SLOTS) == 393
 
     assert c_domain_structural_element("23") == "B-STRAND"
     assert c_domain_structural_element("41") == "C-STRAND"
@@ -150,8 +150,8 @@ def test_pan_class_stalk_pairing_aligns_b2m_with_alpha2_and_alpha3_with_beta2():
     assert c2_kw.pan_class_fixed_seq == c2_stalk.pan_class_fixed_seq
 
 
-def test_full_402_slot_pan_class_ectodomain_alignment():
-    """align_ectodomain_to_imgt aligns all 4 domains (202 groove + 200 stalk = 402 slots)."""
+def test_full_393_slot_pan_class_ectodomain_alignment():
+    """align_ectodomain_to_imgt aligns all 4 domains (193 groove + 200 stalk = 393 slots)."""
     c1_rec = EctodomainRecord(
         allele="HLA-A*02:01",
         mhc_class="I",
@@ -186,13 +186,14 @@ def test_full_402_slot_pan_class_ectodomain_alignment():
     f2 = c2_aln.to_pan_class_features()
 
     for f in (f1, f2):
-        assert len(f["seq"]) == 402
-        assert len(f["groove_seq"]) == 202
+        assert len(f["seq"]) == 393
+        assert len(f["groove_seq"]) == 193
+        assert len(f["binding_groove_seq"]) == 97
         assert len(f["stalk_seq"]) == 200
         assert len(f["b2m_alpha2_seq"]) == 100
         assert len(f["alpha3_beta2_seq"]) == 100
         assert len(f["pocket_seq"]) == 46
-        assert len(f["insertion_counts"]) == 402
+        assert len(f["insertion_counts"]) == 393
         assert f["seq"] == f["groove_seq"] + f["stalk_seq"]
         assert f["stalk_seq"] == f["b2m_alpha2_seq"] + f["alpha3_beta2_seq"]
         assert f["stalk_source"] == "exact"
@@ -324,8 +325,8 @@ def test_catalog_align_ectodomain_and_pan_class_features():
     )
     f1 = catalog.pan_class_ectodomain_features("HLA-A*02:01")
     f2 = catalog.pan_class_ectodomain_features("HLA-DRB1*01:01")
-    assert f1["mhc_class"] == "I" and len(f1["seq"]) == 402
-    assert f2["mhc_class"] == "II" and len(f2["seq"]) == 402
+    assert f1["mhc_class"] == "I" and len(f1["seq"]) == 393
+    assert f2["mhc_class"] == "II" and len(f2["seq"]) == 393
     assert f1["b2m_alpha2_seq"][IMGT_C_DOMAIN_SLOTS.index("23")] == "C"
     assert f2["b2m_alpha2_seq"][IMGT_C_DOMAIN_SLOTS.index("23")] == "C"
     assert f1["alpha3_beta2_seq"][IMGT_C_DOMAIN_SLOTS.index("104")] == "C"
@@ -418,14 +419,16 @@ def test_simplified_ectodomain_and_full_catalog_alignment_api(tmp_path):
     rec = catalog.resolve_ectodomain("HLA-A*02:01")
     aln_from_rec = rec.align()
     assert aln_from_rec.pan_class_fixed_seq == mhcseqs.align_ectodomain(rec).pan_class_fixed_seq
-    assert len(aln_from_rec.pan_class_fixed_seq) == 402
+    assert len(aln_from_rec.pan_class_fixed_seq) == 393
+    with pytest.raises(ValueError, match="already-resolved EctodomainRecord"):
+        mhcseqs.align_ectodomain(rec, mutations=["K66A"])
 
     # 3. Full-catalog chain-mode alignment (1 row per entry; B2M aligned alongside Class II alpha2)
     df_chain = catalog.align_all(mode="chain")
     assert len(df_chain) == 4
     by_allele = {row["allele"]: row for row in df_chain.to_dict("records")}
-    assert len(by_allele["HLA-A*02:01"]["groove1_aligned"]) == 100
-    assert len(by_allele["HLA-A*02:01"]["groove2_aligned"]) == 102
+    assert len(by_allele["HLA-A*02:01"]["groove1_aligned"]) == 99
+    assert len(by_allele["HLA-A*02:01"]["groove2_aligned"]) == 94
     assert len(by_allele["HLA-A*02:01"]["alpha3_beta2_aligned"]) == 100
     assert by_allele["HLA-A*02:01"]["b2m_alpha2_aligned"] == ""
     assert len(by_allele["HLA-DRA*01:01"]["b2m_alpha2_aligned"]) == 100
@@ -436,6 +439,17 @@ def test_simplified_ectodomain_and_full_catalog_alignment_api(tmp_path):
     # include_b2m=True does not duplicate B2M_human already present in catalog
     df_chain_with_b2m = catalog.align_all(mode="chain", include_b2m=True, species="Homo sapiens")
     assert list(df_chain_with_b2m["allele"]).count("B2M_human") == 1
+
+    # 3b. Full-catalog groove-mode alignment (paired 193-slot full & 97-slot binding grooves without stalks/B2M)
+    df_groove = catalog.align_all(mode="groove")
+    assert set(df_groove["allele"]) == {"HLA-A*02:01", "HLA-DRA*01:01/HLA-DRB1*01:01"}
+    groove_by_allele = {row["allele"]: row for row in df_groove.to_dict("records")}
+    assert len(groove_by_allele["HLA-A*02:01"]["groove_aligned"]) == 193
+    assert len(groove_by_allele["HLA-A*02:01"]["binding_groove_aligned"]) == 97
+    assert len(groove_by_allele["HLA-DRA*01:01/HLA-DRB1*01:01"]["groove_aligned"]) == 193
+    assert len(groove_by_allele["HLA-DRA*01:01/HLA-DRB1*01:01"]["binding_groove_aligned"]) == 97
+    assert groove_by_allele["HLA-A*02:01"]["groove_aligned"] == aln_from_rec.groove.pan_class_fixed_seq
+    assert groove_by_allele["HLA-A*02:01"]["binding_groove_aligned"] == aln_from_rec.groove.extract_binding_groove_seq()
 
     # 4. Full-catalog ectodomain-mode alignment matches catalog.align_ectodomain() bit-for-bit
     df_ecto = catalog.align_all(mode="ectodomain")
@@ -456,7 +470,11 @@ def test_simplified_ectodomain_and_full_catalog_alignment_api(tmp_path):
     assert top_aln.pan_class_fixed_seq == aln_from_rec.pan_class_fixed_seq
     top_df = mhcseqs.align_catalog(mode="ectodomain", search_dir=str(tmp_path))
     assert len(top_df) == 2
-    assert all(len(s) == 402 for s in top_df["ectodomain_aligned"])
+    assert all(len(s) == 393 for s in top_df["ectodomain_aligned"])
+    top_groove_df = mhcseqs.align_catalog(mode="groove", search_dir=str(tmp_path))
+    assert len(top_groove_df) == 2
+    assert all(len(s) == 193 for s in top_groove_df["groove_aligned"])
+    assert all(len(s) == 97 for s in top_groove_df["binding_groove_aligned"])
 
 
 def test_iter_aligned_include_b2m_preserves_species_category_and_filters():
@@ -497,3 +515,58 @@ def test_align_stalk_to_imgt_normalizes_mhc_class_case():
     class_ii = align_stalk_to_imgt({"mhc_class": " ii ", "stalk1": HLA_DRA0101_C_ALPHA2, "stalk2": HLA_DRB1_0101_C_BETA2})
     assert class_ii.mhc_class == "II"
     assert class_ii.b2m_alpha2 is not None and class_ii.alpha3_beta2 is not None
+
+
+def test_c_domain_bugfixes_truncation_gaps_overhang_consistency_and_validation():
+    """Regression checks for C-domain truncation gaps, overhang consistency, elements, and stalk/ectodomain class checks."""
+    # 1. Truncated B2M (first 40 aa) must emit 'X' (not '-') at 45.5 inside its C-terminal truncated region
+    short_b2m = align_c_domain_to_imgt(HUMAN_B2M_C_DOMAIN[:40], "B2M")
+    assert short_b2m.fixed_slot_to_aa["45.5"] == "X"
+
+    # Deeply N-truncated C-ALPHA3 must emit 'X' (not '-') at 1.2, 1.1, 15, 16 inside its N-truncated region
+    deep_a3 = align_c_domain_to_imgt(HLA_A0201_C_ALPHA3[55:], "C-ALPHA3")
+    assert deep_a3.fixed_slot_to_aa["1.2"] == "X"
+    assert deep_a3.fixed_slot_to_aa["1.1"] == "X"
+    assert deep_a3.fixed_slot_to_aa["15"] == "X"
+    assert deep_a3.fixed_slot_to_aa["16"] == "X"
+
+    # 2. N-terminal overhang on C-ALPHA3 must NOT be stuffed into 1.2/1.1 inconsistently with imgt_to_aa
+    over_a3 = align_c_domain_to_imgt("QQQQMK" + HLA_A0201_C_ALPHA3, "C-ALPHA3")
+    assert over_a3.n_term_overhang == "QQQQMK"
+    assert over_a3.fixed_slot_to_aa["1.2"] == "-"
+    assert over_a3.fixed_slot_to_aa["1.1"] == "-"
+    assert "1.2" not in over_a3.imgt_to_aa
+
+    # 3. Unknown IMGT positions in extract_positions emit missing ('X'), not deleted ('-')
+    assert align_c_domain_to_imgt("", "B2M").extract_positions(["23", "999", "110"]) == "XXX"
+
+    # 4. Multi-dot insertion structural elements and BC-LOOP 32/33
+    assert c_domain_structural_element("45.6.1") == "CD-STRAND"
+    assert c_domain_structural_element("85.2.1") == "DE-TURN"
+    assert c_domain_structural_element("84.2.1") == "DE-TURN"
+    assert c_domain_structural_element("32") == "BC-LOOP"
+    assert c_domain_structural_element("33") == "BC-LOOP"
+
+    # 5. Mapping without mhc_class or contradictory kwargs raises ValueError instead of silent all-'X'
+    with pytest.raises(ValueError, match="mhc_class"):
+        align_stalk_to_imgt({"stalk1": HLA_A0201_C_ALPHA3, "stalk2": HUMAN_B2M_C_DOMAIN})
+    with pytest.raises(ValueError, match="incompatible"):
+        align_stalk_to_imgt(alpha2=HLA_DRA0101_C_ALPHA2, mhc_class="I")
+    with pytest.raises(ValueError, match="Cannot mix"):
+        align_stalk_to_imgt(b2m=HUMAN_B2M_C_DOMAIN, beta2=HLA_DRB1_0101_C_BETA2)
+    with pytest.raises(ValueError, match="mhc_class"):
+        align_ectodomain_to_imgt(
+            {
+                "groove1": HLA_DRA0101_G_ALPHA,
+                "groove2": HLA_DRB1_0101_G_BETA,
+                "stalk1": HLA_DRA0101_C_ALPHA2,
+                "stalk2": HLA_DRB1_0101_C_BETA2,
+            }
+        )
+
+    # 6. Whitespace-only stalk string maps to None; stalk-only mhc_class="auto" infers Class II
+    ws_stalk = align_stalk_to_imgt("   ", HUMAN_B2M_C_DOMAIN, mhc_class="I")
+    assert ws_stalk.alpha3_beta2 is None and ws_stalk.b2m_alpha2 is not None
+    auto_c2_stalk = align_ectodomain_to_imgt("", "", HLA_DRA0101_C_ALPHA2, HLA_DRB1_0101_C_BETA2, mhc_class="auto")
+    assert auto_c2_stalk.mhc_class == "II"
+    assert auto_c2_stalk.stalk.c_alpha2 is not None and auto_c2_stalk.stalk.c_beta2 is not None

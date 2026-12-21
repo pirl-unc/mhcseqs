@@ -106,7 +106,7 @@ Full documentation: [pirl-unc.github.io/mhcseqs](https://pirl-unc.github.io/mhcs
 - [Command line](https://pirl-unc.github.io/mhcseqs/cli/): `build`, `lookup`, `ectodomain`, `align`, `b2m`, `coreceptor`, and the `data` subcommands
 - [Python API](https://pirl-unc.github.io/mhcseqs/python-api/): `AlleleRecord`, `AlleleCatalog`, 4-domain `EctodomainRecord`, `B2MRecord`, `CoreceptorComplex`, pan-class IMGT helpers, and module reference
 - [Structural decomposition](https://pirl-unc.github.io/mhcseqs/parsing/): the domain grammar, how the alignment-free parser scores a decomposition, groove status codes, literature basis
-- [Pan-class IMGT alignment](https://pirl-unc.github.io/mhcseqs/pan-class-alignment/): unified 202-slot MHC-I / MHC-II IMGT coordinates, 46-slot NetMHCpan/NetMHCIIpan pocket union, insertion counts, and joint predictor design
+- [Pan-class IMGT alignment](https://pirl-unc.github.io/mhcseqs/pan-class-alignment/): unified 193-slot peptide-presenting MHC-I / MHC-II IMGT groove frame, 97-slot compact binding-groove projection, MHCflurry/NetMHCpan/NetMHCIIpan subsets, per-slot metadata, and 393-slot ectodomain alignment
 - [Datasets and columns](https://pirl-unc.github.io/mhcseqs/data/): catalog columns, curated B2M and coreceptor tables, and the versioned `mhc-proteins` record layer
 - [Living Technical Report](https://pirl-unc.github.io/mhcseqs/technical-report/): up-to-date architecture, curation methods, quality-control invariants, and validation benchmarks (and the frozen November 2026 [whitepaper snapshot](https://pirl-unc.github.io/mhcseqs/whitepaper/))
 

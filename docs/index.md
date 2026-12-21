@@ -80,9 +80,10 @@ Roughly in reading order:
 3. [Structural decomposition](parsing.md): the domain grammar, how the
    alignment-free parser decides a decomposition, the groove status codes, and
    the literature the grammar comes from.
-4. [Pan-class IMGT alignment](pan-class-alignment.md): the unified 202-slot
-   MHC-I / MHC-II IMGT frame, 46-slot NetMHCpan/NetMHCIIpan pocket union,
-   insertion tracking, and joint predictor design.
+4. [Pan-class IMGT alignment](pan-class-alignment.md): the unified 193-slot
+   peptide-presenting MHC-I / MHC-II IMGT groove frame, 97-slot compact
+   binding-groove projection, MHCflurry/NetMHCpan/NetMHCIIpan subsets,
+   per-slot metadata, and 393-slot ectodomain alignment.
 5. [Datasets and columns](data.md): catalog columns, curated B2M and coreceptor
    tables, and the independently versioned `mhc-proteins` record layer.
 6. [Living Technical Report](technical-report.md): current architecture,

@@ -75,7 +75,9 @@ def structural_element(imgt_pos: str) -> str:
             base = int(base_str.rstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ"))
         except ValueError:
             return "unknown"
-        if base <= 1:
+        if base < 1 or base > 92:
+            return "unknown"
+        if base == 1:
             return "A-STRAND"
         if base >= 50:
             return "HELIX"
@@ -91,6 +93,9 @@ def structural_element(imgt_pos: str) -> str:
     try:
         num = int(num_part)
     except ValueError:
+        return "unknown"
+
+    if num < 1 or num > 92:
         return "unknown"
 
     if num >= 50 or imgt_pos in HELIX_INSERTIONS:
@@ -287,9 +292,10 @@ def imgt_to_mature_class_i(domain: str, imgt_pos: str) -> Optional[int]:
 
     if domain == "C-LIKE":
         try:
-            return int(imgt_pos) + 182
+            pos = int(imgt_pos)
         except ValueError:
             return None
+        return pos + 182 if pos >= 1 else None
 
     return None
 
@@ -309,6 +315,9 @@ def mature_to_imgt(mature_pos: int, mhc_class: str = "I", chain: str = "") -> tu
     Returns:
         (domain, imgt_pos) tuple.
     """
+    if mature_pos < 1:
+        raise ValueError(f"mature_pos must be >= 1, got {mature_pos}")
+
     if mhc_class == "I":
         return mature_to_imgt_class_i(mature_pos)
 
@@ -339,9 +348,10 @@ def imgt_to_mature(domain: str, imgt_pos: str) -> Optional[int]:
     # Class II: approximate 1:1 mapping within the domain
     if domain in ("G-ALPHA", "G-BETA"):
         try:
-            return int(imgt_pos)
+            pos = int(imgt_pos)
         except ValueError:
             return None
+        return pos if pos >= 1 else None
 
     return None
 
@@ -483,23 +493,43 @@ IMGT_CLASS_II_GROOVE_SLOTS: tuple[tuple[str, str], ...] = tuple(("G-ALPHA", s) f
     ("G-BETA", s) for s in IMGT_G_BETA_SLOTS
 )
 
-#: Shared 3D-homologous Pan-Class Half 1 slot schema (100 slots, shared by G-ALPHA1 and G-ALPHA).
+#: Shared 3D-homologous peptide-presenting Pan-Class Half 1 slot schema (99 slots,
+#: shared by G-ALPHA1 and G-ALPHA). Covers every canonical G-ALPHA1/G-ALPHA
+#: position plus recurrent peptide-presenting insertions: Class II alpha N-term
+#: (1.2, 1.1), DQalpha/I-Aalpha A-strand bulge (7A), bat alpha1 3_10-loop
+#: (51A-51E), and avian/non-mammal 3_10-loop (54A). Excludes non-peptide-binding
+#: MHC-like bloat (MICA, HLA-DMA) and dead columns.
 IMGT_PAN_CLASS_HALF1_SLOTS: tuple[str, ...] = (
     ("1.2", "1.1")
     + tuple(str(i) for i in range(1, 8))
     + ("7A",)
-    + tuple(str(i) for i in range(8, 20))
-    + ("19A", "19B", "19C")
-    + tuple(str(i) for i in range(20, 55))
-    + ("54A", "54B", "54C")
+    + tuple(str(i) for i in range(8, 52))
+    + ("51A", "51B", "51C", "51D", "51E")
+    + ("52", "53", "54", "54A")
     + tuple(str(i) for i in range(55, 91))
-    + ("92A",)
 )
 
-#: Shared 3D-homologous Pan-Class Half 2 slot schema (102 slots, shared by G-ALPHA2 and G-BETA).
-IMGT_PAN_CLASS_HALF2_SLOTS: tuple[str, ...] = IMGT_G_ALPHA2_SLOTS
+#: Shared 3D-homologous peptide-presenting Pan-Class Half 2 slot schema (94 slots,
+#: shared by G-ALPHA2 and G-BETA). Covers every canonical G-ALPHA2/G-BETA
+#: position (including universal 61A/72A, Class II beta / avian alpha2-kink 61B,
+#: and canine DLA-88*508:01 alpha2-helix L155 bulge 65A). Excludes non-peptide-
+#: binding MHC-like bloat (CD1/MR1/DMB CD-turn 40/41/40A-40C, DMB 15A/27A/62A)
+#: and scattered loop columns.
+IMGT_PAN_CLASS_HALF2_SLOTS: tuple[str, ...] = (
+    tuple(str(i) for i in range(1, 40))
+    + tuple(str(i) for i in range(42, 62))
+    + ("61A", "61B")
+    + ("62", "63", "64", "65", "65A")
+    + tuple(str(i) for i in range(66, 73))
+    + ("72A",)
+    + tuple(str(i) for i in range(73, 93))
+)
 
-#: Unified Pan-Class fixed-index IMGT groove frame (202 slots: 100 HALF1 + 102 HALF2).
+#: Unified peptide-presenting Pan-Class fixed-index IMGT groove frame (193 slots:
+#: 99 HALF1 + 94 HALF2). Strict superset of IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS
+#: (97 slots), NetMHCpan-34, MHCflurry-37 groove, MHCflurry-39, NetMHCIIpan-34,
+#: pocket-46, all canonical beta-floor/turn/helix residues, and recurrent
+#: peptide-presenting vertebrate insertions (7A, 51A-51E, 54A, 61B, 65A).
 IMGT_PAN_CLASS_GROOVE_SLOTS: tuple[tuple[str, str], ...] = tuple(("HALF1", s) for s in IMGT_PAN_CLASS_HALF1_SLOTS) + tuple(
     ("HALF2", s) for s in IMGT_PAN_CLASS_HALF2_SLOTS
 )
@@ -541,6 +571,28 @@ IMGT_PAN_CLASS_NETMHCPAN_SLOTS: tuple[tuple[str, str], ...] = (
     ("HALF2", "73"),
     ("HALF2", "77"),
     ("HALF2", "81"),
+)
+
+#: 36 groove positions of the MHCflurry 2.0 37-aa Class I pseudosequence
+#: (O'Donnell et al. 2020): NetMHCpan-34 plus mature 91 (``HALF2:1``,
+#: disambiguating C*03:03/C*03:04) and mature 102 (``HALF2:12``, disambiguating
+#: A*29:01/A*29:02). Note that MHCflurry 2.0's 37th disambiguation site
+#: (B*44:02 vs B*44:27, mature 199) lies in the alpha-3 stalk
+#: (``("ALPHA3_BETA2", "19")`` in ``IMGT_PAN_CLASS_ECTODOMAIN_SLOTS``).
+IMGT_PAN_CLASS_MHCFLURRY_37_GROOVE_SLOTS: tuple[tuple[str, str], ...] = tuple(
+    slot for slot in IMGT_PAN_CLASS_GROOVE_SLOTS if slot in (set(IMGT_PAN_CLASS_NETMHCPAN_SLOTS) | {("HALF2", "1"), ("HALF2", "12")})
+)
+
+#: 39 Class I MHCflurry pseudosequence positions (``mhcflurry`` 2.x /
+#: ``mhcseqs_pseudosequences``: 22 alpha-1 mature positions
+#: ``[7,9,16,19,21,24,45,47,59,62,63,66,67,69,70,73,74,76,77,80,81,84]`` +
+#: 17 alpha-2 mature positions
+#: ``[91,95,97,99,114,116,118,143,147,150,152,156,158,159,163,167,171]``)
+#: expressed in 3D-homologous pan-class IMGT coordinates (22 HALF1 + 17 HALF2).
+IMGT_PAN_CLASS_MHCFLURRY_39_SLOTS: tuple[tuple[str, str], ...] = tuple(
+    slot
+    for slot in IMGT_PAN_CLASS_GROOVE_SLOTS
+    if slot in (set(IMGT_PAN_CLASS_NETMHCPAN_SLOTS) | {("HALF1", "16"), ("HALF1", "19"), ("HALF1", "21"), ("HALF1", "47"), ("HALF2", "1")})
 )
 
 #: 34 Class II NetMHCIIpan-3.0/4.0 peptide-contacting positions (Karosiene et al. 2013:
@@ -591,6 +643,398 @@ IMGT_PAN_CLASS_NETMHCIIPAN_SLOTS: tuple[tuple[str, str], ...] = (
 IMGT_PAN_CLASS_POCKET_SLOTS: tuple[tuple[str, str], ...] = tuple(
     slot for slot in IMGT_PAN_CLASS_GROOVE_SLOTS if slot in (set(IMGT_PAN_CLASS_NETMHCPAN_SLOTS) | set(IMGT_PAN_CLASS_NETMHCIIPAN_SLOTS))
 )
+
+#: 97-slot compact peptide-presenting binding-groove representation (50 HALF1 + 47 HALF2),
+#: ordered along ``IMGT_PAN_CLASS_GROOVE_SLOTS``. Strict superset of NetMHCpan-34,
+#: MHCflurry-37 groove (36), MHCflurry-39, NetMHCIIpan-34, pocket-46, and Class II
+#: P9/P1 floor and flanking networks (HALF2:33, 34, 55-58, 77, 82), plus every
+#: remaining upward-facing beta-sheet floor residue, inward/rim alpha-helix wall
+#: residue (A/F-pocket caps, backbone H-bonds, TCR/KIR contacts, conserved Cys11/Cys74),
+#: and recurrent peptide-presenting groove indels (7A, 51A-51E, 54A, 61B, 65A).
+#: Omits downward-facing beta-strand undersides, distal turns, and C-terminal linkers.
+IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS: tuple[tuple[str, str], ...] = tuple(
+    slot
+    for slot in IMGT_PAN_CLASS_GROOVE_SLOTS
+    if slot
+    in (
+        {
+            ("HALF1", pos)
+            for pos in (
+                "5",
+                "7",
+                "7A",
+                "9",
+                "11",
+                "16",
+                "19",
+                "21",
+                "22",
+                "24",
+                "26",
+                "28",
+                "33",
+                "35",
+                "43",
+                "45",
+                "47",
+                "51A",
+                "51B",
+                "51C",
+                "51D",
+                "51E",
+                "54",
+                "54A",
+                "55",
+                "56",
+                "57",
+                "58",
+                "59",
+                "60",
+                "61",
+                "62",
+                "63",
+                "65",
+                "66",
+                "67",
+                "69",
+                "70",
+                "71",
+                "72",
+                "73",
+                "74",
+                "76",
+                "77",
+                "79",
+                "80",
+                "81",
+                "82",
+                "83",
+                "84",
+            )
+        }
+        | {
+            ("HALF2", pos)
+            for pos in (
+                "1",
+                "5",
+                "7",
+                "9",
+                "11",
+                "12",
+                "22",
+                "24",
+                "26",
+                "28",
+                "33",
+                "34",
+                "35",
+                "45",
+                "47",
+                "54",
+                "55",
+                "56",
+                "57",
+                "58",
+                "59",
+                "60",
+                "61",
+                "61A",
+                "61B",
+                "62",
+                "63",
+                "65",
+                "65A",
+                "66",
+                "67",
+                "68",
+                "69",
+                "70",
+                "71",
+                "72A",
+                "73",
+                "74",
+                "76",
+                "77",
+                "79",
+                "80",
+                "81",
+                "82",
+                "83",
+                "84",
+                "85",
+            )
+        }
+    )
+)
+
+_PAN_CLASS_GROOVE_SLOT_INDEX: dict[tuple[str, str], int] = {slot: idx for idx, slot in enumerate(IMGT_PAN_CLASS_GROOVE_SLOTS)}
+
+
+@dataclass(frozen=True, slots=True)
+class PanClassGrooveSlot:
+    """Structural and functional annotation for one slot in :data:`IMGT_PAN_CLASS_GROOVE_SLOTS`.
+
+    Attributes
+    ----------
+    index : int
+        0-based column index into ``IMGT_PAN_CLASS_GROOVE_SLOTS`` and ``pan_class_fixed_seq``.
+    half : str
+        ``"HALF1"`` (Class I ``G-ALPHA1`` / Class II ``G-ALPHA``) or
+        ``"HALF2"`` (Class I ``G-ALPHA2`` / Class II ``G-BETA``).
+    imgt_pos : str
+        IMGT G-DOMAIN slot identifier (e.g. ``"55"``, ``"51A"``, ``"61B"``).
+    structural_element : str
+        Secondary-structure element (``"A-STRAND"``, ``"AB-TURN"``, ``"HELIX"``, etc.).
+    is_insertion_slot : bool
+        True for recurrent insertion / bulge hotspot slots absent from HLA-A*02:01 / HLA-DRA*01:01.
+    class_i_mature_pos : int or None
+        1-indexed mature position on canonical ``HLA-A*02:01`` (1..182), or None if absent.
+    class_ii_alpha_mature_pos : int or None
+        1-indexed mature position on canonical ``HLA-DRA*01:01`` (1..82), or None if absent.
+    class_ii_beta_mature_pos : int or None
+        1-indexed mature position on canonical ``HLA-DRB1*01:01`` (5..93), or None if absent.
+    in_netmhcpan_34 : bool
+        Whether this slot is in :data:`IMGT_PAN_CLASS_NETMHCPAN_SLOTS`.
+    in_mhcflurry_37_groove : bool
+        Whether this slot is in :data:`IMGT_PAN_CLASS_MHCFLURRY_37_GROOVE_SLOTS`.
+    in_mhcflurry_39 : bool
+        Whether this slot is in :data:`IMGT_PAN_CLASS_MHCFLURRY_39_SLOTS`.
+    in_netmhciipan_34 : bool
+        Whether this slot is in :data:`IMGT_PAN_CLASS_NETMHCIIPAN_SLOTS`.
+    in_pocket_46 : bool
+        Whether this slot is in :data:`IMGT_PAN_CLASS_POCKET_SLOTS`.
+    in_binding_groove : bool
+        Whether this slot is in the 97-slot :data:`IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS`
+        compact peptide-presenting binding-groove projection.
+    functional_tags : tuple of str
+        Immunological / structural role tags for this column (e.g. ``"binding_groove"``,
+        ``"conserved_disulfide"``, ``"class_i_a_cap"``, ``"class_ii_backbone_hbond"``,
+        ``"p9_floor_network"``, ``"p1_rim_network"``, ``"kir_contact"``, ``"tcr_contact"``,
+        ``"non_classical_ligand"``, ``"insertion_hotspot"``).
+    """
+
+    index: int
+    half: str
+    imgt_pos: str
+    structural_element: str
+    is_insertion_slot: bool
+    class_i_mature_pos: Optional[int]
+    class_ii_alpha_mature_pos: Optional[int]
+    class_ii_beta_mature_pos: Optional[int]
+    in_netmhcpan_34: bool
+    in_mhcflurry_37_groove: bool
+    in_mhcflurry_39: bool
+    in_netmhciipan_34: bool
+    in_pocket_46: bool
+    in_binding_groove: bool = False
+    functional_tags: tuple[str, ...] = ()
+
+
+def pan_class_slot_indices(slots: Sequence[tuple[str, str]]) -> tuple[int, ...]:
+    """Return 0-based indices into :data:`IMGT_PAN_CLASS_GROOVE_SLOTS` for *slots*.
+
+    Parameters
+    ----------
+    slots : sequence of (half, imgt_pos)
+        Pan-class groove slot pairs such as :data:`IMGT_PAN_CLASS_MHCFLURRY_39_SLOTS`
+        or :data:`IMGT_PAN_CLASS_NETMHCIIPAN_SLOTS`.
+
+    Returns
+    -------
+    tuple of int
+        Exact column indices into ``pan_class_fixed_seq``.
+    """
+    indices: list[int] = []
+    for half, pos in slots:
+        key = (str(half).strip().upper().replace("_", "-"), str(pos).strip())
+        if key not in _PAN_CLASS_GROOVE_SLOT_INDEX:
+            raise KeyError(f"Unknown pan-class groove slot: {key!r}")
+        indices.append(_PAN_CLASS_GROOVE_SLOT_INDEX[key])
+    return tuple(indices)
+
+
+_TAG_GROUPS: tuple[tuple[str, frozenset[tuple[str, str]]], ...] = (
+    ("conserved_disulfide", frozenset({("HALF2", "11"), ("HALF2", "74")})),
+    ("conserved_n_glyc", frozenset({("HALF1", "86")})),
+    ("class_i_a_cap", frozenset({("HALF1", "57"), ("HALF1", "58"), ("HALF1", "59"), ("HALF1", "60")})),
+    ("class_i_f_cap", frozenset({("HALF1", "84"), ("HALF2", "55"), ("HALF2", "58"), ("HALF2", "59")})),
+    (
+        "class_ii_backbone_hbond",
+        frozenset(
+            {
+                ("HALF1", "55"),
+                ("HALF1", "70"),
+                ("HALF1", "77"),
+                ("HALF1", "84"),
+                ("HALF2", "59"),
+                ("HALF2", "76"),
+                ("HALF2", "77"),
+            }
+        ),
+    ),
+    (
+        "p9_floor_network",
+        frozenset(
+            {
+                ("HALF2", "33"),
+                ("HALF2", "34"),
+                ("HALF2", "54"),
+                ("HALF2", "55"),
+                ("HALF2", "56"),
+                ("HALF2", "57"),
+                ("HALF2", "58"),
+            }
+        ),
+    ),
+    (
+        "p1_rim_network",
+        frozenset(
+            {
+                ("HALF1", "7A"),
+                ("HALF2", "77"),
+                ("HALF2", "80"),
+                ("HALF2", "81"),
+                ("HALF2", "82"),
+                ("HALF2", "83"),
+                ("HALF2", "84"),
+                ("HALF2", "85"),
+            }
+        ),
+    ),
+    (
+        "kir_contact",
+        frozenset(
+            {
+                ("HALF1", "76"),
+                ("HALF1", "77"),
+                ("HALF1", "79"),
+                ("HALF1", "80"),
+                ("HALF1", "82"),
+                ("HALF1", "83"),
+            }
+        ),
+    ),
+    (
+        "tcr_contact",
+        frozenset(
+            {
+                ("HALF1", "65"),
+                ("HALF1", "66"),
+                ("HALF1", "69"),
+                ("HALF1", "72"),
+                ("HALF1", "73"),
+                ("HALF1", "76"),
+                ("HALF1", "79"),
+                ("HALF2", "61A"),
+                ("HALF2", "62"),
+                ("HALF2", "63"),
+                ("HALF2", "66"),
+                ("HALF2", "67"),
+                ("HALF2", "68"),
+                ("HALF2", "70"),
+                ("HALF2", "73"),
+                ("HALF2", "76"),
+                ("HALF2", "77"),
+                ("HALF2", "80"),
+            }
+        ),
+    ),
+    (
+        "non_classical_ligand",
+        frozenset(
+            {
+                ("HALF1", "34"),
+                ("HALF1", "42"),
+                ("HALF1", "43"),
+                ("HALF1", "84"),
+                ("HALF2", "55"),
+                ("HALF2", "59"),
+            }
+        ),
+    ),
+)
+
+
+@lru_cache(maxsize=1)
+def pan_class_groove_slot_specs() -> tuple[PanClassGrooveSlot, ...]:
+    """Return full per-slot structural and functional metadata for :data:`IMGT_PAN_CLASS_GROOVE_SLOTS`.
+
+    Returns
+    -------
+    tuple of PanClassGrooveSlot
+        193-element tuple aligned 1:1 with ``IMGT_PAN_CLASS_GROOVE_SLOTS`` and
+        ``GrooveAlignment.pan_class_fixed_seq``.
+    """
+    c1_a1_to_mature = {str(i): i for i in range(1, G_ALPHA1_SIZE + 1)}
+    c2_a_to_mature = dict(zip(G_ALPHA_POSITIONS, G_ALPHA_MATURE_POSITIONS))
+    c2_b_to_mature = dict(zip(G_BETA_POSITIONS, G_BETA_MATURE_POSITIONS))
+
+    nmp_set = frozenset(IMGT_PAN_CLASS_NETMHCPAN_SLOTS)
+    f37_set = frozenset(IMGT_PAN_CLASS_MHCFLURRY_37_GROOVE_SLOTS)
+    f39_set = frozenset(IMGT_PAN_CLASS_MHCFLURRY_39_SLOTS)
+    nmiip_set = frozenset(IMGT_PAN_CLASS_NETMHCIIPAN_SLOTS)
+    p46_set = frozenset(IMGT_PAN_CLASS_POCKET_SLOTS)
+    bg_set = frozenset(IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS)
+
+    hotspot_slots: set[tuple[str, str]] = set()
+    for table in PAN_CLASS_HALF1_INSERTION_HOTSPOTS.values():
+        for hs in table:
+            for s in hs.slots:
+                hotspot_slots.add(("HALF1", s))
+    for table in PAN_CLASS_HALF2_INSERTION_HOTSPOTS.values():
+        for hs in table:
+            for s in hs.slots:
+                hotspot_slots.add(("HALF2", s))
+    # G-ALPHA 40/41 are canonical in Class I G-ALPHA1, not insertion-only slots
+    hotspot_slots.discard(("HALF1", "40"))
+    hotspot_slots.discard(("HALF1", "41"))
+
+    specs: list[PanClassGrooveSlot] = []
+    for idx, (half, pos) in enumerate(IMGT_PAN_CLASS_GROOVE_SLOTS):
+        slot = (half, pos)
+        c1_m = c1_a1_to_mature.get(pos) if half == "HALF1" else G_ALPHA2_IMGT_TO_MATURE.get(pos)
+        c2_a = c2_a_to_mature.get(pos) if half == "HALF1" else None
+        c2_b = c2_b_to_mature.get(pos) if half == "HALF2" else None
+        is_ins = slot in hotspot_slots
+        tags: list[str] = []
+        if slot in nmp_set:
+            tags.append("netmhcpan_34")
+        if slot in f37_set:
+            tags.append("mhcflurry_37_groove")
+        if slot in f39_set:
+            tags.append("mhcflurry_39")
+        if slot in nmiip_set:
+            tags.append("netmhciipan_34")
+        if slot in p46_set:
+            tags.append("pocket_46")
+        if slot in bg_set:
+            tags.append("binding_groove")
+        for tag_name, tag_slots in _TAG_GROUPS:
+            if slot in tag_slots:
+                tags.append(tag_name)
+        if is_ins:
+            tags.append("insertion_hotspot")
+        specs.append(
+            PanClassGrooveSlot(
+                index=idx,
+                half=half,
+                imgt_pos=pos,
+                structural_element=structural_element(pos),
+                is_insertion_slot=is_ins,
+                class_i_mature_pos=c1_m,
+                class_ii_alpha_mature_pos=c2_a,
+                class_ii_beta_mature_pos=c2_b,
+                in_netmhcpan_34=slot in nmp_set,
+                in_mhcflurry_37_groove=slot in f37_set,
+                in_mhcflurry_39=slot in f39_set,
+                in_netmhciipan_34=slot in nmiip_set,
+                in_pocket_46=slot in p46_set,
+                in_binding_groove=slot in bg_set,
+                functional_tags=tuple(tags),
+            )
+        )
+    return tuple(specs)
+
 
 #: Class-specific IMGT G-DOMAIN insertion hotspot schemas.
 #: Each :class:`InsertionHotspot` sits strictly between ``anchor_imgt_pos`` and
@@ -996,7 +1440,7 @@ class GrooveAlignment:
 
     @property
     def pan_class_overflow_insertions(self) -> tuple[GrooveInsertion, ...]:
-        """Internal insertions that did not fit into the 202-slot pan-class IMGT frame."""
+        """Internal insertions that did not fit into the 193-slot pan-class IMGT frame."""
         parts: list[GrooveInsertion] = []
         if self.alpha1 is not None:
             parts.extend(self.alpha1.pan_class_overflow_insertions)
@@ -1010,7 +1454,7 @@ class GrooveAlignment:
 
     @property
     def pan_class_insertion_counts(self) -> tuple[int, ...]:
-        """202-length tuple giving unrepresented overflow insertion length after each pan-class slot."""
+        """193-length tuple giving unrepresented overflow insertion length after each pan-class slot."""
         c1 = (
             self.alpha1.pan_class_insertion_counts
             if (self.alpha1 is not None and self.alpha1.pan_class_insertion_counts)
@@ -1087,18 +1531,23 @@ class GrooveAlignment:
 
     @property
     def pan_class_fixed_slots(self) -> tuple[tuple[str, str], ...]:
-        """Ordered ``(half, imgt_slot)`` coordinates for :attr:`pan_class_fixed_seq` (202 slots)."""
+        """Ordered ``(half, imgt_slot)`` coordinates for :attr:`pan_class_fixed_seq` (193 slots)."""
         return IMGT_PAN_CLASS_GROOVE_SLOTS
 
     @property
     def pan_class_fixed_seq(self) -> str:
-        """Shared 3D-homologous pan-class IMGT string (202 chars, 22-token alphabet with '-' vs 'X')."""
+        """Shared 3D-homologous pan-class IMGT string (193 chars, 22-token alphabet with '-' vs 'X')."""
         s1 = self.alpha1.pan_class_fixed_seq if self.alpha1 is not None else ("X" * len(IMGT_PAN_CLASS_HALF1_SLOTS))
         s2 = self.alpha2.pan_class_fixed_seq if self.alpha2 is not None else ("X" * len(IMGT_PAN_CLASS_HALF2_SLOTS))
         return s1 + s2
 
     @property
     def mature_to_aa(self) -> dict[int, str]:
+        if self.resolved_mhc_class == "II" and self.alpha1 is not None and self.alpha2 is not None:
+            raise ValueError(
+                "Paired Class II GrooveAlignment has separate alpha (1..82) and beta (5..93) mature numbering; "
+                "use .g_alpha.mature_to_aa, .g_beta.mature_to_aa, or .imgt_to_aa."
+            )
         merged: dict[int, str] = {}
         if self.alpha1 is not None:
             merged.update(self.alpha1.mature_to_aa)
@@ -1121,16 +1570,21 @@ class GrooveAlignment:
         """Return the aligned amino acid at canonical 1-indexed *mature_pos*.
 
         For Class I, positions 1–90 query ``G-ALPHA1`` and >90 query ``G-ALPHA2``.
-        For Class II (where alpha and beta are separate chains with independent
-        mature numbering), use :meth:`residue_at_imgt` or query ``.g_alpha`` /
-        ``.g_beta`` directly when both chains are present.
+        For a paired Class II alignment (where alpha and beta are separate chains
+        with overlapping mature numbering), raises :class:`ValueError` — use
+        :meth:`residue_at_imgt` or query ``.g_alpha`` / ``.g_beta`` directly.
         """
         if self.resolved_mhc_class == "II":
-            if self.alpha1 is not None and self.alpha2 is None:
+            if self.alpha1 is not None and self.alpha2 is not None:
+                raise ValueError(
+                    "Paired Class II GrooveAlignment has separate alpha and beta mature numbering; "
+                    "use residue_at_imgt('HALF1'|'HALF2', ...) or query .g_alpha / .g_beta."
+                )
+            if self.alpha1 is not None:
                 return self.alpha1.mature_to_aa.get(mature_pos)
-            if self.alpha2 is not None and self.alpha1 is None:
+            if self.alpha2 is not None:
                 return self.alpha2.mature_to_aa.get(mature_pos)
-            return self.alpha1.mature_to_aa.get(mature_pos) if self.alpha1 is not None else None
+            return None
         if mature_pos <= G_ALPHA1_SIZE:
             return self.alpha1.mature_to_aa.get(mature_pos) if self.alpha1 is not None else None
         return self.alpha2.mature_to_aa.get(mature_pos) if self.alpha2 is not None else None
@@ -1148,18 +1602,22 @@ class GrooveAlignment:
             dom = self.alpha1
             if dom is None:
                 return None
+            if imgt_pos in dom.imgt_to_aa:
+                return dom.imgt_to_aa[imgt_pos]
             ch = dom.pan_class_slot_to_aa.get(imgt_pos)
             if ch is not None:
                 return None if ch == "X" else ch
-            return dom.imgt_to_aa.get(imgt_pos)
+            return None
         if token in ("HALF2", "H2"):
             dom = self.alpha2
             if dom is None:
                 return None
+            if imgt_pos in dom.imgt_to_aa:
+                return dom.imgt_to_aa[imgt_pos]
             ch = dom.pan_class_slot_to_aa.get(imgt_pos)
             if ch is not None:
                 return None if ch == "X" else ch
-            return dom.imgt_to_aa.get(imgt_pos)
+            return None
 
         norm = _normalize_groove_domain(domain)
         dom = self.alpha1 if norm in ("G-ALPHA1", "G-ALPHA") else self.alpha2
@@ -1250,7 +1708,7 @@ class GrooveAlignment:
         missing: str = "X",
         deleted: str = "-",
     ) -> str:
-        """Extract a fixed-position sequence from the shared 202-slot pan-class IMGT frame."""
+        """Extract a fixed-position sequence from the shared 193-slot pan-class IMGT frame."""
         return self.extract_imgt_slots(slots, missing=missing, deleted=deleted)
 
     def extract_pan_class_pocket_seq(
@@ -1262,20 +1720,74 @@ class GrooveAlignment:
         """Extract the 46-slot 3D-aligned union of NetMHCpan-34 and NetMHCIIpan-34 pocket contacts."""
         return self.extract_imgt_slots(IMGT_PAN_CLASS_POCKET_SLOTS, missing=missing, deleted=deleted)
 
-    def to_pan_class_features(self) -> dict[str, Any]:
-        """Export a predictor-ready feature dictionary on the 202-slot pan-class IMGT grid.
+    def extract_binding_groove_seq(
+        self,
+        *,
+        missing: str = "X",
+        deleted: str = "-",
+    ) -> str:
+        """Extract the 97-slot compact peptide-presenting binding-groove sequence."""
+        return self.extract_imgt_slots(IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS, missing=missing, deleted=deleted)
 
-        Includes ``seq`` (202 chars, 22-token alphabet with ``'-'`` vs ``'X'``),
-        ``pocket_seq`` (46 chars covering 100% of NetMHCpan-34 and NetMHCIIpan-34
-        contacts), ``insertion_counts`` (202-tuple of per-slot unrepresented overflow
-        insertion lengths), ``overflow_insertions``, and terminal overhangs.
+    def extract_netmhcpan_34_seq(
+        self,
+        *,
+        missing: str = "X",
+        deleted: str = "-",
+    ) -> str:
+        """Extract the 34-slot Class I NetMHCpan-4.1 pseudosequence in pan-class coordinates."""
+        return self.extract_imgt_slots(IMGT_PAN_CLASS_NETMHCPAN_SLOTS, missing=missing, deleted=deleted)
+
+    def extract_mhcflurry_37_groove_seq(
+        self,
+        *,
+        missing: str = "X",
+        deleted: str = "-",
+    ) -> str:
+        """Extract the 36 groove slots of the MHCflurry 2.0 37-aa Class I pseudosequence."""
+        return self.extract_imgt_slots(IMGT_PAN_CLASS_MHCFLURRY_37_GROOVE_SLOTS, missing=missing, deleted=deleted)
+
+    def extract_mhcflurry_39_seq(
+        self,
+        *,
+        missing: str = "X",
+        deleted: str = "-",
+    ) -> str:
+        """Extract the 39-slot Class I MHCflurry pseudosequence in pan-class coordinates."""
+        return self.extract_imgt_slots(IMGT_PAN_CLASS_MHCFLURRY_39_SLOTS, missing=missing, deleted=deleted)
+
+    def extract_netmhciipan_34_seq(
+        self,
+        *,
+        missing: str = "X",
+        deleted: str = "-",
+    ) -> str:
+        """Extract the 34-slot Class II NetMHCIIpan-3.0/4.0 pseudosequence in pan-class coordinates."""
+        return self.extract_imgt_slots(IMGT_PAN_CLASS_NETMHCIIPAN_SLOTS, missing=missing, deleted=deleted)
+
+    def to_pan_class_features(self) -> dict[str, Any]:
+        """Export a predictor-ready feature dictionary on the 193-slot peptide-presenting pan-class IMGT grid.
+
+        Includes ``seq`` (193 chars, 22-token alphabet with ``'-'`` vs ``'X'``),
+        ``binding_groove_seq`` (97 chars covering all groove-lining floor and helix
+        positions plus peptide-presenting indels), ``pocket_seq`` (46 chars covering
+        100% of NetMHCpan-34 and NetMHCIIpan-34 contacts), ``mhcflurry_39_seq``
+        (39 chars), ``netmhciipan_34_seq`` (34 chars), ``insertion_counts``
+        (193-tuple of per-slot unrepresented overflow insertion lengths),
+        ``overflow_insertions``, and terminal overhangs.
         """
         return {
             "mhc_class": self.resolved_mhc_class,
             "slots": IMGT_PAN_CLASS_GROOVE_SLOTS,
             "seq": self.pan_class_fixed_seq,
+            "binding_groove_slots": IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS,
+            "binding_groove_seq": self.extract_binding_groove_seq(),
             "pocket_slots": IMGT_PAN_CLASS_POCKET_SLOTS,
             "pocket_seq": self.extract_pan_class_pocket_seq(),
+            "mhcflurry_39_slots": IMGT_PAN_CLASS_MHCFLURRY_39_SLOTS,
+            "mhcflurry_39_seq": self.extract_mhcflurry_39_seq(),
+            "netmhciipan_34_slots": IMGT_PAN_CLASS_NETMHCIIPAN_SLOTS,
+            "netmhciipan_34_seq": self.extract_netmhciipan_34_seq(),
             "insertion_counts": self.pan_class_insertion_counts,
             "overflow_insertions": self.pan_class_overflow_insertions,
             "n_term_overhang_half1": self.alpha1.n_term_overhang if self.alpha1 is not None else "",
@@ -1397,14 +1909,18 @@ def _profile_gotoh(
     *,
     gap_ext: float = -1.0,
     end_gap: float = -0.5,
+    boundary_switch: float = -14.0,
     anchor_bonus: Optional[dict[tuple[int, int], float]] = None,
 ) -> tuple[float, str, str]:
     """Semi-global affine-gap (Gotoh) alignment against a multi-clade structural profile.
 
     Uses per-column log-odds match scores (*pssm*) and position-specific
     gap-open penalties (*go_del*, *go_ins*) lowered at the 6 conserved IMGT
-    G-DOMAIN loop hotspots, with light end-gap penalties and no direct
-    ``Ix <-> Iy`` zigzag transitions.
+    G-DOMAIN loop hotspots, with light end-gap penalties and no internal
+    ``Ix <-> Iy`` zigzag transitions. Leading/trailing simultaneous truncation
+    plus overhang is allowed at the alignment boundaries with a modest
+    ``boundary_switch`` penalty so truncated+tailed sequences do not fabricate
+    bogus internal indels.
     """
     m = len(pssm)
     n = len(qry)
@@ -1434,6 +1950,7 @@ def _profile_gotoh(
         iy_i, iy_p = iy[i], iy[i - 1]
         trm_i, trx_i, try_i = tr_m[i], tr_x[i], tr_y[i]
         is_last_ref = i == m
+        lead_ref_cost = end_gap * (i - 1) + boundary_switch
 
         for j in range(1, n + 1):
             qa = qry[j - 1]
@@ -1447,14 +1964,23 @@ def _profile_gotoh(
             v1 = ix_p[j - 1]
             v2 = iy_p[j - 1]
             if v0 >= v1 and v0 >= v2:
-                m_i[j] = v0 + sub
-                trm_i[j] = 0
+                best_prev = v0
+                best_tr = 0
             elif v1 >= v2:
-                m_i[j] = v1 + sub
-                trm_i[j] = 1
+                best_prev = v1
+                best_tr = 1
             else:
-                m_i[j] = v2 + sub
-                trm_i[j] = 2
+                best_prev = v2
+                best_tr = 2
+
+            if i > 1 and j > 1:
+                v3 = lead_ref_cost + end_gap * (j - 1)
+                if v3 > best_prev:
+                    best_prev = v3
+                    best_tr = 3
+
+            m_i[j] = best_prev + sub
+            trm_i[j] = best_tr
 
             go_x = end_gap if j == n else del_open_i
             ge_x = end_gap if j == n else gap_ext
@@ -1479,9 +2005,32 @@ def _profile_gotoh(
                 try_i[j] = 0
 
     score, state = max(((mat[m][n], 0), (ix[m][n], 1), (iy[m][n], 2)))
+    end_i, end_j = m, n
+    for i in range(1, m):
+        m_i = mat[i]
+        tail_ref_cost = end_gap * (m - i) + boundary_switch
+        for j in range(1, n):
+            cand = m_i[j] + tail_ref_cost + end_gap * (n - j)
+            if cand > score:
+                score = cand
+                state = 0
+                end_i = i
+                end_j = j
+
+    zero_match = end_gap * (m + n) + boundary_switch
+    if zero_match > score:
+        return zero_match, ref + ("-" * n), ("-" * m) + qry
+
     ar: list[str] = []
     aq: list[str] = []
-    i, j = m, n
+    for k in range(n - 1, end_j - 1, -1):
+        ar.append("-")
+        aq.append(qry[k])
+    for k in range(m - 1, end_i - 1, -1):
+        ar.append(ref[k])
+        aq.append("-")
+
+    i, j = end_i, end_j
     while i > 0 or j > 0:
         if state == 0:
             prev = tr_m[i][j]
@@ -1489,6 +2038,16 @@ def _profile_gotoh(
             aq.append(qry[j - 1])
             i -= 1
             j -= 1
+            if prev == 3:
+                while i > 0:
+                    ar.append(ref[i - 1])
+                    aq.append("-")
+                    i -= 1
+                while j > 0:
+                    ar.append("-")
+                    aq.append(qry[j - 1])
+                    j -= 1
+                break
         elif state == 1:
             prev = tr_x[i][j]
             ar.append(ref[i - 1])
@@ -1512,13 +2071,15 @@ def _semiglobal_gotoh(
     gap_open: float = -13.0,
     gap_ext: float = -1.0,
     end_gap: float = -0.5,
+    boundary_switch: float = -8.0,
     anchor_bonus: Optional[dict[tuple[int, int], float]] = None,
 ) -> tuple[float, str, str]:
     """Semi-global affine-gap (Gotoh) alignment with BLOSUM62 scoring.
 
     Uses light end-gap penalties on both leading and trailing overhangs/truncations
-    and disallows direct gap-to-gap (``Ix <-> Iy``) transitions to prevent
-    spurious zigzag indels.
+    and disallows direct internal gap-to-gap (``Ix <-> Iy``) transitions to prevent
+    spurious zigzag indels while allowing simultaneous boundary truncation + overhang
+    at cost ``boundary_switch``.
     """
     m = len(ref)
     n = len(qry)
@@ -1547,6 +2108,7 @@ def _semiglobal_gotoh(
         iy_i, iy_p = iy[i], iy[i - 1]
         trm_i, trx_i, try_i = tr_m[i], tr_x[i], tr_y[i]
         is_last_ref = i == m
+        lead_ref_cost = end_gap * (i - 1) + boundary_switch
 
         for j in range(1, n + 1):
             qa = qry[j - 1]
@@ -1560,14 +2122,23 @@ def _semiglobal_gotoh(
             v1 = ix_p[j - 1]
             v2 = iy_p[j - 1]
             if v0 >= v1 and v0 >= v2:
-                m_i[j] = v0 + sub
-                trm_i[j] = 0
+                best_prev = v0
+                best_tr = 0
             elif v1 >= v2:
-                m_i[j] = v1 + sub
-                trm_i[j] = 1
+                best_prev = v1
+                best_tr = 1
             else:
-                m_i[j] = v2 + sub
-                trm_i[j] = 2
+                best_prev = v2
+                best_tr = 2
+
+            if i > 1 and j > 1:
+                v3 = lead_ref_cost + end_gap * (j - 1)
+                if v3 > best_prev:
+                    best_prev = v3
+                    best_tr = 3
+
+            m_i[j] = best_prev + sub
+            trm_i[j] = best_tr
 
             go_x = end_gap if j == n else gap_open
             ge_x = end_gap if j == n else gap_ext
@@ -1592,9 +2163,32 @@ def _semiglobal_gotoh(
                 try_i[j] = 0
 
     score, state = max(((mat[m][n], 0), (ix[m][n], 1), (iy[m][n], 2)))
+    end_i, end_j = m, n
+    for i in range(1, m):
+        m_i = mat[i]
+        tail_ref_cost = end_gap * (m - i) + boundary_switch
+        for j in range(1, n):
+            cand = m_i[j] + tail_ref_cost + end_gap * (n - j)
+            if cand > score:
+                score = cand
+                state = 0
+                end_i = i
+                end_j = j
+
+    zero_match = end_gap * (m + n) + boundary_switch
+    if zero_match > score:
+        return zero_match, ref + ("-" * n), ("-" * m) + qry
+
     ar: list[str] = []
     aq: list[str] = []
-    i, j = m, n
+    for k in range(n - 1, end_j - 1, -1):
+        ar.append("-")
+        aq.append(qry[k])
+    for k in range(m - 1, end_i - 1, -1):
+        ar.append(ref[k])
+        aq.append("-")
+
+    i, j = end_i, end_j
     while i > 0 or j > 0:
         if state == 0:
             prev = tr_m[i][j]
@@ -1602,6 +2196,16 @@ def _semiglobal_gotoh(
             aq.append(qry[j - 1])
             i -= 1
             j -= 1
+            if prev == 3:
+                while i > 0:
+                    ar.append(ref[i - 1])
+                    aq.append("-")
+                    i -= 1
+                while j > 0:
+                    ar.append("-")
+                    aq.append(qry[j - 1])
+                    j -= 1
+                break
         elif state == 1:
             prev = tr_x[i][j]
             ar.append(ref[i - 1])
@@ -1694,25 +2298,32 @@ PAN_CLASS_EXTRA_SLOT_FLANKS: dict[str, dict[str, tuple[str, ...]]] = {
         "1.2": ("1",),
         "1.1": ("1",),
         "7A": ("7", "8"),
-        "92A": ("88",),
+        "51A": ("51", "52"),
+        "51B": ("51", "52"),
+        "51C": ("51", "52"),
+        "51D": ("51", "52"),
+        "51E": ("51", "52"),
     },
     "G-ALPHA": {
         "16": ("15", "20"),
         "17": ("15", "20"),
         "18": ("15", "20"),
         "19": ("15", "20"),
-        "19A": ("15", "20"),
-        "19B": ("15", "20"),
-        "19C": ("15", "20"),
-        "54C": ("54", "55"),
+        "51A": ("51", "52"),
+        "51B": ("51", "52"),
+        "51C": ("51", "52"),
+        "51D": ("51", "52"),
+        "51E": ("51", "52"),
         "57": ("56", "61"),
         "58": ("56", "61"),
         "59": ("56", "61"),
         "60": ("56", "61"),
-        "92A": ("88",),
     },
-    "G-ALPHA2": {},
+    "G-ALPHA2": {
+        "65A": ("65", "66"),
+    },
     "G-BETA": {
+        "65A": ("65", "66"),
         "89": ("88",),
         "90": ("88",),
         "91": ("88",),
@@ -1721,8 +2332,31 @@ PAN_CLASS_EXTRA_SLOT_FLANKS: dict[str, dict[str, tuple[str, ...]]] = {
 }
 
 
-#: Pan-class Half 1 (G-ALPHA1 / G-ALPHA) insertion hotspot schemas for the 202-slot
-#: shared pan-class IMGT frame. Every hotspot is strictly anchored at its exact
+_PAN_HALF1_BAT_LOOP_HOTSPOT = InsertionHotspot(
+    name="d_strand_3_10_hinge",
+    structural_element="HELIX",
+    anchor_imgt_pos="51",
+    right_flank_imgt_pos="52",
+    slots=("51A", "51B", "51C", "51D", "51E"),
+    fill_mode="left",
+    lineage=(
+        "Bat MHC-I alpha-1 3_10-loop insertions after W51 (MyotisLucifugus-B*67:01 MQQPW, PDB 8HSM; "
+        "Ptal-N*01:01 MDL, PDB 6J2D) and squamate/reptile Class I (Amblyrhynchus MTE)"
+    ),
+)
+
+_PAN_HALF1_N_HELIX_HINGE_HOTSPOT = InsertionHotspot(
+    name="n_helix_hinge",
+    structural_element="HELIX",
+    anchor_imgt_pos="54",
+    right_flank_imgt_pos="55",
+    slots=("54A",),
+    fill_mode="left",
+    lineage="Avian (Gaga-BF2*21:01 N) and vertebrate alpha-1 3_10-to-helix hinge insertion after IMGT 54",
+)
+
+#: Pan-class Half 1 (G-ALPHA1 / G-ALPHA) insertion hotspot schemas for the 193-slot
+#: peptide-presenting pan-class IMGT frame. Every hotspot is strictly anchored at its exact
 #: monotonic left-flanking IMGT column and uses uniform "left" fill across Class I and Class II.
 PAN_CLASS_HALF1_INSERTION_HOTSPOTS: dict[str, tuple[InsertionHotspot, ...]] = {
     "G-ALPHA1": (
@@ -1735,38 +2369,43 @@ PAN_CLASS_HALF1_INSERTION_HOTSPOTS: dict[str, tuple[InsertionHotspot, ...]] = {
             fill_mode="left",
             lineage="Non-mammalian Class I A-strand 1-aa bulge at IMGT 7A (shared pan-class slot with Class II G-ALPHA DQA1/H2-Aa)",
         ),
-        *G_ALPHA1_INSERTION_HOTSPOTS,
+        _PAN_HALF1_BAT_LOOP_HOTSPOT,
+        _PAN_HALF1_N_HELIX_HINGE_HOTSPOT,
     ),
     "G-ALPHA": (
         G_ALPHA_INSERTION_HOTSPOTS[0],  # 7A (a_strand_bulge)
-        InsertionHotspot(
-            name="ab_turn",
-            structural_element="AB-TURN",
-            anchor_imgt_pos="15",
-            right_flank_imgt_pos="20",
-            slots=("19A", "19B", "19C"),
-            fill_mode="left",
-            lineage="Class II G-ALPHA AB-turn insertions between IMGT 15 and 20 across the 16-19 structural deletion relative to Class I",
-        ),
-        G_ALPHA_INSERTION_HOTSPOTS[1],  # 40-41 (cd_turn)
-        InsertionHotspot(
-            name="n_helix_hinge",
-            structural_element="HELIX",
-            anchor_imgt_pos="54",
-            right_flank_imgt_pos="55",
-            slots=("54A", "54B", "54C"),
-            fill_mode="left",
-            lineage=(
-                "Class II G-ALPHA N-helix hinge insertions (up to 3 aa in teleost DAA, plus HLA-DQA/DOA/DMA) sharing pan-class 54A-54C with Class I"
-            ),
-        ),
+        G_ALPHA_INSERTION_HOTSPOTS[1],  # 40-41 (cd_turn, reusing canonical Class I HALF1:40-41)
+        _PAN_HALF1_BAT_LOOP_HOTSPOT,
+        _PAN_HALF1_N_HELIX_HINGE_HOTSPOT,
     ),
 }
 
-#: Pan-class Half 2 (G-ALPHA2 / G-BETA) insertion hotspot schemas for the 202-slot frame.
+_PAN_HALF2_DLA_HOTSPOT = InsertionHotspot(
+    name="helix_mid_c",
+    structural_element="HELIX",
+    anchor_imgt_pos="65",
+    right_flank_imgt_pos="66",
+    slots=("65A",),
+    fill_mode="left",
+    lineage="Canine DLA-88*508:01 alpha-2 helix L155 insertion (PDB 5F1I) after IMGT 65",
+)
+
+#: Pan-class Half 2 (G-ALPHA2 / G-BETA) insertion hotspot schemas for the 193-slot
+#: peptide-presenting pan-class IMGT frame.
 PAN_CLASS_HALF2_INSERTION_HOTSPOTS: dict[str, tuple[InsertionHotspot, ...]] = {
-    "G-ALPHA2": G_ALPHA2_INSERTION_HOTSPOTS,
-    "G-BETA": G_BETA_INSERTION_HOTSPOTS,
+    "G-ALPHA2": (
+        InsertionHotspot(
+            name="helix_kink",
+            structural_element="HELIX",
+            anchor_imgt_pos="61A",
+            right_flank_imgt_pos="62",
+            slots=("61B",),
+            fill_mode="left",
+            lineage="Avian and non-mammal Class I G-ALPHA2 helix-kink 1-aa insertion aligned onto shared Class II G-BETA slot 61B",
+        ),
+        _PAN_HALF2_DLA_HOTSPOT,
+    ),
+    "G-BETA": (_PAN_HALF2_DLA_HOTSPOT,),
 }
 
 
@@ -1774,9 +2413,10 @@ def validate_imgt_frame_schemas() -> None:
     """Validate structural integrity of all native and pan-class IMGT frame & hotspot schemas.
 
     Raises :class:`ValueError` if any hotspot slot is missing or non-contiguous,
-    sits out of monotonic order relative to its anchor/flank columns, omits a
-    native hotspot from its pan-class table, uses an invalid fill mode, or lacks
-    documented biological lineage.
+    sits out of monotonic order relative to its anchor/flank columns, uses an
+    invalid fill mode, lacks documented biological lineage, or if
+    :data:`IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS` violates its ordered subset /
+    pseudosequence superset invariants.
     """
     canonical_positions_by_domain: dict[str, frozenset[str]] = {
         "G-ALPHA1": frozenset(G_ALPHA1_POSITIONS),
@@ -1847,11 +2487,6 @@ def validate_imgt_frame_schemas() -> None:
         _check_table("native", dom, slots, hotspots)
     for dom, (slots, hotspots) in pan_tables.items():
         _check_table("pan_class", dom, slots, hotspots)
-        native_anchors = {hs.anchor_imgt_pos for hs in native_tables[dom][1]}
-        pan_anchors = {hs.anchor_imgt_pos for hs in hotspots}
-        missing_in_pan = native_anchors - pan_anchors
-        if missing_in_pan:
-            raise ValueError(f"pan_class ({dom}): omits native hotspot anchors {sorted(missing_in_pan)} (would double-count overflow)")
         pan_slot_set = set(slots)
         for extra_slot, flanks in PAN_CLASS_EXTRA_SLOT_FLANKS[dom].items():
             if extra_slot not in pan_slot_set:
@@ -1859,6 +2494,21 @@ def validate_imgt_frame_schemas() -> None:
             for flank in flanks:
                 if flank not in canonical_positions_by_domain[dom]:
                     raise ValueError(f"PAN_CLASS_EXTRA_SLOT_FLANKS[{dom!r}][{extra_slot!r}] references non-canonical flank {flank!r}")
+
+    bg_indices = pan_class_slot_indices(IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS)
+    if list(bg_indices) != sorted(bg_indices) or len(set(bg_indices)) != len(bg_indices):
+        raise ValueError("IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS must be strictly ordered without duplicates")
+    bg_set = frozenset(IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS)
+    for name, subset in (
+        ("NetMHCpan-34", IMGT_PAN_CLASS_NETMHCPAN_SLOTS),
+        ("MHCflurry-37 groove", IMGT_PAN_CLASS_MHCFLURRY_37_GROOVE_SLOTS),
+        ("MHCflurry-39", IMGT_PAN_CLASS_MHCFLURRY_39_SLOTS),
+        ("NetMHCIIpan-34", IMGT_PAN_CLASS_NETMHCIIPAN_SLOTS),
+        ("pocket-46", IMGT_PAN_CLASS_POCKET_SLOTS),
+    ):
+        missing = set(subset) - bg_set
+        if missing:
+            raise ValueError(f"IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS omits {name} slots: {sorted(missing)}")
 
 
 validate_imgt_frame_schemas()
@@ -2304,7 +2954,7 @@ def map_groove_positions(
     Returns a :class:`GrooveAlignment` with per-position mature and IMGT
     residue mappings, structured indels, lossless ``residues`` / ``a3m_seq``,
     class-specific ``fixed_seq`` (198 for Class I, 185 for Class II), and
-    unified 202-slot ``pan_class_fixed_seq``.
+    unified 193-slot peptide-presenting ``pan_class_fixed_seq``.
     """
     cls = str(mhc_class or "I").strip().upper()
     if cls == "AUTO":
@@ -2319,8 +2969,10 @@ def map_groove_positions(
         d1, d2 = "G-ALPHA1", "G-ALPHA2"
     else:
         raise ValueError(f"Unsupported mhc_class: {mhc_class!r} (expected 'I', 'II', or 'auto')")
-    a1 = align_domain_to_imgt(groove1, domain=d1, use_fast_path=use_fast_path) if groove1 else None
-    a2 = align_domain_to_imgt(groove2, domain=d2, use_fast_path=use_fast_path) if groove2 else None
+    has_g1 = any(ch.isalpha() for ch in str(groove1 or ""))
+    has_g2 = any(ch.isalpha() for ch in str(groove2 or ""))
+    a1 = align_domain_to_imgt(groove1, domain=d1, use_fast_path=use_fast_path) if has_g1 else None
+    a2 = align_domain_to_imgt(groove2, domain=d2, use_fast_path=use_fast_path) if has_g2 else None
     return GrooveAlignment(alpha1=a1, alpha2=a2, mhc_class=cls)
 
 

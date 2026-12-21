@@ -1291,6 +1291,55 @@ class AlleleCatalog:
                 return hit
         return None
 
+    @classmethod
+    def parse_pair_query(
+        cls,
+        raw: str,
+    ) -> tuple[str, str, tuple[object, ...], tuple[object, ...]] | None:
+        """Parse a Class II pair query (with optional inline or bare trailing mutations).
+
+        Returns ``(alpha_query, beta_query, alpha_mutations, beta_mutations)`` when
+        *raw* represents an explicit Class II pair (e.g. ``"HLA-DQA1*01:02/DQB1*06:02"``,
+        ``"Mamu-DRA*01:01/DRB1*01:01 C30S"``, ``"H2-IAb C30S"``), or ``None`` if
+        *raw* is a single-allele query.
+        """
+        import mhcgnomes
+
+        token = str(raw or "").strip()
+        if not token:
+            return None
+
+        parsed = mhcgnomes.parse(token, raise_on_error=False)
+        if not isinstance(parsed, mhcgnomes.Pair) and " " in token and not token.casefold().endswith("mutant"):
+            parts = token.split()
+            if len(parts) >= 2 and _INLINE_MUTATION_TOKEN_RE.match(parts[-1]):
+                parsed_mut = mhcgnomes.parse(f"{token} mutant", raise_on_error=False)
+                if isinstance(parsed_mut, mhcgnomes.Pair):
+                    parsed = parsed_mut
+
+        if isinstance(parsed, mhcgnomes.Pair) and parsed.alpha is not None and parsed.beta is not None:
+            alpha_muts = tuple(getattr(parsed.alpha, "mutations", ()) or ())
+            beta_muts = tuple(getattr(parsed.beta, "mutations", ()) or ())
+            alpha_obj = parsed.alpha.copy(mutations=()) if alpha_muts and hasattr(parsed.alpha, "copy") else parsed.alpha
+            beta_obj = parsed.beta.copy(mutations=()) if beta_muts and hasattr(parsed.beta, "copy") else parsed.beta
+            return str(alpha_obj.to_string()), str(beta_obj.to_string()), alpha_muts, beta_muts
+
+        if "/" in token:
+            left, right = [p.strip() for p in token.split("/", 1)]
+            if left and right:
+                alpha_query, alpha_muts = cls._split_inline_mutations(left)
+                right_head = right.split()[0]
+                # Preserve left chain's species prefix if right chain omitted it (e.g. "BoLA-DRA/DRB3 C15S").
+                if "-" not in right_head and "-" in left.split()[0]:
+                    left_prefix = left.split()[0].split("-", 1)[0]
+                    right_with_prefix = f"{left_prefix}-{right}"
+                    beta_query, beta_muts = cls._split_inline_mutations(right_with_prefix)
+                else:
+                    beta_query, beta_muts = cls._split_inline_mutations(right)
+                return alpha_query, beta_query, alpha_muts, beta_muts
+
+        return None
+
     def resolve_pair(
         self,
         alpha_or_pair: str,
@@ -1309,8 +1358,6 @@ class AlleleCatalog:
           (e.g. ``"Gaga-BLB1*02:01"`` -> ``Gaga-BLA``) — when
           ``allow_default_dra=True``.
         """
-        import mhcgnomes
-
         alpha_query: str | None = None
         beta_query: str | None = None
         alpha_muts: tuple[object, ...] = ()
@@ -1323,19 +1370,9 @@ class AlleleCatalog:
             raw = str(alpha_or_pair or "").strip()
             if not raw:
                 raise KeyError("Empty pair query")
-            parsed = mhcgnomes.parse(raw, raise_on_error=False)
-            if isinstance(parsed, mhcgnomes.Pair) and parsed.alpha is not None and parsed.beta is not None:
-                alpha_muts = tuple(getattr(parsed.alpha, "mutations", ()) or ())
-                beta_muts = tuple(getattr(parsed.beta, "mutations", ()) or ())
-                alpha_obj = parsed.alpha.copy(mutations=()) if alpha_muts and hasattr(parsed.alpha, "copy") else parsed.alpha
-                beta_obj = parsed.beta.copy(mutations=()) if beta_muts and hasattr(parsed.beta, "copy") else parsed.beta
-                alpha_query = alpha_obj.to_string()
-                beta_query = beta_obj.to_string()
-            elif "/" in raw:
-                parts = [p.strip() for p in raw.split("/", 1)]
-                if len(parts) == 2 and parts[0] and parts[1]:
-                    alpha_query, alpha_muts = self._split_inline_mutations(parts[0])
-                    beta_query, beta_muts = self._split_inline_mutations(parts[1])
+            parsed_pair = self.parse_pair_query(raw)
+            if parsed_pair is not None:
+                alpha_query, beta_query, alpha_muts, beta_muts = parsed_pair
             if alpha_query is None:
                 # Single-allele query: allow default monomorphic alpha pairing
                 # for mammalian DRB -> DRA and avian BLB -> BLA beta chains,
@@ -1391,9 +1428,7 @@ class AlleleCatalog:
         *,
         allow_default_dra: bool = True,
     ) -> GrooveAlignment:
-        """Align a Class I allele or Class II pair onto the unified 202-slot pan-class IMGT frame."""
-        import mhcgnomes
-
+        """Align a Class I allele or Class II pair onto the unified 193-slot peptide-presenting pan-class IMGT frame."""
         from .imgt import align_groove_to_imgt
 
         if beta is not None:
@@ -1404,8 +1439,7 @@ class AlleleCatalog:
         if not raw:
             raise KeyError("Empty allele query")
 
-        parsed = mhcgnomes.parse(raw, raise_on_error=False)
-        if isinstance(parsed, mhcgnomes.Pair) or "/" in raw:
+        if self.parse_pair_query(raw) is not None:
             alpha_entry, beta_entry = self.resolve_pair(raw, allow_default_dra=allow_default_dra)
             return align_groove_to_imgt(alpha_entry.groove1, beta_entry.groove2, mhc_class="II")
 
@@ -1438,7 +1472,7 @@ class AlleleCatalog:
         *,
         allow_default_dra: bool = True,
     ) -> dict[str, Any]:
-        """Return predictor-ready 202-slot pan-class IMGT & 46-slot pocket features for an allele or Class II pair."""
+        """Return predictor-ready 193-slot full-groove & 97-slot binding-groove pan-class IMGT features."""
         return self.align_pan_class(allele, beta, allow_default_dra=allow_default_dra).to_pan_class_features()
 
     def _get_stalk_consensus_index(
@@ -1537,9 +1571,9 @@ class AlleleCatalog:
         b2m_species: str | None = None,
         allow_b2m_genus_fallback: bool = True,
     ) -> EctodomainAlignment:
-        """Resolve and align all four MHC ectodomain domains onto the 402-slot pan-class IMGT frame.
+        """Resolve and align all four MHC ectodomain domains onto the 393-slot pan-class IMGT frame.
 
-        Combines the 202-slot pan-class IMGT G-DOMAIN groove alignment
+        Combines the 193-slot peptide-presenting pan-class IMGT G-DOMAIN groove alignment
         (``HALF1`` + ``HALF2``) with the 200-slot pan-class IMGT C-DOMAIN stalk
         alignment (``B2M_ALPHA2`` aligning B2M <-> MHC-II alpha2, and
         ``ALPHA3_BETA2`` aligning MHC-I alpha3 <-> MHC-II beta2).
@@ -1572,7 +1606,7 @@ class AlleleCatalog:
         b2m_species: str | None = None,
         allow_b2m_genus_fallback: bool = True,
     ) -> dict[str, Any]:
-        """Return predictor-ready 402-slot pan-class IMGT ectodomain features."""
+        """Return predictor-ready 393-slot pan-class IMGT ectodomain features."""
         return self.align_ectodomain(
             allele,
             beta,
@@ -1606,18 +1640,26 @@ class AlleleCatalog:
 
         Parameters
         ----------
-        mode : {"chain", "ectodomain"}, optional
+        mode : {"chain", "groove", "ectodomain"}, optional
             - ``"chain"`` (default): aligns each matching :class:`CatalogEntry`
               individually onto the unified pan-class slots
-              (``groove1_aligned`` [100], ``groove2_aligned`` [102],
+              (``groove1_aligned`` [99], ``groove2_aligned`` [94],
               ``b2m_alpha2_aligned`` [100], ``alpha3_beta2_aligned`` [100]).
               Pass ``include_b2m=True`` to append curated vertebrate B2M chains
               on the same ``b2m_alpha2_aligned`` frame alongside Class II α2.
+            - ``"groove"``: aligns every matching binding-groove complex
+              (Class I heavy chains, monomorphic-alpha Class II beta chains
+              such as ``DRB``/``BLB`` paired with canonical ``DRA``/``BLA``,
+              cognate Class II pairs, plus explicit ``class_ii_pairs``) onto
+              both the 193-slot full peptide-presenting ``groove_aligned`` frame
+              (99 ``HALF1`` + 94 ``HALF2``) and the compact 97-slot
+              ``binding_groove_aligned`` projection (50 ``HALF1`` + 47 ``HALF2``)
+              without requiring B2M or Ig stalks.
             - ``"ectodomain"``: resolves and aligns every matching 4-domain
               complex (Class I heavy chains paired with species B2M, monomorphic-
               alpha Class II beta chains such as ``DRB``/``BLB`` paired with
               canonical ``DRA``/``BLA``, plus any explicit ``class_ii_pairs``)
-              onto the full 402-slot ``ectodomain_aligned`` frame.
+              onto the full 393-slot ``ectodomain_aligned`` frame.
         include_b2m : bool, optional
             In ``mode="chain"``, append curated vertebrate B2M chains matching
             the active ``species`` / ``species_category`` / ``mhc_class`` /
@@ -1635,18 +1677,22 @@ class AlleleCatalog:
             Additional explicit Class II alpha/beta pairs (e.g.
             ``["HLA-DQA1*01:02/DQB1*06:02"]`` or
             ``[("HLA-DQA1*01:02", "HLA-DQB1*06:02")]``) to include in
-            ``mode="ectodomain"``.
+            ``mode="groove"`` or ``mode="ectodomain"``.
         """
         mode_norm = str(mode or "chain").strip().lower()
-        if mode_norm not in ("chain", "ectodomain"):
-            raise ValueError(f"Unsupported mode={mode!r}. Expected 'chain' or 'ectodomain'.")
+        if mode_norm not in ("chain", "groove", "ectodomain"):
+            raise ValueError(f"Unsupported mode={mode!r}. Expected 'chain', 'groove', or 'ectodomain'.")
 
         from .imgt import (
+            IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS,
             IMGT_PAN_CLASS_HALF1_SLOTS,
             IMGT_PAN_CLASS_HALF2_SLOTS,
             align_domain_to_imgt,
+            pan_class_slot_indices,
         )
         from .imgt_c_domain import IMGT_C_DOMAIN_SLOTS, align_c_domain_to_imgt
+
+        binding_groove_indices = pan_class_slot_indices(IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS)
 
         groove_cache: dict[tuple[str, str], str] = {}
         c_cache: dict[tuple[str, str], str] = {}
@@ -1785,10 +1831,94 @@ class AlleleCatalog:
                         }
             return
 
-        # mode == "ectodomain"
+        # mode in ("groove", "ectodomain")
         missing_g1 = "X" * len(IMGT_PAN_CLASS_HALF1_SLOTS)
         missing_g2 = "X" * len(IMGT_PAN_CLASS_HALF2_SLOTS)
         missing_c = "X" * len(IMGT_C_DOMAIN_SLOTS)
+
+        if mode_norm == "groove":
+
+            def _groove_row_c1(entry: CatalogEntry) -> dict[str, Any]:
+                g1_aln = _align_g(entry.groove1, "G-ALPHA1")
+                g2_aln = _align_g(entry.groove2, "G-ALPHA2")
+                groove_aln = (g1_aln or missing_g1) + (g2_aln or missing_g2)
+                return {
+                    "allele": entry.allele,
+                    "mhc_class": "I",
+                    "species": entry.species,
+                    "species_category": entry.species_category,
+                    "groove_status": entry.groove_status,
+                    "groove1_aligned": g1_aln,
+                    "groove2_aligned": g2_aln,
+                    "groove_aligned": groove_aln,
+                    "binding_groove_aligned": "".join(groove_aln[i] for i in binding_groove_indices),
+                }
+
+            def _groove_row_c2(alpha_entry: CatalogEntry, beta_entry: CatalogEntry) -> dict[str, Any]:
+                g1_aln = _align_g(alpha_entry.groove1, "G-ALPHA")
+                g2_aln = _align_g(beta_entry.groove2, "G-BETA")
+                groove_aln = (g1_aln or missing_g1) + (g2_aln or missing_g2)
+                status = (
+                    "ok"
+                    if alpha_entry.groove_status == "ok" and beta_entry.groove_status == "ok"
+                    else f"{alpha_entry.groove_status}/{beta_entry.groove_status}"
+                )
+                return {
+                    "allele": f"{alpha_entry.allele}/{beta_entry.allele}",
+                    "mhc_class": "II",
+                    "species": beta_entry.species or alpha_entry.species,
+                    "species_category": beta_entry.species_category or alpha_entry.species_category,
+                    "groove_status": status,
+                    "groove1_aligned": g1_aln,
+                    "groove2_aligned": g2_aln,
+                    "groove_aligned": groove_aln,
+                    "binding_groove_aligned": "".join(groove_aln[i] for i in binding_groove_indices),
+                }
+
+            seen_grooves: set[str] = set()
+            for entry in matched:
+                cls = entry.mhc_class.strip().upper()
+                ch = entry.chain.strip().lower()
+                gene_up = entry.gene.strip().upper()
+                if ch == "b2m" or gene_up in ("B2M", "BETA-2-MICROGLOBULIN"):
+                    continue
+                if cls == "I" and (entry.groove1 or entry.groove2):
+                    if entry.allele in seen_grooves:
+                        continue
+                    seen_grooves.add(entry.allele)
+                    yield _groove_row_c1(entry)
+                elif cls == "II" and ch in ("alpha", "beta"):
+                    has_groove = bool(entry.groove1) if ch == "alpha" else bool(entry.groove2)
+                    if not has_groove:
+                        continue
+                    cognate = self._find_cognate_class_ii_partner(entry)
+                    if cognate is not None:
+                        a_entry, b_entry = (entry, cognate) if ch == "alpha" else (cognate, entry)
+                    elif ch == "beta" and self._default_monomorphic_alpha_gene(entry) is not None:
+                        default_alpha = self._find_default_monomorphic_alpha(entry)
+                        if default_alpha is None:
+                            continue
+                        a_entry, b_entry = default_alpha, entry
+                    else:
+                        continue
+                    pair_key = f"{a_entry.allele}/{b_entry.allele}"
+                    if pair_key in seen_grooves:
+                        continue
+                    seen_grooves.add(pair_key)
+                    yield _groove_row_c2(a_entry, b_entry)
+
+            for pair_spec in class_ii_pairs:
+                if isinstance(pair_spec, str):
+                    a_entry, b_entry = self.resolve_pair(pair_spec)
+                else:
+                    alpha_name, beta_name = pair_spec
+                    a_entry, b_entry = self.resolve_pair(alpha_name, beta_name)
+                pair_key = f"{a_entry.allele}/{b_entry.allele}"
+                if pair_key in seen_grooves:
+                    continue
+                seen_grooves.add(pair_key)
+                yield _groove_row_c2(a_entry, b_entry)
+            return
 
         def _ectodomain_row(rec: EctodomainRecord) -> dict[str, Any]:
             if rec.mhc_class == "I":
@@ -1818,6 +1948,7 @@ class AlleleCatalog:
                 "b2m_alpha2_aligned": b2m_a2_aln,
                 "alpha3_beta2_aligned": a3_b2_aln,
                 "groove_aligned": groove_aln,
+                "binding_groove_aligned": "".join(groove_aln[i] for i in binding_groove_indices),
                 "stalk_aligned": stalk_aln,
                 "ectodomain_aligned": groove_aln + stalk_aln,
             }
@@ -1831,7 +1962,12 @@ class AlleleCatalog:
                 continue
             if cls == "I" and (entry.groove1 or entry.groove2):
                 query = entry.allele
-            elif cls == "II" and ch == "alpha" and entry.groove1 and self._find_cognate_class_ii_partner(entry) is not None:
+            elif (
+                cls == "II"
+                and ch in ("alpha", "beta")
+                and (entry.groove1 if ch == "alpha" else entry.groove2)
+                and self._find_cognate_class_ii_partner(entry) is not None
+            ):
                 query = entry.allele
             elif cls == "II" and ch == "beta" and entry.groove2 and self._default_monomorphic_alpha_gene(entry) is not None:
                 if self._find_default_monomorphic_alpha(entry) is None:
@@ -1894,7 +2030,9 @@ class AlleleCatalog:
         Wraps :meth:`iter_aligned`. Use ``mode="chain"`` (default) for every
         catalog row (optionally with ``include_b2m=True`` to place all 288
         curated B2Ms on the same ``b2m_alpha2_aligned`` column as Class II α2),
-        or ``mode="ectodomain"`` for full 402-slot 4-domain complexes.
+        ``mode="groove"`` for paired 193-slot full / 97-slot compact binding grooves
+        across Class I and Class II, or ``mode="ectodomain"`` for full 393-slot
+        4-domain complexes.
         """
         import pandas as pd
 

@@ -26,9 +26,9 @@ and coreceptor-docking homology rather than chain order:
   docking patch on the CD-strand (``45.1-45.6``), D-strand (``77-83``), and
   E-strand (``87-95``).
 
-Combining the 202-slot pan-class groove frame (:data:`~mhcseqs.imgt.IMGT_PAN_CLASS_GROOVE_SLOTS`)
+Combining the 193-slot peptide-presenting pan-class groove frame (:data:`~mhcseqs.imgt.IMGT_PAN_CLASS_GROOVE_SLOTS`)
 with the 200-slot pan-class stalk frame (:data:`IMGT_PAN_CLASS_STALK_SLOTS`) yields a
-unified 402-slot 4-domain MHC ectodomain frame (:data:`IMGT_PAN_CLASS_ECTODOMAIN_SLOTS`).
+unified 393-slot 4-domain MHC ectodomain frame (:data:`IMGT_PAN_CLASS_ECTODOMAIN_SLOTS`).
 """
 
 from __future__ import annotations
@@ -57,7 +57,7 @@ C_DOMAIN_STRUCTURAL_ELEMENTS: dict[str, tuple[str, ...]] = {
     "A-STRAND": ("1.2", "1.1") + tuple(str(i) for i in range(1, 16)),
     "AB-TURN": ("15.1", "15.2", "15.3"),
     "B-STRAND": tuple(str(i) for i in range(16, 27)),
-    "BC-LOOP": ("27", "28", "29", "30", "31", "34", "35", "36", "37", "38"),
+    "BC-LOOP": ("27", "28", "29", "30", "31", "32", "33", "34", "35", "36", "37", "38"),
     "C-STRAND": tuple(str(i) for i in range(39, 46)),
     "CD-STRAND": ("45.1", "45.2", "45.3", "45.4", "45.5", "45.6", "45.7"),
     "D-STRAND": tuple(str(i) for i in range(77, 85)),
@@ -111,8 +111,8 @@ IMGT_PAN_CLASS_ALPHA3_BETA2_SLOTS: tuple[tuple[str, str], ...] = tuple(("ALPHA3_
 #: Unified 200-slot pan-class stalk frame: 100 ``B2M_ALPHA2`` + 100 ``ALPHA3_BETA2``.
 IMGT_PAN_CLASS_STALK_SLOTS: tuple[tuple[str, str], ...] = IMGT_PAN_CLASS_B2M_ALPHA2_SLOTS + IMGT_PAN_CLASS_ALPHA3_BETA2_SLOTS
 
-#: Unified 402-slot 4-domain pan-class MHC ectodomain frame:
-#: 202 groove (``HALF1`` + ``HALF2``) + 200 stalk (``B2M_ALPHA2`` + ``ALPHA3_BETA2``).
+#: Unified 393-slot 4-domain pan-class MHC ectodomain frame:
+#: 193 groove (``HALF1`` + ``HALF2``) + 200 stalk (``B2M_ALPHA2`` + ``ALPHA3_BETA2``).
 IMGT_PAN_CLASS_ECTODOMAIN_SLOTS: tuple[tuple[str, str], ...] = IMGT_PAN_CLASS_GROOVE_SLOTS + IMGT_PAN_CLASS_STALK_SLOTS
 
 #: Atomic contact positions (<4.5 A) between HLA-A*02:01 alpha-3 and CD8aa (PDB 1AKJ).
@@ -212,6 +212,10 @@ def c_domain_structural_element(imgt_pos: str) -> str:
     pos = str(imgt_pos).strip()
     if pos in _POS_TO_ELEMENT:
         return _POS_TO_ELEMENT[pos]
+    if "." in pos:
+        parent = pos.rsplit(".", 1)[0]
+        if parent in _POS_TO_ELEMENT:
+            return _POS_TO_ELEMENT[parent]
     base = pos.split(".", 1)[0].rstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
     if base in _POS_TO_ELEMENT:
         return _POS_TO_ELEMENT[base]
@@ -337,9 +341,7 @@ class CDomainAlignment:
         out: list[str] = []
         for pos in positions:
             tok = self.fixed_slot_to_aa.get(pos)
-            if tok is None:
-                out.append(deleted)
-            elif tok == "X":
+            if tok is None or tok == "X":
                 out.append(missing)
             elif tok == "-":
                 out.append(deleted)
@@ -471,12 +473,12 @@ class StalkAlignment:
 
 @dataclass(frozen=True)
 class EctodomainAlignment:
-    """Unified 402-slot 4-domain pan-class IMGT alignment (202 groove + 200 stalk).
+    """Unified 393-slot 4-domain pan-class IMGT alignment (193 groove + 200 stalk).
 
     Aligns all four ectodomain segments across MHC Class I and Class II:
 
-    - ``HALF1`` (100 slots): Class I ``G-ALPHA1`` <-> Class II ``G-ALPHA``
-    - ``HALF2`` (102 slots): Class I ``G-ALPHA2`` <-> Class II ``G-BETA``
+    - ``HALF1`` (99 slots): Class I ``G-ALPHA1`` <-> Class II ``G-ALPHA``
+    - ``HALF2`` (94 slots): Class I ``G-ALPHA2`` <-> Class II ``G-BETA``
     - ``B2M_ALPHA2`` (100 slots): Class I ``B2M`` <-> Class II ``C-ALPHA2``
     - ``ALPHA3_BETA2`` (100 slots): Class I ``C-ALPHA3`` <-> Class II ``C-BETA2``
     """
@@ -488,17 +490,17 @@ class EctodomainAlignment:
 
     @property
     def pan_class_fixed_slots(self) -> tuple[tuple[str, str], ...]:
-        """Ordered 402-slot coordinates for :attr:`pan_class_fixed_seq`."""
+        """Ordered 393-slot coordinates for :attr:`pan_class_fixed_seq`."""
         return IMGT_PAN_CLASS_ECTODOMAIN_SLOTS
 
     @property
     def pan_class_fixed_seq(self) -> str:
-        """402-char pan-class ectodomain string (202 groove + 200 stalk)."""
+        """393-char pan-class ectodomain string (193 groove + 200 stalk)."""
         return self.groove.pan_class_fixed_seq + self.stalk.pan_class_fixed_seq
 
     @property
     def pan_class_insertion_counts(self) -> tuple[int, ...]:
-        """402-int tuple of overflow insertion counts across all four ectodomain halves."""
+        """393-int tuple of overflow insertion counts across all four ectodomain halves."""
         return self.groove.pan_class_insertion_counts + self.stalk.pan_class_insertion_counts
 
     def to_pan_class_features(self) -> dict[str, Any]:
@@ -510,6 +512,8 @@ class EctodomainAlignment:
             "slots": IMGT_PAN_CLASS_ECTODOMAIN_SLOTS,
             "seq": self.pan_class_fixed_seq,
             "groove_seq": g_feats["seq"],
+            "binding_groove_slots": g_feats["binding_groove_slots"],
+            "binding_groove_seq": g_feats["binding_groove_seq"],
             "stalk_seq": s_feats["seq"],
             "b2m_alpha2_seq": s_feats["b2m_alpha2_seq"],
             "alpha3_beta2_seq": s_feats["alpha3_beta2_seq"],
@@ -777,22 +781,13 @@ def align_c_domain_to_imgt(seq: str, domain: str) -> CDomainAlignment:
 
     # Project onto the unified 100-slot IMGT_C_DOMAIN_SLOTS frame:
     #   - observed amino acid (in FIXED_FRAME_ALPHABET) -> aa
-    #   - structural gap (position absent from this domain's canonical profile OR internal deletion) -> '-'
+    #   - structural gap (position absent from this domain's canonical profile AND inside observed bounds,
+    #     or internal deletion) -> '-'
     #   - terminal truncation (before first occupied reference pos or after last occupied reference pos) -> 'X'
     first_slot_idx = _SLOT_ORDER[positions[first_non_gap_ri]] if first_non_gap_ri < len(positions) else len(IMGT_C_DOMAIN_SLOTS)
     last_slot_idx = _SLOT_ORDER[positions[last_non_gap_ri]] if last_non_gap_ri >= 0 else -1
+    domain_first_slot_idx = _SLOT_ORDER[positions[0]]
     domain_pos_set = set(positions)
-
-    # Map N/C overhangs into unoccupied flanking canonical slots when structurally appropriate
-    # (e.g. a C-ALPHA3 sequence starting at D183 or a C-ALPHA2 with an extra N-terminal residue at 1.2)
-    extra_slot_aa: dict[str, str] = {}
-    if n_overhang_chars:
-        unfilled_n = [s for s in IMGT_C_DOMAIN_SLOTS[:first_slot_idx] if s not in domain_pos_set]
-        if unfilled_n:
-            take = min(len(unfilled_n), len(n_overhang_chars))
-            for s, ch in zip(unfilled_n[-take:], n_overhang_chars[-take:]):
-                extra_slot_aa[s] = ch if ch in FIXED_FRAME_ALPHABET else "X"
-                first_slot_idx = min(first_slot_idx, _SLOT_ORDER[s])
 
     fixed_slot_to_aa: dict[str, str] = {}
     fixed_chars: list[str] = []
@@ -803,11 +798,18 @@ def align_c_domain_to_imgt(seq: str, domain: str) -> CDomainAlignment:
         if pos in imgt_to_aa:
             aa = imgt_to_aa[pos]
             tok = aa if aa in FIXED_FRAME_ALPHABET else "X"
-        elif pos in extra_slot_aa:
-            tok = extra_slot_aa[pos]
         elif pos not in domain_pos_set:
-            # Structural class/domain gap (e.g. AB-turn 15-16 in C-ALPHA3, CD-loop 45.5 in B2M, 1.2 in non-B2M)
-            tok = "-"
+            if slot_idx < domain_first_slot_idx:
+                # Leading class-defining absence (1.2/1.1 in C-ALPHA3, 1.2 in C-ALPHA2/C-BETA2):
+                # emit '-' when N-terminus is intact or only 1-aa linker-trimmed (e.g. C-ALPHA3 starting at IMGT 2),
+                # and 'X' when deeply N-terminally truncated.
+                tok = "-" if first_slot_idx <= domain_first_slot_idx + 1 else "X"
+            elif first_slot_idx < slot_idx < last_slot_idx:
+                # Internal structural gap (AB-turn 15-16 in C-ALPHA3, CD-loop 45.5 in B2M) flanked by observed data
+                tok = "-"
+            else:
+                # Unsequenced truncated terminus (missing data, distinct from structural gap '-')
+                tok = "X"
         elif slot_idx < first_slot_idx or slot_idx > last_slot_idx:
             # Terminal truncation (missing data, distinct from structural gap '-')
             tok = "X"
@@ -871,6 +873,15 @@ def align_stalk_to_imgt(
     a2_seq = alpha2
     b2_seq = beta2
 
+    has_c1_kw = b2m_seq is not None or a3_seq is not None
+    has_c2_kw = a2_seq is not None or b2_seq is not None
+    if has_c1_kw and has_c2_kw:
+        raise ValueError("Cannot mix Class I stalk keywords (b2m/alpha3) with Class II stalk keywords (alpha2/beta2).")
+    if resolved_class == "I" and has_c2_kw:
+        raise ValueError("Class II stalk keywords (alpha2/beta2) are incompatible with mhc_class='I'.")
+    if resolved_class == "II" and has_c1_kw:
+        raise ValueError("Class I stalk keywords (b2m/alpha3) are incompatible with mhc_class='II'.")
+
     if isinstance(stalk1_or_record, EctodomainRecord):
         raw_class = resolved_class or stalk1_or_record.mhc_class
         resolved_class = str(raw_class or "").strip().upper() or None
@@ -885,12 +896,14 @@ def align_stalk_to_imgt(
     elif isinstance(stalk1_or_record, Mapping):
         raw_class = resolved_class or str(stalk1_or_record.get("mhc_class") or "")
         resolved_class = raw_class.strip().upper() or None
+        if resolved_class not in ("I", "II"):
+            raise ValueError("mhc_class ('I' or 'II') is required in the mapping or keyword argument for align_stalk_to_imgt.")
         s1 = str(stalk1_or_record.get("stalk1") or "")
         s2 = str(stalk1_or_record.get("stalk2") or "")
         if resolved_class == "I":
             a3_seq = a3_seq if a3_seq is not None else s1
             b2m_seq = b2m_seq if b2m_seq is not None else s2
-        elif resolved_class == "II":
+        else:
             a2_seq = a2_seq if a2_seq is not None else s1
             b2_seq = b2_seq if b2_seq is not None else s2
     elif stalk1_or_record is not None or stalk2 is not None:
@@ -906,18 +919,18 @@ def align_stalk_to_imgt(
             b2_seq = b2_seq if b2_seq is not None else s2
 
     if resolved_class is None:
-        if a2_seq is not None or b2_seq is not None:
+        if has_c2_kw:
             resolved_class = "II"
         else:
             resolved_class = "I"
 
     if resolved_class == "I":
-        b2m_aln = align_c_domain_to_imgt(b2m_seq, "B2M") if b2m_seq else None
-        a3_aln = align_c_domain_to_imgt(a3_seq, "C-ALPHA3") if a3_seq else None
+        b2m_aln = align_c_domain_to_imgt(b2m_seq, "B2M") if (b2m_seq and any(ch.isalpha() for ch in b2m_seq)) else None
+        a3_aln = align_c_domain_to_imgt(a3_seq, "C-ALPHA3") if (a3_seq and any(ch.isalpha() for ch in a3_seq)) else None
         return StalkAlignment(b2m_alpha2=b2m_aln, alpha3_beta2=a3_aln, mhc_class="I")
     if resolved_class == "II":
-        a2_aln = align_c_domain_to_imgt(a2_seq, "C-ALPHA2") if a2_seq else None
-        b2_aln = align_c_domain_to_imgt(b2_seq, "C-BETA2") if b2_seq else None
+        a2_aln = align_c_domain_to_imgt(a2_seq, "C-ALPHA2") if (a2_seq and any(ch.isalpha() for ch in a2_seq)) else None
+        b2_aln = align_c_domain_to_imgt(b2_seq, "C-BETA2") if (b2_seq and any(ch.isalpha() for ch in b2_seq)) else None
         return StalkAlignment(b2m_alpha2=a2_aln, alpha3_beta2=b2_aln, mhc_class="II")
     raise ValueError(f"Unsupported mhc_class: {resolved_class!r} (expected 'I' or 'II')")
 
@@ -930,7 +943,7 @@ def align_ectodomain_to_imgt(
     *,
     mhc_class: str | None = None,
 ) -> EctodomainAlignment:
-    """Align all four MHC ectodomain segments onto the unified 402-slot pan-class IMGT frame.
+    """Align all four MHC ectodomain segments onto the unified 393-slot pan-class IMGT frame.
 
     Parameters
     ----------
@@ -944,21 +957,23 @@ def align_ectodomain_to_imgt(
         Class II ``(alpha1, beta1, alpha2, beta2)``).
     mhc_class : str, optional
         ``"I"``, ``"II"``, or ``"auto"`` (inferred automatically from
-        ``EctodomainRecord``, or purely from groove sequence profile score
+        ``EctodomainRecord``, or purely from groove/stalk profile scores
         when ``mhc_class="auto"``).
 
     Returns
     -------
     EctodomainAlignment
-        Combined 202-slot groove + 200-slot stalk alignment (402 slots total).
+        Combined 193-slot groove + 200-slot stalk alignment (393 slots total).
     """
     ecto_rec: Optional[EctodomainRecord] = None
     if isinstance(record_or_groove1, EctodomainRecord):
         ecto_rec = record_or_groove1
-        resolved_class = mhc_class or ecto_rec.mhc_class
+        resolved_class = str(mhc_class or ecto_rec.mhc_class or "").strip().upper()
         g1, g2, s1, s2 = ecto_rec.groove1, ecto_rec.groove2, ecto_rec.stalk1, ecto_rec.stalk2
     elif isinstance(record_or_groove1, Mapping):
-        resolved_class = mhc_class or str(record_or_groove1.get("mhc_class") or "")
+        resolved_class = str(mhc_class or record_or_groove1.get("mhc_class") or "").strip().upper()
+        if resolved_class not in ("I", "II", "AUTO"):
+            raise ValueError("mhc_class ('I', 'II', or 'auto') is required in the mapping or keyword argument for align_ectodomain_to_imgt.")
         g1 = str(record_or_groove1.get("groove1") or "")
         g2 = str(record_or_groove1.get("groove2") or "")
         s1 = str(record_or_groove1.get("stalk1") or "")
@@ -973,9 +988,24 @@ def align_ectodomain_to_imgt(
         s1 = str(stalk1 or "")
         s2 = str(stalk2 or "")
 
-    groove_aln = align_groove_to_imgt(g1, g2, mhc_class=resolved_class)
-    inferred_class = groove_aln.mhc_class or ("II" if resolved_class == "II" else "I")
-    stalk_aln = align_stalk_to_imgt(s1, s2, mhc_class=inferred_class)
+    has_groove = any(ch.isalpha() for ch in g1) or any(ch.isalpha() for ch in g2)
+    has_stalk = any(ch.isalpha() for ch in s1) or any(ch.isalpha() for ch in s2)
+    if resolved_class == "AUTO" and not has_groove and has_stalk:
+        st_c1 = align_stalk_to_imgt(s1, s2, mhc_class="I")
+        st_c2 = align_stalk_to_imgt(s1, s2, mhc_class="II")
+        sc1 = (st_c1.b2m_alpha2.score if st_c1.b2m_alpha2 is not None else 0.0) + (
+            st_c1.alpha3_beta2.score if st_c1.alpha3_beta2 is not None else 0.0
+        )
+        sc2 = (st_c2.b2m_alpha2.score if st_c2.b2m_alpha2 is not None else 0.0) + (
+            st_c2.alpha3_beta2.score if st_c2.alpha3_beta2 is not None else 0.0
+        )
+        inferred_class = "I" if sc1 >= sc2 else "II"
+        groove_aln = align_groove_to_imgt(g1, g2, mhc_class=inferred_class)
+        stalk_aln = st_c1 if inferred_class == "I" else st_c2
+    else:
+        groove_aln = align_groove_to_imgt(g1, g2, mhc_class=resolved_class)
+        inferred_class = groove_aln.mhc_class or ("II" if resolved_class == "II" else "I")
+        stalk_aln = align_stalk_to_imgt(s1, s2, mhc_class=inferred_class)
     return EctodomainAlignment(
         groove=groove_aln,
         stalk=stalk_aln,

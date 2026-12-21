@@ -246,7 +246,28 @@ PDB_STRUCTURES: tuple[tuple[str, str, str, str, str, dict[tuple[str, str], str]]
             ("HALF2", "26"): "D",
             ("HALF2", "59"): "W",
             ("HALF2", "65"): "E",
+            ("HALF2", "65A"): "L",
             ("HALF2", "66"): "Q",
+        },
+    ),
+    (
+        "MyotisLucifugus-B*67:01",
+        "PDB 8HSM (little brown bat MHC-I with 5-aa MQQPW alpha-1 helix insertion at 51A-51E)",
+        "I",
+        "GPHSLRYFYTSVSRPGRGEPRFLAVGYVDDTQFVRFDSDAPNPKAEPRAPWMQQPWVEQEDPEYFHRSTRIFKGAAQIDRGNLQTLRGYYNQSED",
+        "GSHTIQRMFGCDLGPDGRLLRGYNQYAYDGADYIALNEDLTSWTAADMAAQITKRKWEAAGDAEHYRSYLEGLCVKWLQIYLDKGKETLQRAD",
+        {
+            ("HALF1", "51"): "W",
+            ("HALF1", "51A"): "M",
+            ("HALF1", "51B"): "Q",
+            ("HALF1", "51C"): "Q",
+            ("HALF1", "51D"): "P",
+            ("HALF1", "51E"): "W",
+            ("HALF1", "59"): "Y",
+            ("HALF1", "84"): "Y",
+            ("HALF2", "11"): "C",
+            ("HALF2", "59"): "W",
+            ("HALF2", "74"): "C",
         },
     ),
     (
@@ -262,7 +283,6 @@ PDB_STRUCTURES: tuple[tuple[str, str, str, str, str, dict[tuple[str, str], str]]
             ("HALF1", "80"): "I",
             ("HALF1", "81"): "L",
             ("HALF1", "84"): "R",
-            ("HALF1", "92A"): "-",
             ("HALF2", "59"): "W",
         },
     ),
@@ -574,7 +594,7 @@ def test_imgt_frame_and_hotspot_schemas_validate_cleanly():
         *PAN_CLASS_HALF2_INSERTION_HOTSPOTS.values(),
     )
     for table in all_tables:
-        assert len(table) >= 2
+        assert len(table) >= 1
         for hs in table:
             assert isinstance(hs, InsertionHotspot)
             assert hs.name and hs.lineage
@@ -609,7 +629,8 @@ def test_crystallographic_peptide_contacts_and_structural_invariants(
     aln = align_groove_to_imgt(groove1, groove2, mhc_class=mhc_class)
     assert aln.resolved_mhc_class == mhc_class
     assert aln.alpha1 is not None and aln.alpha2 is not None
-    assert len(aln.pan_class_fixed_seq) == len(IMGT_PAN_CLASS_GROOVE_SLOTS) == 202
+    assert len(aln.pan_class_fixed_seq) == len(IMGT_PAN_CLASS_GROOVE_SLOTS) == 193
+    assert len(aln.extract_binding_groove_seq()) == 97
 
     # 1. Strict monotonic subsequence invariant on both class-specific and pan-class frames
     assert _is_subseq(aln.alpha1.fixed_seq.replace("-", "").replace("X", ""), groove1), f"{allele} ({pdb_note}) H1 fixed scrambled"
