@@ -473,12 +473,12 @@ class StalkAlignment:
 
 @dataclass(frozen=True)
 class EctodomainAlignment:
-    """Unified 393-slot 4-domain pan-class IMGT alignment (193 groove + 200 stalk).
+    """Unified 387-slot 4-domain pan-class IMGT alignment (187 groove + 200 stalk).
 
     Aligns all four ectodomain segments across MHC Class I and Class II:
 
-    - ``HALF1`` (99 slots): Class I ``G-ALPHA1`` <-> Class II ``G-ALPHA``
-    - ``HALF2`` (94 slots): Class I ``G-ALPHA2`` <-> Class II ``G-BETA``
+    - ``HALF1`` (94 slots): Class I ``G-ALPHA1`` <-> Class II ``G-ALPHA``
+    - ``HALF2`` (93 slots): Class I ``G-ALPHA2`` <-> Class II ``G-BETA``
     - ``B2M_ALPHA2`` (100 slots): Class I ``B2M`` <-> Class II ``C-ALPHA2``
     - ``ALPHA3_BETA2`` (100 slots): Class I ``C-ALPHA3`` <-> Class II ``C-BETA2``
     """
@@ -487,6 +487,17 @@ class EctodomainAlignment:
     stalk: StalkAlignment
     mhc_class: str
     ectodomain_record: Optional[EctodomainRecord] = None
+
+    def pseudoseq(
+        self,
+        name: Any = "binding_groove",
+        *,
+        scope: Optional[str] = None,
+        missing: str = "X",
+        deleted: str = "-",
+    ) -> str:
+        """Extract any named binding-groove pseudosequence from this ectodomain alignment."""
+        return self.groove.pseudoseq(name, scope=scope, missing=missing, deleted=deleted)
 
     @property
     def pan_class_fixed_slots(self) -> tuple[tuple[str, str], ...]:
@@ -947,7 +958,7 @@ def align_ectodomain_to_imgt(
     *,
     mhc_class: str | None = None,
 ) -> EctodomainAlignment:
-    """Align all four MHC ectodomain segments onto the unified 393-slot pan-class IMGT frame.
+    """Align all four MHC ectodomain segments onto the unified 387-slot pan-class IMGT frame.
 
     Parameters
     ----------
@@ -967,7 +978,7 @@ def align_ectodomain_to_imgt(
     Returns
     -------
     EctodomainAlignment
-        Combined 193-slot groove + 200-slot stalk alignment (393 slots total).
+        Combined 187-slot groove + 200-slot stalk alignment (387 slots total).
     """
     ecto_rec: Optional[EctodomainRecord] = None
     if isinstance(record_or_groove1, EctodomainRecord):

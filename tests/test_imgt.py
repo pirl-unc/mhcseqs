@@ -21,19 +21,15 @@ from mhcseqs.imgt import (
     IMGT_G_ALPHA2_SLOTS,
     IMGT_G_ALPHA_SLOTS,
     IMGT_G_BETA_SLOTS,
-    IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS,
     IMGT_PAN_CLASS_GROOVE_SLOTS,
     IMGT_PAN_CLASS_HALF1_SLOTS,
     IMGT_PAN_CLASS_HALF2_SLOTS,
-    IMGT_PAN_CLASS_MHCFLURRY_37_GROOVE_SLOTS,
-    IMGT_PAN_CLASS_MHCFLURRY_39_SLOTS,
     IMGT_PAN_CLASS_NETMHCIIPAN_SLOTS,
     IMGT_PAN_CLASS_NETMHCPAN_SLOTS,
     IMGT_PAN_CLASS_POCKET_SLOTS,
     AlignedResidue,
     DomainAlignment,
     GrooveAlignment,
-    PanClassGrooveSlot,
     align_domain_to_imgt,
     align_groove_to_imgt,
     imgt_to_mature,
@@ -44,8 +40,6 @@ from mhcseqs.imgt import (
     map_groove_positions,
     mature_to_imgt,
     mature_to_imgt_class_i,
-    pan_class_groove_slot_specs,
-    pan_class_slot_indices,
     structural_element,
 )
 
@@ -850,7 +844,6 @@ def test_class_ii_galpha_and_gbeta_alignments_and_lossless_roundtrip():
     assert len(IMGT_PAN_CLASS_HALF1_SLOTS) == 94
     assert len(IMGT_PAN_CLASS_HALF2_SLOTS) == 93
     assert len(IMGT_PAN_CLASS_GROOVE_SLOTS) == 187
-    assert len(IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS) == 76
     assert ("HALF1", "92A") not in IMGT_PAN_CLASS_GROOVE_SLOTS
     assert ("HALF1", "51A") not in IMGT_PAN_CLASS_GROOVE_SLOTS
     assert ("HALF2", "40") not in IMGT_PAN_CLASS_GROOVE_SLOTS
@@ -919,7 +912,7 @@ def test_pan_class_fixed_frame_homologous_geometry_across_class_i_and_ii():
     # All four molecules live in the exact same 187-slot 3D-homologous coordinate system
     for aln in (c1, dr, dq, dp):
         assert len(aln.pan_class_fixed_seq) == 187
-        assert len(aln.extract_binding_groove_seq()) == 76
+        assert len(aln.pseudoseq("binding_groove")) == 76
         assert aln.pan_class_fixed_slots == IMGT_PAN_CLASS_GROOVE_SLOTS
         # Conserved N-glycosylation at HALF1:86, Cys11/W59/Cys74 at HALF2:11/59/74
         assert aln.extract_pan_class_slots([("HALF1", "86"), ("HALF2", "11"), ("HALF2", "59"), ("HALF2", "74")]) == "NCWC"
@@ -1009,8 +1002,6 @@ def test_pan_class_frame_buckets_galpha_54a_and_tracks_insertion_counts():
     assert len(feats["binding_groove_seq"]) == 76
     assert len(feats["groove_core_seq"]) == 61
     assert len(feats["pocket_seq"]) == 46
-    assert len(feats["mhcflurry_39_seq"]) == 39
-    assert len(feats["netmhciipan_34_seq"]) == 34
     assert len(feats["insertion_counts"]) == 187
     assert aln_c1.has_pan_class_overflow_insertions
     idx_54a_full = IMGT_PAN_CLASS_GROOVE_SLOTS.index(("HALF1", "54A"))
@@ -1183,115 +1174,94 @@ def test_align_groove_mhc_class_auto_separates_class_i_and_ii():
 
 
 def test_pan_class_groove_and_binding_groove_superset_invariants():
-    """Verify the 3x5 structural tier matrix (>= 10 aa separation) and pseudosequence/P9/P1 supersets."""
-    from mhcseqs.imgt import (
-        GROOVE_SCOPES,
-        GROOVE_TIER_MIN_SEPARATION,
-        GROOVE_TIERS,
-        IMGT_CLASS_I_BINDING_GROOVE_SLOTS,
-        IMGT_CLASS_I_GROOVE_CORE_SLOTS,
-        IMGT_CLASS_I_GROOVE_SURFACE_SLOTS,
-        IMGT_CLASS_I_PEPTIDE_GROOVE_SLOTS,
-        IMGT_CLASS_I_POCKET_SLOTS,
-        IMGT_CLASS_II_BINDING_GROOVE_SLOTS,
-        IMGT_CLASS_II_GROOVE_CORE_SLOTS,
-        IMGT_CLASS_II_GROOVE_SURFACE_SLOTS,
-        IMGT_CLASS_II_PEPTIDE_GROOVE_SLOTS,
-        IMGT_CLASS_II_POCKET_SLOTS,
-        IMGT_PAN_CLASS_GROOVE_CORE_SLOTS,
-        IMGT_PAN_CLASS_GROOVE_SURFACE_SLOTS,
-        groove_tier_slots,
+    """Verify the 3x5 structural tier matrix (>= 10 aa separation, exact pan union) and biological supersets."""
+    from mhcseqs.pseudosequences import (
+        PSEUDOSEQ_SCOPES,
+        PSEUDOSEQ_TIER_MIN_SEPARATION,
+        PSEUDOSEQ_TIERS,
+        PseudoseqPosition,
+        get_pseudoseq,
+        list_pseudoseqs,
     )
 
-    assert len(IMGT_PAN_CLASS_POCKET_SLOTS) == 46
-    assert len(IMGT_PAN_CLASS_GROOVE_CORE_SLOTS) == 61
-    assert len(IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS) == 76
-    assert len(IMGT_PAN_CLASS_GROOVE_SURFACE_SLOTS) == 89
-    assert len(IMGT_PAN_CLASS_GROOVE_SLOTS) == 187
+    assert len(get_pseudoseq("pocket")) == 46
+    assert len(get_pseudoseq("groove_core")) == 61
+    assert len(get_pseudoseq("binding_groove")) == 76
+    assert len(get_pseudoseq("groove_surface")) == 89
+    assert len(get_pseudoseq("groove")) == 187
 
-    assert len(IMGT_CLASS_I_POCKET_SLOTS) == 40
-    assert len(IMGT_CLASS_I_GROOVE_CORE_SLOTS) == 60
-    assert len(IMGT_CLASS_I_BINDING_GROOVE_SLOTS) == 75
-    assert len(IMGT_CLASS_I_GROOVE_SURFACE_SLOTS) == 88
-    assert len(IMGT_CLASS_I_PEPTIDE_GROOVE_SLOTS) == 184
+    assert len(get_pseudoseq("pocket", scope="class_i")) == 34
+    assert len(get_pseudoseq("groove_core", scope="class_i")) == 60
+    assert len(get_pseudoseq("binding_groove", scope="class_i")) == 75
+    assert len(get_pseudoseq("groove_surface", scope="class_i")) == 88
+    assert len(get_pseudoseq("groove", scope="class_i")) == 184
 
-    assert len(IMGT_CLASS_II_POCKET_SLOTS) == 41
-    assert len(IMGT_CLASS_II_GROOVE_CORE_SLOTS) == 58
-    assert len(IMGT_CLASS_II_BINDING_GROOVE_SLOTS) == 70
-    assert len(IMGT_CLASS_II_GROOVE_SURFACE_SLOTS) == 83
-    assert len(IMGT_CLASS_II_PEPTIDE_GROOVE_SLOTS) == 173
+    assert len(get_pseudoseq("pocket", scope="class_ii")) == 34
+    assert len(get_pseudoseq("groove_core", scope="class_ii")) == 58
+    assert len(get_pseudoseq("binding_groove", scope="class_ii")) == 70
+    assert len(get_pseudoseq("groove_surface", scope="class_ii")) == 83
+    assert len(get_pseudoseq("groove", scope="class_ii")) == 173
 
-    assert len(IMGT_PAN_CLASS_NETMHCPAN_SLOTS) == 34
-    assert len(IMGT_PAN_CLASS_MHCFLURRY_37_GROOVE_SLOTS) == 36
-    assert len(IMGT_PAN_CLASS_MHCFLURRY_39_SLOTS) == 39
-    assert len(IMGT_PAN_CLASS_NETMHCIIPAN_SLOTS) == 34
+    assert len(get_pseudoseq("netmhcpan")) == 34
+    assert len(get_pseudoseq("netmhciipan")) == 34
+    assert len(get_pseudoseq("mhcflurry_37_groove")) == 36
+    assert len(get_pseudoseq("mhcflurry_39")) == 39
 
-    # Every scope is strictly nested with >= 10 aa length separation between consecutive tiers
-    for scope in GROOVE_SCOPES:
-        lens = [len(groove_tier_slots(t, scope=scope)) for t in GROOVE_TIERS]
-        for a, b in zip(lens, lens[1:]):
-            assert b - a >= GROOVE_TIER_MIN_SEPARATION >= 10
-        sets = [set(groove_tier_slots(t, scope=scope)) for t in GROOVE_TIERS]
-        for s1, s2 in zip(sets, sets[1:]):
-            assert s1 < s2
+    # Every scope is strictly nested with >= 10 aa separation and exact pan_class == class_i | class_ii
+    for scope in PSEUDOSEQ_SCOPES:
+        tiers = [get_pseudoseq(t, scope=scope) for t in PSEUDOSEQ_TIERS]
+        for prev, curr in zip(tiers, tiers[1:]):
+            assert len(curr) - len(prev) >= PSEUDOSEQ_TIER_MIN_SEPARATION >= 10
+            assert set(prev.pan_indices) < set(curr.pan_indices)
+    for tier in PSEUDOSEQ_TIERS:
+        pan_idx = set(get_pseudoseq(tier, scope="pan_class").pan_indices)
+        c1_idx = set(get_pseudoseq(tier, scope="class_i").pan_indices)
+        c2_idx = set(get_pseudoseq(tier, scope="class_ii").pan_indices)
+        assert pan_idx == (c1_idx | c2_idx)
 
-    # Class I tiers contain zero Class II-only slots; Class II tiers contain zero Class I-only gaps
-    assert all(d in ("G-ALPHA1", "G-ALPHA2") and p not in ("1.2", "1.1", "7A") for d, p in IMGT_CLASS_I_PEPTIDE_GROOVE_SLOTS)
+    # Every Class I / Class II tier omits opposite-class structural gaps
+    assert all(d in ("G-ALPHA1", "G-ALPHA2") and p not in ("1.2", "1.1", "7A") for d, p in get_pseudoseq("class_i:groove").slots)
     assert all(
         d in ("G-ALPHA", "G-BETA")
         and not (d == "G-ALPHA" and p in ("16", "17", "18", "19", "40", "41", "57", "58", "59", "60"))
         and not (d == "G-BETA" and p in ("89", "90", "91", "92"))
-        for d, p in IMGT_CLASS_II_PEPTIDE_GROOVE_SLOTS
+        for d, p in get_pseudoseq("class_ii:groove").slots
     )
 
-    with pytest.raises(ValueError, match="Unknown groove tier"):
-        groove_tier_slots("bogus_tier")
-    with pytest.raises(ValueError, match="Unknown groove scope"):
-        groove_tier_slots("pocket", scope="bogus_scope")
+    # Position metadata aligns 1:1 with IMGT_PAN_CLASS_GROOVE_SLOTS
+    full = get_pseudoseq("groove")
+    assert len(full.positions) == 187
+    for idx, (pos, slot) in enumerate(zip(full.positions, IMGT_PAN_CLASS_GROOVE_SLOTS)):
+        assert isinstance(pos, PseudoseqPosition)
+        assert pos.index == idx and pos.pan_index == idx
+        assert (pos.domain, pos.imgt_pos) == slot
+    assert sum(1 for s in full.positions if "groove_core" in s.tags) == 61
+    assert sum(1 for s in full.positions if "binding_groove" in s.tags) == 76
+    assert sum(1 for s in full.positions if "groove_surface" in s.tags) == 89
+    assert sum(1 for s in full.positions if "mhcflurry_39" in s.tags) == 39
+    assert sum(1 for s in full.positions if "mhcflurry_37_groove" in s.tags) == 36
+    assert sum(1 for s in full.positions if "netmhciipan" in s.tags) == 34
+    assert len(list_pseudoseqs()) == 19
 
-    gc_slots = set(IMGT_PAN_CLASS_GROOVE_CORE_SLOTS)
-    bg_slots = set(IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS)
-    gs_slots = set(IMGT_PAN_CLASS_GROOVE_SURFACE_SLOTS)
-    all_slots = set(IMGT_PAN_CLASS_GROOVE_SLOTS)
-    assert set(IMGT_PAN_CLASS_POCKET_SLOTS) < gc_slots < bg_slots < gs_slots < all_slots
-    assert set(IMGT_PAN_CLASS_NETMHCPAN_SLOTS) < gc_slots
-    assert set(IMGT_PAN_CLASS_MHCFLURRY_37_GROOVE_SLOTS) < gc_slots
-    assert set(IMGT_PAN_CLASS_MHCFLURRY_39_SLOTS) < gc_slots
-    assert set(IMGT_PAN_CLASS_NETMHCIIPAN_SLOTS) < gc_slots
-
-    # Slot metadata aligns 1:1 with IMGT_PAN_CLASS_GROOVE_SLOTS
-    specs = pan_class_groove_slot_specs()
-    assert len(specs) == 187
-    for idx, (spec, slot) in enumerate(zip(specs, IMGT_PAN_CLASS_GROOVE_SLOTS)):
-        assert isinstance(spec, PanClassGrooveSlot)
-        assert spec.index == idx
-        assert (spec.half, spec.imgt_pos) == slot
-    assert sum(1 for s in specs if s.in_groove_core) == 61
-    assert sum(1 for s in specs if s.in_binding_groove) == 76
-    assert sum(1 for s in specs if s.in_groove_surface) == 89
-    assert sum(1 for s in specs if s.in_mhcflurry_39) == 39
-    assert sum(1 for s in specs if s.in_mhcflurry_37_groove) == 36
-    assert sum(1 for s in specs if s.in_netmhciipan_34) == 34
-
-    # Exact Class I extractions across pan_class and class_i scopes
+    # Exact Class I extractions across pan_class, class_i, and baselines
     a02 = map_groove_positions(HLA_A0201_G_ALPHA1, HLA_A0201_G_ALPHA2)
-    f39_idx = pan_class_slot_indices(IMGT_PAN_CLASS_MHCFLURRY_39_SLOTS)
-    bg_idx = pan_class_slot_indices(IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS)
-    assert "".join(a02.pan_class_fixed_seq[i] for i in f39_idx) == a02.extract_mhcflurry_39_seq()
-    assert "".join(a02.pan_class_fixed_seq[i] for i in bg_idx) == a02.extract_binding_groove_seq()
-    assert len(a02.extract_pocket_seq()) == 46
-    assert len(a02.extract_groove_core_seq()) == 61
-    assert len(a02.extract_binding_groove_seq()) == 76
-    assert len(a02.extract_groove_surface_seq()) == 89
-    assert len(a02.extract_tier_seq("pocket", scope="class_i")) == 40
-    assert len(a02.extract_tier_seq("groove_core", scope="class_i")) == 60
-    assert len(a02.extract_tier_seq("binding_groove", scope="class_i")) == 75
-    assert len(a02.extract_tier_seq("groove_surface", scope="class_i")) == 88
-    assert len(a02.extract_tier_seq("groove", scope="class_i")) == 184
-    assert len(a02.extract_mhcflurry_39_seq()) == 39
-    assert len(a02.extract_mhcflurry_37_groove_seq()) == 36
-    assert a02.extract_netmhcpan_34_seq() == "YFAMYGEKVAHTHVDTLYVRYHYYTWAVLAYTWY"
+    assert get_pseudoseq("mhcflurry_39").slice_groove(a02.pan_class_fixed_seq) == a02.pseudoseq("mhcflurry_39")
+    assert get_pseudoseq("binding_groove").slice_groove(a02.pan_class_fixed_seq) == a02.pseudoseq("binding_groove")
+    assert len(a02.pseudoseq("pocket")) == 46
+    assert len(a02.pseudoseq("groove_core")) == 61
+    assert len(a02.pseudoseq("binding_groove")) == 76
+    assert len(a02.pseudoseq("groove_surface")) == 89
+    assert len(a02.pseudoseq("pocket", scope="class_i")) == 34
+    assert len(a02.pseudoseq("groove_core", scope="class_i")) == 60
+    assert len(a02.pseudoseq("binding_groove", scope="class_i")) == 75
+    assert len(a02.pseudoseq("groove_surface", scope="class_i")) == 88
+    assert len(a02.pseudoseq("groove", scope="class_i")) == 184
+    assert len(a02.pseudoseq("mhcflurry_39")) == 39
+    assert len(a02.pseudoseq("mhcflurry_37_groove")) == 36
+    assert a02.pseudoseq("netmhcpan") == "YFAMYGEKVAHTHVDTLYVRYHYYTWAVLAYTWY"
+    assert a02.pseudoseq("class_i:pocket") == a02.pseudoseq("netmhcpan")
 
+    # C*03:03 vs C*03:04 disambiguation at HALF2:1 (mature 91)
     c0303 = map_groove_positions(
         "GSHSMRYFYTAVSRPGRGEPHFIAVGYVDDTQFVRFDSDAASPRGEPRAPWVEQEGPEYWDRETQKYKRQAQTDRVSLRNLRGYYNQSEA",
         "RSHIIQRMYGCDVGPDGRLLRGYDQYAYDGKDYIALNEDLRSWTAADTAAQITQRKWEAAREAEQLRAYLEGLCVEWLRRYLKNGKETLQRAE",
@@ -1300,16 +1270,15 @@ def test_pan_class_groove_and_binding_groove_superset_invariants():
         "GSHSMRYFYTAVSRPGRGEPHFIAVGYVDDTQFVRFDSDAASPRGEPRAPWVEQEGPEYWDRETQKYKRQAQTDRVSLRNLRGYYNQSEA",
         "GSHIIQRMYGCDVGPDGRLLRGYDQYAYDGKDYIALNEDLRSWTAADTAAQITQRKWEAAREAEQLRAYLEGLCVEWLRRYLKNGKETLQRAE",
     )
-    assert c0303.extract_netmhcpan_34_seq() == c0304.extract_netmhcpan_34_seq()
+    assert c0303.pseudoseq("netmhcpan") == c0304.pseudoseq("netmhcpan")
     assert c0303.residue_at_imgt("HALF2", "1") == "R"
     assert c0304.residue_at_imgt("HALF2", "1") == "G"
-    assert c0303.extract_mhcflurry_39_seq() != c0304.extract_mhcflurry_39_seq()
-    assert c0303.extract_pocket_seq(scope="class_i") != c0304.extract_pocket_seq(scope="class_i")
-    assert c0303.extract_groove_core_seq() != c0304.extract_groove_core_seq()
-    assert c0303.extract_binding_groove_seq() != c0304.extract_binding_groove_seq()
+    assert c0303.pseudoseq("mhcflurry_39") != c0304.pseudoseq("mhcflurry_39")
+    assert c0303.pseudoseq("groove_core") != c0304.pseudoseq("groove_core")
+    assert c0303.pseudoseq("class_i:groove_core") != c0304.pseudoseq("class_i:groove_core")
+    assert c0303.pseudoseq("binding_groove") != c0304.pseudoseq("binding_groove")
 
     # Exact Class II P9/P1/flanking/co-varying residues across DRB1/DRB3/DRB4/DRB5/DQB1/DPB1
-    # All 8 sit inside Class II pocket (41), pan-class groove_core (61), binding_groove (76), groove_surface (89), and full groove (187)
     check_slots = [
         ("HALF2", "33"),
         ("HALF2", "34"),
@@ -1320,10 +1289,12 @@ def test_pan_class_groove_and_binding_groove_superset_invariants():
         ("HALF2", "77"),
         ("HALF2", "82"),
     ]
-    assert set(check_slots) < gc_slots
-    gc_pos = [IMGT_PAN_CLASS_GROOVE_CORE_SLOTS.index(s) for s in check_slots]
-    bg_pos = [IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS.index(s) for s in check_slots]
-    c2_p_pos = [IMGT_CLASS_II_POCKET_SLOTS.index(("G-BETA", p)) for _, p in check_slots]
+    gc_spec = get_pseudoseq("groove_core")
+    bg_spec = get_pseudoseq("binding_groove")
+    c2_gc_spec = get_pseudoseq("class_ii:groove_core")
+    gc_pos = [gc_spec.slots.index(s) for s in check_slots]
+    bg_pos = [bg_spec.slots.index(s) for s in check_slots]
+    c2_gc_pos = [c2_gc_spec.slots.index(("G-BETA", p)) for _, p in check_slots]
     class_ii_beta_cases = [
         (_HLA_DRB1_0101_GROOVE, "SVDAEYNE"),
         ("GDTRPRFLEQVKHECHFFNGTERVRFLDRYFYHQEEYVRFDSDVGEYRAVTELGRPDAEYWNSQKDLLEQKRAAVDTYCRHNYGVGESFTVQR", "YVDAEYNE"),  # DRB1*04:01
@@ -1338,19 +1309,18 @@ def test_pan_class_groove_and_binding_groove_superset_invariants():
     for beta_seq, expected in class_ii_beta_cases:
         aln = map_class_ii_groove_positions(_HLA_DRA0101_GROOVE, beta_seq)
         assert aln.extract_pan_class_slots(check_slots) == expected
-        idx_vec = pan_class_slot_indices(check_slots)
-        assert "".join(aln.pan_class_fixed_seq[i] for i in idx_vec) == expected
-        gc_seq = aln.extract_groove_core_seq()
-        bg_seq = aln.extract_binding_groove_seq()
-        c2_p_seq = aln.extract_pocket_seq(scope="class_ii")
-        assert len(c2_p_seq) == 41
-        assert len(aln.extract_tier_seq("groove_core", scope="class_ii")) == 58
-        assert len(aln.extract_tier_seq("binding_groove", scope="class_ii")) == 70
-        assert len(aln.extract_tier_seq("groove_surface", scope="class_ii")) == 83
-        assert len(aln.extract_tier_seq("groove", scope="class_ii")) == 173
+        gc_seq = aln.pseudoseq("groove_core")
+        bg_seq = aln.pseudoseq("binding_groove")
+        c2_gc_seq = aln.pseudoseq("class_ii:groove_core")
+        assert len(aln.pseudoseq("class_ii:pocket")) == 34
+        assert aln.pseudoseq("class_ii:pocket") == aln.pseudoseq("netmhciipan")
+        assert len(c2_gc_seq) == 58
+        assert len(aln.pseudoseq("class_ii:binding_groove")) == 70
+        assert len(aln.pseudoseq("class_ii:groove_surface")) == 83
+        assert len(aln.pseudoseq("class_ii:groove")) == 173
         assert "".join(gc_seq[i] for i in gc_pos) == expected
         assert "".join(bg_seq[i] for i in bg_pos) == expected
-        assert "".join(c2_p_seq[i] for i in c2_p_pos) == expected
+        assert "".join(c2_gc_seq[i] for i in c2_gc_pos) == expected
 
 
 def test_peptide_presenting_weird_species_indels_and_clean_vertebrate_alignments():

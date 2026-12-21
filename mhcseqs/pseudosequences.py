@@ -1,0 +1,977 @@
+"""Clean, unified pseudosequence registry and extraction API for MHC binding grooves.
+
+Provides one small set of objects and functions so downstream consumers (such as
+pan-allele / pan-class binding predictors) can discover, inspect, and extract
+any MHC groove representation by name:
+
+- **Five strictly nested structural tiers** (``>= 12 aa`` separation between
+  consecutive tiers) available across three scopes (``pan_class``, ``class_i``,
+  ``class_ii``), where ``pan_class == class_i | class_ii`` holds identically at
+  every tier:
+
+  +------------------+-----------+----------+-----------+
+  | Tier             | ``class_i``|``class_ii``|``pan_class``|
+  +==================+===========+==========+===========+
+  | ``pocket``       | 34        | 34       | 46        |
+  | ``groove_core``  | 60 (+26)  | 58 (+24) | 61 (+15)  |
+  | ``binding_groove``| 75 (+15) | 70 (+12) | 76 (+15)  |
+  | ``groove_surface``| 88 (+13) | 83 (+13) | 89 (+13)  |
+  | ``groove``       | 184 (+96) | 173 (+90)| 187 (+98) |
+  +------------------+-----------+----------+-----------+
+
+- **Four published baseline presets** for apples-to-apples comparisons:
+  ``netmhcpan`` (34, ``class_i``), ``netmhciipan`` (34, ``class_ii``),
+  ``mhcflurry_37_groove`` (36, ``class_i``), and ``mhcflurry_39`` (39, ``class_i``).
+
+Quick start::
+
+    import mhcseqs
+
+    # Inspect what exists
+    mhcseqs.list_pseudoseqs()
+    ps = mhcseqs.get_pseudoseq("binding_groove")            # 76 aa, pan_class
+    ps = mhcseqs.get_pseudoseq("class_ii:binding_groove")   # 70 aa, class_ii
+    ps = mhcseqs.get_pseudoseq("mhcflurry_39")              # 39 aa, class_i
+
+    # Extract for one allele / Class II pair / alignment
+    mhcseqs.pseudoseq("HLA-A*02:01", "binding_groove")
+    mhcseqs.pseudoseq("HLA-DRA*01:01/DRB1*04:01", "class_ii:binding_groove")
+
+    # Fast deduplicated batch extraction
+    mhcseqs.pseudoseqs(["HLA-A*02:01", "HLA-DRA*01:01/DRB1*04:01"], "groove_core")
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Iterable, Mapping, Sequence
+
+from .imgt import (
+    G_ALPHA1_POSITIONS,
+    G_ALPHA1_SIZE,
+    G_ALPHA2_IMGT_TO_MATURE,
+    G_ALPHA2_POSITIONS,
+    G_ALPHA_MATURE_POSITIONS,
+    G_ALPHA_POSITIONS,
+    G_BETA_MATURE_POSITIONS,
+    G_BETA_POSITIONS,
+    IMGT_PAN_CLASS_GROOVE_SLOTS,
+    IMGT_PAN_CLASS_HALF1_SLOTS,
+    IMGT_PAN_CLASS_HALF2_SLOTS,
+    IMGT_PAN_CLASS_NETMHCIIPAN_SLOTS,
+    IMGT_PAN_CLASS_NETMHCPAN_SLOTS,
+    IMGT_PAN_CLASS_POCKET_SLOTS,
+    PAN_CLASS_HALF1_INSERTION_HOTSPOTS,
+    PAN_CLASS_HALF2_INSERTION_HOTSPOTS,
+    GrooveAlignment,
+    align_domain_to_imgt,
+    align_groove_to_imgt,
+    structural_element,
+)
+
+if TYPE_CHECKING:
+    from .catalog import AlleleCatalog
+
+#: Ordered structural tier names from tightest pocket contacts to full peptide-presenting groove.
+PSEUDOSEQ_TIERS: tuple[str, ...] = ("pocket", "groove_core", "binding_groove", "groove_surface", "groove")
+
+#: Supported scope names across the structural tier matrix.
+PSEUDOSEQ_SCOPES: tuple[str, ...] = ("pan_class", "class_i", "class_ii")
+
+#: Minimum length separation (in amino-acid columns) enforced between consecutive tiers in every scope.
+PSEUDOSEQ_TIER_MIN_SEPARATION = 10
+
+_SCOPE_ALIASES: dict[str, str] = {
+    "pan_class": "pan_class",
+    "pan-class": "pan_class",
+    "pan": "pan_class",
+    "joint": "pan_class",
+    "class_i": "class_i",
+    "class-i": "class_i",
+    "i": "class_i",
+    "class_ii": "class_ii",
+    "class-ii": "class_ii",
+    "ii": "class_ii",
+}
+
+_PAN_SLOT_INDEX: dict[tuple[str, str], int] = {slot: idx for idx, slot in enumerate(IMGT_PAN_CLASS_GROOVE_SLOTS)}
+
+# Published MHCflurry Class I groove subsets in pan-class IMGT coordinates.
+_MHCFLURRY_37_GROOVE_PAN_SLOTS: tuple[tuple[str, str], ...] = tuple(
+    slot for slot in IMGT_PAN_CLASS_GROOVE_SLOTS if slot in (set(IMGT_PAN_CLASS_NETMHCPAN_SLOTS) | {("HALF2", "1"), ("HALF2", "12")})
+)
+_MHCFLURRY_39_PAN_SLOTS: tuple[tuple[str, str], ...] = tuple(
+    slot
+    for slot in IMGT_PAN_CLASS_GROOVE_SLOTS
+    if slot in (set(IMGT_PAN_CLASS_NETMHCPAN_SLOTS) | {("HALF1", "16"), ("HALF1", "19"), ("HALF1", "21"), ("HALF1", "47"), ("HALF2", "1")})
+)
+
+# Eight Class II P9/P1 floor and flanking network slots (mature DRB1 beta37, beta38,
+# beta57, beta58, beta59, beta60, beta82, beta87).
+_CLASS_II_P9_P1_NETWORK_SLOTS: frozenset[tuple[str, str]] = frozenset({("HALF2", pos) for pos in ("33", "34", "55", "56", "57", "58", "77", "82")})
+
+# Broad multi-clade peptide-presenting indel slots (DQalpha/I-Aalpha 7A,
+# ancestral gnathostome 3_10-loop 54A, Class II beta / non-mammal alpha2 kink 61B).
+_ANCESTRAL_INDEL_SLOTS: frozenset[tuple[str, str]] = frozenset({("HALF1", "7A"), ("HALF1", "54A"), ("HALF2", "61B")})
+
+# Remaining upward-facing beta-sheet floor + inward helix wall / A-cap / backbone H-bond slots.
+_BINDING_GROOVE_EXTRA_SLOTS: frozenset[tuple[str, str]] = frozenset(
+    {("HALF1", pos) for pos in ("5", "11", "22", "28", "35", "43", "54", "55", "57", "58", "60")}
+    | {("HALF2", pos) for pos in ("35", "47", "54", "83")}
+)
+
+# Outward/upward-facing helix rim positions contacted by TCR CDR loops and NK KIR receptors.
+_GROOVE_SURFACE_EXTRA_SLOTS: frozenset[tuple[str, str]] = frozenset(
+    {("HALF1", pos) for pos in ("65", "71", "72", "79", "82", "83")} | {("HALF2", pos) for pos in ("60", "61", "62", "65", "68", "71", "79")}
+)
+
+# Class-specific allowed positions on the peptide-presenting groove grid.
+_CLASS_I_HALF1_POS: frozenset[str] = frozenset(G_ALPHA1_POSITIONS) | {"54A"}
+_CLASS_I_HALF2_POS: frozenset[str] = frozenset(G_ALPHA2_POSITIONS) | {"61B"}
+_CLASS_II_HALF1_POS: frozenset[str] = frozenset(G_ALPHA_POSITIONS) | {"7A", "54A"}
+_CLASS_II_HALF2_POS: frozenset[str] = frozenset(G_BETA_POSITIONS)
+
+# Pan-class nested tier slot sets.
+_PAN_POCKET_SET: frozenset[tuple[str, str]] = frozenset(IMGT_PAN_CLASS_POCKET_SLOTS)
+_PAN_GROOVE_CORE_SET: frozenset[tuple[str, str]] = frozenset(
+    _PAN_POCKET_SET | set(_MHCFLURRY_37_GROOVE_PAN_SLOTS) | set(_MHCFLURRY_39_PAN_SLOTS) | _CLASS_II_P9_P1_NETWORK_SLOTS | _ANCESTRAL_INDEL_SLOTS
+)
+_PAN_BINDING_GROOVE_SET: frozenset[tuple[str, str]] = _PAN_GROOVE_CORE_SET | _BINDING_GROOVE_EXTRA_SLOTS
+_PAN_GROOVE_SURFACE_SET: frozenset[tuple[str, str]] = _PAN_BINDING_GROOVE_SET | _GROOVE_SURFACE_EXTRA_SLOTS
+_PAN_GROOVE_SET: frozenset[tuple[str, str]] = frozenset(IMGT_PAN_CLASS_GROOVE_SLOTS)
+
+_STRUCTURAL_TAG_GROUPS: tuple[tuple[str, frozenset[tuple[str, str]]], ...] = (
+    ("conserved_disulfide", frozenset({("HALF2", "11"), ("HALF2", "74")})),
+    ("conserved_n_glyc", frozenset({("HALF1", "86")})),
+    ("class_i_a_cap", frozenset({("HALF1", "57"), ("HALF1", "58"), ("HALF1", "59"), ("HALF1", "60")})),
+    ("class_i_f_cap", frozenset({("HALF1", "84"), ("HALF2", "55"), ("HALF2", "58"), ("HALF2", "59")})),
+    (
+        "class_ii_backbone_hbond",
+        frozenset({("HALF1", "55"), ("HALF1", "70"), ("HALF1", "77"), ("HALF1", "84"), ("HALF2", "59"), ("HALF2", "76"), ("HALF2", "77")}),
+    ),
+    ("p9_floor_network", frozenset({("HALF2", pos) for pos in ("33", "34", "54", "55", "56", "57", "58")})),
+    ("p1_rim_network", frozenset({("HALF1", "7A")} | {("HALF2", pos) for pos in ("77", "80", "81", "82", "83", "84", "85")})),
+    ("kir_contact", frozenset({("HALF1", pos) for pos in ("76", "77", "79", "80", "82", "83")})),
+    (
+        "tcr_contact",
+        frozenset(
+            {("HALF1", pos) for pos in ("65", "66", "69", "72", "73", "76", "79")}
+            | {("HALF2", pos) for pos in ("61A", "62", "63", "66", "67", "68", "70", "73", "76", "77", "80")}
+        ),
+    ),
+    ("non_classical_ligand", frozenset({("HALF1", "34"), ("HALF1", "42"), ("HALF1", "43"), ("HALF1", "84"), ("HALF2", "55"), ("HALF2", "59")})),
+)
+
+
+@dataclass(frozen=True, slots=True)
+class PseudoseqPosition:
+    """Column metadata for one residue position in a :class:`Pseudoseq`.
+
+    Attributes
+    ----------
+    index : int
+        0-based column index within this pseudosequence (``0 .. len(ps) - 1``).
+    pan_index : int
+        0-based column index within the 187-slot pan-class groove frame.
+    domain : str
+        IMGT domain or pan-class half: ``"HALF1"``/``"HALF2"`` (``pan_class``),
+        ``"G-ALPHA1"``/``"G-ALPHA2"`` (``class_i``), or
+        ``"G-ALPHA"``/``"G-BETA"`` (``class_ii``).
+    imgt_pos : str
+        IMGT G-DOMAIN position label (e.g. ``"7"``, ``"55"``, ``"61B"``, ``"7A"``).
+    structural_element : str
+        Secondary-structure element (``"A-STRAND"``, ``"HELIX"``, etc.).
+    class_i_mature_pos : int or None
+        1-based residue position on canonical ``HLA-A*02:01`` (1..182), if present.
+    class_ii_alpha_mature_pos : int or None
+        1-based residue position on canonical ``HLA-DRA*01:01`` (1..82), if present.
+    class_ii_beta_mature_pos : int or None
+        1-based residue position on canonical ``HLA-DRB1*01:01`` (5..93), if present.
+    tags : tuple of str
+        Tier, baseline, and structural/functional role tags for this position.
+    """
+
+    index: int
+    pan_index: int
+    domain: str
+    imgt_pos: str
+    structural_element: str
+    class_i_mature_pos: int | None
+    class_ii_alpha_mature_pos: int | None
+    class_ii_beta_mature_pos: int | None
+    tags: tuple[str, ...] = ()
+
+    @property
+    def slot(self) -> tuple[str, str]:
+        """Return the ``(domain, imgt_pos)`` coordinate tuple."""
+        return (self.domain, self.imgt_pos)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize this position as a plain dictionary."""
+        return {
+            "index": self.index,
+            "pan_index": self.pan_index,
+            "domain": self.domain,
+            "imgt_pos": self.imgt_pos,
+            "structural_element": self.structural_element,
+            "class_i_mature_pos": self.class_i_mature_pos,
+            "class_ii_alpha_mature_pos": self.class_ii_alpha_mature_pos,
+            "class_ii_beta_mature_pos": self.class_ii_beta_mature_pos,
+            "tags": list(self.tags),
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class Pseudoseq:
+    """Named MHC binding-groove pseudosequence definition.
+
+    Attributes
+    ----------
+    id : str
+        Unique canonical identifier accepted directly by :func:`get_pseudoseq`
+        (e.g. ``"binding_groove"``, ``"class_ii:binding_groove"``, ``"mhcflurry_39"``).
+    name : str
+        Short representation name (e.g. ``"binding_groove"``, ``"netmhcpan"``).
+    scope : str
+        ``"pan_class"`` (accepts Class I and Class II), ``"class_i"`` (Class I only),
+        or ``"class_ii"`` (Class II only).
+    description : str
+        Human-readable biological description.
+    positions : tuple of PseudoseqPosition
+        Ordered per-column metadata aligned 1:1 with extracted strings.
+    is_tier : bool
+        True for the 3x5 nested structural tiers; False for published baselines.
+    """
+
+    id: str
+    name: str
+    scope: str
+    description: str
+    positions: tuple[PseudoseqPosition, ...]
+    is_tier: bool = True
+
+    def __len__(self) -> int:
+        return len(self.positions)
+
+    @property
+    def slots(self) -> tuple[tuple[str, str], ...]:
+        """Ordered ``(domain, imgt_pos)`` coordinates for every column."""
+        return tuple((p.domain, p.imgt_pos) for p in self.positions)
+
+    @property
+    def pan_indices(self) -> tuple[int, ...]:
+        """0-based indices into the 187-slot pan-class aligned groove string."""
+        return tuple(p.pan_index for p in self.positions)
+
+    def check_mhc_class(self, mhc_class: str | None) -> None:
+        """Raise :class:`ValueError` if *mhc_class* is incompatible with :attr:`scope`."""
+        if self.scope == "pan_class" or not mhc_class:
+            return
+        cls = str(mhc_class).strip().upper()
+        if self.scope == "class_i" and cls != "I":
+            raise ValueError(
+                f"Pseudoseq {self.id!r} has scope 'class_i' and cannot be extracted from a Class {cls} allele; "
+                "use scope='pan_class' or scope='class_ii'."
+            )
+        if self.scope == "class_ii" and cls != "II":
+            raise ValueError(
+                f"Pseudoseq {self.id!r} has scope 'class_ii' and cannot be extracted from a Class {cls} allele; "
+                "use scope='pan_class' or scope='class_i'."
+            )
+
+    def slice_groove(self, pan_class_groove_seq: str, *, mhc_class: str | None = None) -> str:
+        """Slice this pseudosequence directly from a 187-aa pan-class aligned groove string."""
+        self.check_mhc_class(mhc_class)
+        expected = len(IMGT_PAN_CLASS_GROOVE_SLOTS)
+        if len(pan_class_groove_seq) != expected:
+            raise ValueError(f"Expected a {expected}-char pan-class groove alignment string, got length {len(pan_class_groove_seq)}")
+        return "".join(pan_class_groove_seq[i] for i in self.pan_indices)
+
+    def extract(
+        self,
+        source: Any,
+        groove2: str | None = None,
+        *,
+        mhc_class: str | None = None,
+        missing: str = "X",
+        deleted: str = "-",
+    ) -> str:
+        """Extract this pseudosequence from an alignment, record, or raw groove sequences.
+
+        Parameters
+        ----------
+        source : GrooveAlignment, EctodomainAlignment, AlleleRecord, CatalogEntry, EctodomainRecord, Mapping, or str
+            Pre-aligned object, domain record, or ``groove1`` amino-acid string.
+        groove2 : str, optional
+            Second groove domain string (``alpha2`` or ``beta1``) when *source* is ``groove1``.
+        mhc_class : str, optional
+            ``"I"``, ``"II"``, or ``"auto"`` when passing raw groove strings.
+        missing : str, optional
+            Character for unaligned/missing positions (default ``"X"``).
+        deleted : str, optional
+            Character for aligned deletions (default ``"-"``).
+
+        Returns
+        -------
+        str
+            Aligned pseudosequence string of length ``len(self)``.
+        """
+        aln = _coerce_groove_alignment(source, groove2, mhc_class=mhc_class, default_scope=self.scope)
+        self.check_mhc_class(aln.resolved_mhc_class)
+        if missing == "X" and deleted == "-":
+            return self.slice_groove(aln.pan_class_fixed_seq, mhc_class=aln.resolved_mhc_class)
+        return aln.extract_imgt_slots(self.slots, missing=missing, deleted=deleted)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize this pseudosequence specification to a plain dictionary."""
+        return {
+            "id": self.id,
+            "name": self.name,
+            "scope": self.scope,
+            "length": len(self),
+            "is_tier": self.is_tier,
+            "description": self.description,
+            "slots": [list(s) for s in self.slots],
+            "pan_indices": list(self.pan_indices),
+            "positions": [p.to_dict() for p in self.positions],
+        }
+
+
+def normalize_pseudoseq_scope(scope: str) -> str:
+    """Normalize a pseudosequence scope string to ``'pan_class'``, ``'class_i'``, or ``'class_ii'``."""
+    key = _SCOPE_ALIASES.get(str(scope or "").strip().lower())
+    if key is None:
+        raise ValueError(f"Unknown pseudoseq scope {scope!r}; expected one of {PSEUDOSEQ_SCOPES}")
+    return key
+
+
+def _coerce_groove_alignment(
+    source: Any,
+    groove2: str | None = None,
+    *,
+    mhc_class: str | None = None,
+    default_scope: str = "pan_class",
+) -> GrooveAlignment:
+    if isinstance(source, GrooveAlignment):
+        if groove2 is not None:
+            raise ValueError("Do not pass groove2 when extracting from an existing GrooveAlignment.")
+        return source
+    if hasattr(source, "groove") and isinstance(source.groove, GrooveAlignment):
+        if groove2 is not None:
+            raise ValueError("Do not pass groove2 when extracting from an existing EctodomainAlignment.")
+        return source.groove
+    inferred_class = mhc_class
+    if inferred_class is None and isinstance(source, str):
+        if default_scope == "class_i":
+            inferred_class = "I"
+        elif default_scope == "class_ii":
+            inferred_class = "II"
+    return align_groove_to_imgt(source, groove2, mhc_class=inferred_class)
+
+
+def _pan_slot_metadata_table() -> dict[tuple[str, str], tuple[str, int | None, int | None, int | None, tuple[str, ...]]]:
+    c1_a1_to_mature = {str(i): i for i in range(1, G_ALPHA1_SIZE + 1)}
+    c2_a_to_mature = dict(zip(G_ALPHA_POSITIONS, G_ALPHA_MATURE_POSITIONS))
+    c2_b_to_mature = dict(zip(G_BETA_POSITIONS, G_BETA_MATURE_POSITIONS))
+
+    nmp_set = frozenset(IMGT_PAN_CLASS_NETMHCPAN_SLOTS)
+    nmiip_set = frozenset(IMGT_PAN_CLASS_NETMHCIIPAN_SLOTS)
+    f37_set = frozenset(_MHCFLURRY_37_GROOVE_PAN_SLOTS)
+    f39_set = frozenset(_MHCFLURRY_39_PAN_SLOTS)
+
+    hotspot_slots: set[tuple[str, str]] = set()
+    for table in PAN_CLASS_HALF1_INSERTION_HOTSPOTS.values():
+        for hs in table:
+            for s in hs.slots:
+                hotspot_slots.add(("HALF1", s))
+    for table in PAN_CLASS_HALF2_INSERTION_HOTSPOTS.values():
+        for hs in table:
+            for s in hs.slots:
+                hotspot_slots.add(("HALF2", s))
+    hotspot_slots.discard(("HALF1", "40"))
+    hotspot_slots.discard(("HALF1", "41"))
+
+    meta: dict[tuple[str, str], tuple[str, int | None, int | None, int | None, tuple[str, ...]]] = {}
+    for half, pos in IMGT_PAN_CLASS_GROOVE_SLOTS:
+        slot = (half, pos)
+        c1_m = c1_a1_to_mature.get(pos) if half == "HALF1" else G_ALPHA2_IMGT_TO_MATURE.get(pos)
+        c2_a = c2_a_to_mature.get(pos) if half == "HALF1" else None
+        c2_b = c2_b_to_mature.get(pos) if half == "HALF2" else None
+        tags: list[str] = []
+        if slot in _PAN_POCKET_SET:
+            tags.append("pocket")
+        if slot in _PAN_GROOVE_CORE_SET:
+            tags.append("groove_core")
+        if slot in _PAN_BINDING_GROOVE_SET:
+            tags.append("binding_groove")
+        if slot in _PAN_GROOVE_SURFACE_SET:
+            tags.append("groove_surface")
+        if slot in nmp_set:
+            tags.append("netmhcpan")
+        if slot in nmiip_set:
+            tags.append("netmhciipan")
+        if slot in f37_set:
+            tags.append("mhcflurry_37_groove")
+        if slot in f39_set:
+            tags.append("mhcflurry_39")
+        for tag_name, tag_slots in _STRUCTURAL_TAG_GROUPS:
+            if slot in tag_slots:
+                tags.append(tag_name)
+        if slot in hotspot_slots:
+            tags.append("insertion_hotspot")
+        meta[slot] = (structural_element(pos), c1_m, c2_a, c2_b, tuple(tags))
+    return meta
+
+
+def _domain_for_scope(half: str, scope: str) -> str:
+    if scope == "class_i":
+        return "G-ALPHA1" if half == "HALF1" else "G-ALPHA2"
+    if scope == "class_ii":
+        return "G-ALPHA" if half == "HALF1" else "G-BETA"
+    return half
+
+
+def _build_pseudoseq(
+    *,
+    ps_id: str,
+    name: str,
+    scope: str,
+    description: str,
+    pan_slots: Sequence[tuple[str, str]],
+    meta_table: Mapping[tuple[str, str], tuple[str, int | None, int | None, int | None, tuple[str, ...]]],
+    is_tier: bool,
+) -> Pseudoseq:
+    positions: list[PseudoseqPosition] = []
+    for idx, (half, pos) in enumerate(pan_slots):
+        elem, c1_m, c2_a, c2_b, tags = meta_table[(half, pos)]
+        positions.append(
+            PseudoseqPosition(
+                index=idx,
+                pan_index=_PAN_SLOT_INDEX[(half, pos)],
+                domain=_domain_for_scope(half, scope),
+                imgt_pos=pos,
+                structural_element=elem,
+                class_i_mature_pos=c1_m,
+                class_ii_alpha_mature_pos=c2_a,
+                class_ii_beta_mature_pos=c2_b,
+                tags=tags,
+            )
+        )
+    return Pseudoseq(
+        id=ps_id,
+        name=name,
+        scope=scope,
+        description=description,
+        positions=tuple(positions),
+        is_tier=is_tier,
+    )
+
+
+def _project_pan_set(pan_set: frozenset[tuple[str, str]], scope: str) -> tuple[tuple[str, str], ...]:
+    if scope == "pan_class":
+        return tuple(s for s in IMGT_PAN_CLASS_GROOVE_SLOTS if s in pan_set)
+    if scope == "class_i":
+        return tuple(
+            s
+            for s in IMGT_PAN_CLASS_GROOVE_SLOTS
+            if s in pan_set and ((s[0] == "HALF1" and s[1] in _CLASS_I_HALF1_POS) or (s[0] == "HALF2" and s[1] in _CLASS_I_HALF2_POS))
+        )
+    if scope == "class_ii":
+        return tuple(
+            s
+            for s in IMGT_PAN_CLASS_GROOVE_SLOTS
+            if s in pan_set and ((s[0] == "HALF1" and s[1] in _CLASS_II_HALF1_POS) or (s[0] == "HALF2" and s[1] in _CLASS_II_HALF2_POS))
+        )
+    raise ValueError(f"Unknown scope {scope!r}")
+
+
+@lru_cache(maxsize=1)
+def _build_registry() -> tuple[tuple[Pseudoseq, ...], dict[str, Pseudoseq], dict[tuple[str, str], Pseudoseq]]:
+    meta = _pan_slot_metadata_table()
+
+    items: list[Pseudoseq] = [
+        # Pan-class nested structural tiers (default scope)
+        _build_pseudoseq(
+            ps_id="pocket",
+            name="pocket",
+            scope="pan_class",
+            description="Exact 3D union of NetMHCpan-34 and NetMHCIIpan-34 pocket residues (46 aa).",
+            pan_slots=_project_pan_set(_PAN_POCKET_SET, "pan_class"),
+            meta_table=meta,
+            is_tier=True,
+        ),
+        _build_pseudoseq(
+            ps_id="groove_core",
+            name="groove_core",
+            scope="pan_class",
+            description=(
+                "Compact pan-class superset of NetMHCpan, MHCflurry, NetMHCIIpan, "
+                "Class II P9/P1 floor/flank, and ancestral indels 7A/54A/61B (61 aa)."
+            ),
+            pan_slots=_project_pan_set(_PAN_GROOVE_CORE_SET, "pan_class"),
+            meta_table=meta,
+            is_tier=True,
+        ),
+        _build_pseudoseq(
+            ps_id="binding_groove",
+            name="binding_groove",
+            scope="pan_class",
+            description="Complete peptide-contacting beta-sheet floor, inner alpha-helix wall, A-cap, and backbone H-bond rim (76 aa).",
+            pan_slots=_project_pan_set(_PAN_BINDING_GROOVE_SET, "pan_class"),
+            meta_table=meta,
+            is_tier=True,
+        ),
+        _build_pseudoseq(
+            ps_id="groove_surface",
+            name="groove_surface",
+            scope="pan_class",
+            description="Complete peptide-binding groove plus outward/upward TCR and KIR-contacting helix surface (89 aa).",
+            pan_slots=_project_pan_set(_PAN_GROOVE_SURFACE_SET, "pan_class"),
+            meta_table=meta,
+            is_tier=True,
+        ),
+        _build_pseudoseq(
+            ps_id="groove",
+            name="groove",
+            scope="pan_class",
+            description="Full peptide-presenting pan-class G-DOMAIN alignment (187 aa; >= 81 species per column).",
+            pan_slots=_project_pan_set(_PAN_GROOVE_SET, "pan_class"),
+            meta_table=meta,
+            is_tier=True,
+        ),
+        # Class I nested structural tiers
+        _build_pseudoseq(
+            ps_id="class_i:pocket",
+            name="pocket",
+            scope="class_i",
+            description="Class I NetMHCpan-4.1 34-aa pocket residues.",
+            pan_slots=IMGT_PAN_CLASS_NETMHCPAN_SLOTS,
+            meta_table=meta,
+            is_tier=True,
+        ),
+        _build_pseudoseq(
+            ps_id="class_i:groove_core",
+            name="groove_core",
+            scope="class_i",
+            description="Class I projection of groove_core (NetMHCpan + MHCflurry + P9/P1 + 54A/61B; 60 aa).",
+            pan_slots=_project_pan_set(_PAN_GROOVE_CORE_SET, "class_i"),
+            meta_table=meta,
+            is_tier=True,
+        ),
+        _build_pseudoseq(
+            ps_id="class_i:binding_groove",
+            name="binding_groove",
+            scope="class_i",
+            description="Class I complete peptide-contacting beta-floor and inner helix wall (75 aa).",
+            pan_slots=_project_pan_set(_PAN_BINDING_GROOVE_SET, "class_i"),
+            meta_table=meta,
+            is_tier=True,
+        ),
+        _build_pseudoseq(
+            ps_id="class_i:groove_surface",
+            name="groove_surface",
+            scope="class_i",
+            description="Class I binding_groove plus TCR/KIR-contacting helix surface (88 aa).",
+            pan_slots=_project_pan_set(_PAN_GROOVE_SURFACE_SET, "class_i"),
+            meta_table=meta,
+            is_tier=True,
+        ),
+        _build_pseudoseq(
+            ps_id="class_i:groove",
+            name="groove",
+            scope="class_i",
+            description="Full peptide-presenting Class I G-DOMAIN alignment (184 aa; >= 120 species per column).",
+            pan_slots=_project_pan_set(_PAN_GROOVE_SET, "class_i"),
+            meta_table=meta,
+            is_tier=True,
+        ),
+        # Class II nested structural tiers
+        _build_pseudoseq(
+            ps_id="class_ii:pocket",
+            name="pocket",
+            scope="class_ii",
+            description="Class II NetMHCIIpan-4.0 34-aa pocket residues.",
+            pan_slots=IMGT_PAN_CLASS_NETMHCIIPAN_SLOTS,
+            meta_table=meta,
+            is_tier=True,
+        ),
+        _build_pseudoseq(
+            ps_id="class_ii:groove_core",
+            name="groove_core",
+            scope="class_ii",
+            description="Class II projection of groove_core (NetMHCIIpan + P9/P1 floor/flank beta37-38/57-60/82/87 + 7A/54A/61B; 58 aa).",
+            pan_slots=_project_pan_set(_PAN_GROOVE_CORE_SET, "class_ii"),
+            meta_table=meta,
+            is_tier=True,
+        ),
+        _build_pseudoseq(
+            ps_id="class_ii:binding_groove",
+            name="binding_groove",
+            scope="class_ii",
+            description="Class II complete peptide-contacting beta-floor and inner helix wall (70 aa).",
+            pan_slots=_project_pan_set(_PAN_BINDING_GROOVE_SET, "class_ii"),
+            meta_table=meta,
+            is_tier=True,
+        ),
+        _build_pseudoseq(
+            ps_id="class_ii:groove_surface",
+            name="groove_surface",
+            scope="class_ii",
+            description="Class II binding_groove plus TCR-contacting helix surface (83 aa).",
+            pan_slots=_project_pan_set(_PAN_GROOVE_SURFACE_SET, "class_ii"),
+            meta_table=meta,
+            is_tier=True,
+        ),
+        _build_pseudoseq(
+            ps_id="class_ii:groove",
+            name="groove",
+            scope="class_ii",
+            description="Full peptide-presenting Class II G-DOMAIN alignment (173 aa; >= 33 species per column).",
+            pan_slots=_project_pan_set(_PAN_GROOVE_SET, "class_ii"),
+            meta_table=meta,
+            is_tier=True,
+        ),
+        # Published single-class literature baselines
+        _build_pseudoseq(
+            ps_id="netmhcpan",
+            name="netmhcpan",
+            scope="class_i",
+            description="Published NetMHCpan-4.1 34-aa Class I pseudosequence (same slots as class_i:pocket).",
+            pan_slots=IMGT_PAN_CLASS_NETMHCPAN_SLOTS,
+            meta_table=meta,
+            is_tier=False,
+        ),
+        _build_pseudoseq(
+            ps_id="netmhciipan",
+            name="netmhciipan",
+            scope="class_ii",
+            description="Published NetMHCIIpan-4.0 34-aa Class II pseudosequence (same slots as class_ii:pocket).",
+            pan_slots=IMGT_PAN_CLASS_NETMHCIIPAN_SLOTS,
+            meta_table=meta,
+            is_tier=False,
+        ),
+        _build_pseudoseq(
+            ps_id="mhcflurry_37_groove",
+            name="mhcflurry_37_groove",
+            scope="class_i",
+            description="Groove 36-aa subset of MHCflurry 2.0 37-aa Class I pseudosequence (omits alpha3 pos 199).",
+            pan_slots=_MHCFLURRY_37_GROOVE_PAN_SLOTS,
+            meta_table=meta,
+            is_tier=False,
+        ),
+        _build_pseudoseq(
+            ps_id="mhcflurry_39",
+            name="mhcflurry_39",
+            scope="class_i",
+            description="Published MHCflurry 2.x 39-aa Class I groove pseudosequence (22 alpha1 + 17 alpha2).",
+            pan_slots=_MHCFLURRY_39_PAN_SLOTS,
+            meta_table=meta,
+            is_tier=False,
+        ),
+    ]
+
+    by_id: dict[str, Pseudoseq] = {}
+    by_name_scope: dict[tuple[str, str], Pseudoseq] = {}
+    for ps in items:
+        by_id[ps.id] = ps
+        by_name_scope[(ps.name, ps.scope)] = ps
+    return tuple(items), by_id, by_name_scope
+
+
+def list_pseudoseqs(
+    *,
+    scope: str | None = None,
+    include_baselines: bool = True,
+) -> tuple[Pseudoseq, ...]:
+    """Return available :class:`Pseudoseq` definitions.
+
+    Parameters
+    ----------
+    scope : {"pan_class", "class_i", "class_ii"}, optional
+        Filter to one scope. Omit to return all scopes.
+    include_baselines : bool, optional
+        Whether to include published literature baselines (``netmhcpan``,
+        ``netmhciipan``, ``mhcflurry_37_groove``, ``mhcflurry_39``). Default: True.
+
+    Returns
+    -------
+    tuple of Pseudoseq
+        Ordered pseudosequence specifications.
+    """
+    items, _, _ = _build_registry()
+    scope_norm = normalize_pseudoseq_scope(scope) if scope is not None else None
+    out = [ps for ps in items if (scope_norm is None or ps.scope == scope_norm) and (include_baselines or ps.is_tier)]
+    return tuple(out)
+
+
+def get_pseudoseq(name: str | Pseudoseq, *, scope: str | None = None) -> Pseudoseq:
+    """Resolve a :class:`Pseudoseq` definition by name and optional scope.
+
+    Parameters
+    ----------
+    name : str or Pseudoseq
+        Either a tier name (``"pocket"``, ``"groove_core"``, ``"binding_groove"``,
+        ``"groove_surface"``, ``"groove"``), a scoped ID
+        (``"class_i:binding_groove"``, ``"class_ii:binding_groove"``), a
+        published baseline (``"netmhcpan"``, ``"netmhciipan"``,
+        ``"mhcflurry_37_groove"``, ``"mhcflurry_39"``), or an existing
+        :class:`Pseudoseq`.
+    scope : {"pan_class", "class_i", "class_ii"}, optional
+        Scope override for structural tiers (default ``"pan_class"``). For
+        single-class baselines, omit or pass the matching class scope.
+
+    Returns
+    -------
+    Pseudoseq
+        The resolved pseudosequence specification.
+    """
+    _, by_id, by_name_scope = _build_registry()
+    scope_norm = normalize_pseudoseq_scope(scope) if scope is not None else None
+
+    if isinstance(name, Pseudoseq):
+        if scope_norm is not None and name.scope != scope_norm:
+            raise ValueError(f"Pseudoseq {name.id!r} has scope {name.scope!r}, which conflicts with scope={scope!r}")
+        return name
+
+    raw = str(name or "").strip().lower().replace("-", "_")
+    if not raw:
+        raise ValueError("Empty pseudoseq name")
+
+    if ":" in raw:
+        scope_part, tier_part = raw.split(":", 1)
+        parsed_scope = normalize_pseudoseq_scope(scope_part)
+        if scope_norm is not None and scope_norm != parsed_scope:
+            raise ValueError(f"Scoped pseudoseq {name!r} conflicts with scope={scope!r}")
+        tier_key = tier_part.strip().lower().replace("-", "_")
+        hit = by_name_scope.get((tier_key, parsed_scope))
+        if hit is not None:
+            return hit
+        valid = ", ".join(p.id for p in list_pseudoseqs())
+        raise ValueError(f"Unknown pseudoseq {name!r}. Valid IDs: {valid}")
+
+    if scope_norm is not None:
+        hit = by_name_scope.get((raw, scope_norm))
+        if hit is not None:
+            return hit
+        if raw in by_id:
+            other = by_id[raw]
+            raise ValueError(
+                f"Pseudoseq {raw!r} only supports scope={other.scope!r} (got scope={scope!r}); "
+                "use a structural tier ('pocket', 'groove_core', 'binding_groove', 'groove_surface', 'groove') for other scopes."
+            )
+    elif raw in by_id:
+        return by_id[raw]
+
+    valid = ", ".join(p.id for p in list_pseudoseqs())
+    raise ValueError(f"Unknown pseudoseq {name!r}. Valid IDs: {valid}")
+
+
+def pseudoseq(
+    allele_or_source: Any,
+    name: str | Pseudoseq = "binding_groove",
+    *,
+    scope: str | None = None,
+    beta: str | None = None,
+    mutations: str | Sequence[object] = (),
+    allow_default_dra: bool = True,
+    missing: str = "X",
+    deleted: str = "-",
+    catalog: AlleleCatalog | None = None,
+    search_dir: str | Path | None = None,
+) -> str:
+    """Extract an aligned MHC groove pseudosequence in one call.
+
+    Parameters
+    ----------
+    allele_or_source : str, GrooveAlignment, EctodomainAlignment, AlleleRecord, CatalogEntry, or EctodomainRecord
+        An allele or Class II pair query string (e.g. ``"HLA-A*02:01"``,
+        ``"HLA-DRA*01:01/DRB1*04:01"``, ``"HLA-DRB1*04:01"``) resolved via the
+        installed catalog, OR an already-loaded alignment/record object.
+    name : str or Pseudoseq, optional
+        Pseudosequence name or ID (default ``"binding_groove"``, 76 aa pan-class).
+        See :func:`list_pseudoseqs`.
+    scope : {"pan_class", "class_i", "class_ii"}, optional
+        Optional scope override for structural tiers.
+    beta : str, optional
+        Explicit Class II beta allele when *allele_or_source* is a Class II alpha allele string.
+    mutations : str or sequence, optional
+        Point mutations (e.g. ``["K66A"]``) applied before extraction when resolving by allele name.
+    allow_default_dra : bool, optional
+        Auto-pair monomorphic-alpha Class II beta alleles (e.g. ``HLA-DRB1*04:01``)
+        with their canonical alpha chain (default True).
+    missing : str, optional
+        Character for unaligned/missing positions (default ``"X"``).
+    deleted : str, optional
+        Character for aligned deletions (default ``"-"``).
+    catalog : AlleleCatalog, optional
+        Preloaded catalog instance (avoids reloading when calling repeatedly).
+    search_dir : str or Path, optional
+        Directory searched first for ``mhc-full-seqs.csv`` when *catalog* is omitted.
+
+    Returns
+    -------
+    str
+        Aligned pseudosequence string of length ``len(get_pseudoseq(name, scope=scope))``.
+    """
+    spec = get_pseudoseq(name, scope=scope)
+
+    if isinstance(allele_or_source, str):
+        cat = catalog
+        if cat is None:
+            from .catalog import load_catalog
+
+            cat = load_catalog(search_dir=search_dir)
+        return cat.pseudoseq(
+            allele_or_source,
+            spec,
+            beta=beta,
+            mutations=mutations,
+            allow_default_dra=allow_default_dra,
+            missing=missing,
+            deleted=deleted,
+        )
+
+    if beta is not None or mutations or catalog is not None or search_dir is not None:
+        raise ValueError("pseudoseq() does not accept beta, mutations, catalog, or search_dir when passed an alignment or record object directly.")
+    return spec.extract(allele_or_source, missing=missing, deleted=deleted)
+
+
+def pseudoseqs(
+    alleles: Iterable[str],
+    name: str | Pseudoseq = "binding_groove",
+    *,
+    scope: str | None = None,
+    allow_default_dra: bool = True,
+    missing: str = "X",
+    deleted: str = "-",
+    catalog: AlleleCatalog | None = None,
+    search_dir: str | Path | None = None,
+) -> dict[str, str]:
+    """Extract aligned pseudosequences for a batch of allele queries with alignment deduplication.
+
+    Parameters
+    ----------
+    alleles : iterable of str
+        Allele or Class II pair queries (e.g. ``["HLA-A*02:01", "HLA-DRA*01:01/DRB1*04:01"]``).
+    name : str or Pseudoseq, optional
+        Pseudosequence name or ID (default ``"binding_groove"``).
+    scope : {"pan_class", "class_i", "class_ii"}, optional
+        Optional scope override for structural tiers.
+    allow_default_dra : bool, optional
+        Auto-pair monomorphic-alpha Class II beta alleles with canonical alpha (default True).
+    missing : str, optional
+        Character for unaligned/missing positions (default ``"X"``).
+    deleted : str, optional
+        Character for aligned deletions (default ``"-"``).
+    catalog : AlleleCatalog, optional
+        Preloaded catalog instance.
+    search_dir : str or Path, optional
+        Directory searched first for ``mhc-full-seqs.csv`` when *catalog* is omitted.
+
+    Returns
+    -------
+    dict of {str: str}
+        Mapping from each input allele query to its aligned pseudosequence, preserving order.
+    """
+    spec = get_pseudoseq(name, scope=scope)
+    cat = catalog
+    if cat is None:
+        from .catalog import load_catalog
+
+        cat = load_catalog(search_dir=search_dir)
+    return cat.pseudoseqs(
+        alleles,
+        spec,
+        allow_default_dra=allow_default_dra,
+        missing=missing,
+        deleted=deleted,
+    )
+
+
+def extract_pan_groove_from_domains(
+    groove1: str,
+    groove2: str,
+    mhc_class: str,
+    cache: dict[tuple[str, str], str],
+) -> str:
+    """Align *(groove1, groove2)* onto the 187-slot pan-class groove using a shared domain cache."""
+    cls = str(mhc_class or "").strip().upper()
+    d1, d2 = ("G-ALPHA1", "G-ALPHA2") if cls == "I" else ("G-ALPHA", "G-BETA")
+
+    if groove1:
+        k1 = (d1, groove1)
+        g1 = cache.get(k1)
+        if g1 is None:
+            g1 = align_domain_to_imgt(groove1, domain=d1).pan_class_fixed_seq
+            cache[k1] = g1
+    else:
+        g1 = "X" * len(IMGT_PAN_CLASS_HALF1_SLOTS)
+
+    if groove2:
+        k2 = (d2, groove2)
+        g2 = cache.get(k2)
+        if g2 is None:
+            g2 = align_domain_to_imgt(groove2, domain=d2).pan_class_fixed_seq
+            cache[k2] = g2
+    else:
+        g2 = "X" * len(IMGT_PAN_CLASS_HALF2_SLOTS)
+
+    return g1 + g2
+
+
+def validate_pseudoseqs() -> None:
+    """Validate internal consistency of the pseudosequence registry.
+
+    Enforces:
+      - Unique IDs round-tripping through :func:`get_pseudoseq`.
+      - Exact 1:1 index alignment with ``IMGT_PAN_CLASS_GROOVE_SLOTS``.
+      - Strict nesting and ``>= 10 aa`` separation across all 5 tiers in all 3 scopes.
+      - Exact ``pan_class == class_i | class_ii`` union identity at every tier.
+      - Published baselines strictly contained in ``groove_core``.
+    """
+    items, _, _ = _build_registry()
+    seen_ids: set[str] = set()
+    for ps in items:
+        if ps.id in seen_ids:
+            raise ValueError(f"Duplicate pseudoseq ID {ps.id!r}")
+        seen_ids.add(ps.id)
+        if get_pseudoseq(ps.id) != ps:
+            raise ValueError(f"Pseudoseq {ps.id!r} failed round-trip lookup")
+        for i, pos in enumerate(ps.positions):
+            if pos.index != i:
+                raise ValueError(f"{ps.id}: position index mismatch {pos.index} != {i}")
+            pan_slot = IMGT_PAN_CLASS_GROOVE_SLOTS[pos.pan_index]
+            expected_dom = _domain_for_scope(pan_slot[0], ps.scope)
+            if (pos.domain, pos.imgt_pos) != (expected_dom, pan_slot[1]):
+                raise ValueError(f"{ps.id}: slot {(pos.domain, pos.imgt_pos)} != {(expected_dom, pan_slot[1])}")
+
+    for scope in PSEUDOSEQ_SCOPES:
+        tiers = [get_pseudoseq(t, scope=scope) for t in PSEUDOSEQ_TIERS]
+        for prev, curr in zip(tiers, tiers[1:]):
+            prev_pan = set(prev.pan_indices)
+            curr_pan = set(curr.pan_indices)
+            if not (prev_pan < curr_pan):
+                raise ValueError(f"Non-nested tiers in scope {scope!r}: {prev.name!r} not < {curr.name!r}")
+            if len(curr) - len(prev) < PSEUDOSEQ_TIER_MIN_SEPARATION:
+                raise ValueError(
+                    f"Tiers {prev.name!r} ({len(prev)}) and {curr.name!r} ({len(curr)}) in scope {scope!r} "
+                    f"differ by < {PSEUDOSEQ_TIER_MIN_SEPARATION} aa"
+                )
+
+    for tier in PSEUDOSEQ_TIERS:
+        pan_idx = set(get_pseudoseq(tier, scope="pan_class").pan_indices)
+        c1_idx = set(get_pseudoseq(tier, scope="class_i").pan_indices)
+        c2_idx = set(get_pseudoseq(tier, scope="class_ii").pan_indices)
+        if pan_idx != (c1_idx | c2_idx):
+            raise ValueError(f"Tier {tier!r} breaks pan_class == class_i | class_ii identity")
+
+    pan_gc = set(get_pseudoseq("groove_core").pan_indices)
+    for baseline in ("netmhcpan", "netmhciipan", "mhcflurry_37_groove", "mhcflurry_39"):
+        base_idx = set(get_pseudoseq(baseline).pan_indices)
+        if not (base_idx < pan_gc):
+            raise ValueError(f"Baseline {baseline!r} is not strictly contained in pan-class groove_core")
+
+
+validate_pseudoseqs()

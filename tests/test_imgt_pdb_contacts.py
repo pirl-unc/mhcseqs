@@ -2,9 +2,11 @@
 
 Verifies that ``align_groove_to_imgt()`` aligns canonical peptide-contacting
 residues onto their exact 3D-homologous coordinates in both class-specific
-``fixed_seq`` and the unified 202-slot ``pan_class_fixed_seq`` across 31
-well-characterized vertebrate Class I and Class II MHC molecules (human,
-mouse, rat, macaque, pig, dog, bat, marsupial, and chicken).
+``fixed_seq`` and the unified 187-slot ``pan_class_fixed_seq`` across 39
+well-characterized vertebrate Class I and Class II MHC molecules spanning
+14 species (human, mouse, rat, macaque, pig, dog, bat, Tasmanian devil,
+chicken, mallard duck, African clawed frog, grass carp, Atlantic salmon, and
+nurse shark).
 """
 
 from __future__ import annotations
@@ -279,6 +281,107 @@ PDB_STRUCTURES: tuple[tuple[str, str, str, str, str, dict[tuple[str, str], str]]
             ("HALF1", "81"): "L",
             ("HALF1", "84"): "R",
             ("HALF2", "59"): "W",
+        },
+    ),
+    (
+        "AnasPlatyrhynchos-UAA*01",
+        "Duck Class I (UniProt Q6I7L2 / PDB 5GJX-class; avian R84 + 61B=G)",
+        "I",
+        "EPHSLRYFYTAVSDPSPGVPQFVTVGSVDGEVFVRYDSETRKMEPRVDWIVANVDQQYWDRETETSRGNEQIFRVNLDTARERYNQSR",
+        "GSHTWQCMHGCDLEDGSIRGFQQCGYDGKDFIALDKDTLTYTAADAAAQITKRKWEQEGTVAEQWKNYLENTCIEWLRKYVSYGKDVLERRE",
+        {
+            ("HALF1", "7"): "Y",
+            ("HALF1", "9"): "Y",
+            ("HALF1", "51"): "W",
+            ("HALF1", "59"): "Y",
+            ("HALF1", "84"): "R",
+            ("HALF2", "59"): "W",
+            ("HALF2", "61B"): "G",
+        },
+    ),
+    (
+        "Saha-UA*35:01",
+        "Tasmanian devil marsupial Class I (ENSSHAP00000035869; +3aa 54A + 61B=R)",
+        "I",
+        "GSHSLRYFDTAVSRPGLGEPRFLSVGYVDDQQFVRFDSDSASQSEEPRAPWMEKVKDVDPGYWEQETQIIKETAQISRVDLQTLRGYYNQSEG",
+        "GAHTFQRMYGCEVSPELSFQRGFLQFAYDGQDYIALDTETLTWAAAQNEAVNTKRKWEAERSYAERDKAYLEETCVLWVQKYLEMGKESLQRAD",
+        {
+            ("HALF1", "7"): "Y",
+            ("HALF1", "9"): "D",
+            ("HALF1", "51"): "W",
+            ("HALF1", "54A"): "V",
+            ("HALF1", "59"): "Y",
+            ("HALF1", "84"): "Y",
+            ("HALF2", "59"): "W",
+            ("HALF2", "61B"): "R",
+        },
+    ),
+    (
+        "Xela-UAA*uniprot:Q2QB90",
+        "African clawed frog amphibian Class I (PDB 6A2B-class; 54A=K, R84, 61B=E)",
+        "I",
+        "SLRYYYTGVSDRTFGLPECSIVGYVDEAQIVRYSSDNQKFEPASQWMKQKEGPEYWERETQNAKGVEAWFKHNVKVAMDRFNQSS",
+        "GTHMVQYMYGCELGDDGSIRGYEQYGYDGREFFALDTEGWVYVPTEREAQLTTQKWNSPEVNVPERYKNYLQNICIEGLKRYLSYGQAELEKRV",
+        {
+            ("HALF1", "7"): "Y",
+            ("HALF1", "9"): "Y",
+            ("HALF1", "51"): "W",
+            ("HALF1", "54A"): "K",
+            ("HALF1", "59"): "Y",
+            ("HALF1", "84"): "R",
+            ("HALF2", "59"): "W",
+            ("HALF2", "61B"): "E",
+        },
+    ),
+    (
+        "CtenopharyngodonIdella-UAA*uniprot:A0A385I5S0",
+        "Grass carp teleost Class I (PDB 5Y91-class; 54A=N, R84, 61B=R)",
+        "I",
+        "GTHSLKYFYTGVSRGIDFPEFTAVGMVDDGQFMYFDSNSMKAVPKTEWIRQNEGAAYWDRQTQGLIGTHQTFKNNIQIAMERFNQSK",
+        "GVHTFQEMYGCEWDDQTGTTNGFRQEGYDGEDFLSLDLKEERWISSVQQGFPTVQKWNNDRANLEGRKHYFSTVCIEWLKKYLEYGKSSLQKTV",
+        {
+            ("HALF1", "7"): "Y",
+            ("HALF1", "9"): "Y",
+            ("HALF1", "51"): "W",
+            ("HALF1", "54A"): "N",
+            ("HALF1", "59"): "Y",
+            ("HALF1", "84"): "R",
+            ("HALF2", "59"): "W",
+            ("HALF2", "61B"): "R",
+        },
+    ),
+    (
+        "Sasa-UBA*01:01",
+        "Atlantic salmon teleost Class I (IPD-MHC FISH08256; 54A=A, R84, 61B=T)",
+        "I",
+        "VTHALKYFYTASSEVPNFPEFVVVGVVDGVQMVHYDSNSQRAVPKQDWVNKAADPQYWERNTGIFKGSQQTFKANIDIAKQRFNQSG",
+        "GVHVNQWMYGCEWDDEAGVTEGFEQWGYDGEDFIAFDLKTKSWIAPTPQSVITKLKWDSDTAQNEHDKHYLTQTCIEWLKKYLDYGKSTLMRTV",
+        {
+            ("HALF1", "7"): "Y",
+            ("HALF1", "9"): "Y",
+            ("HALF1", "51"): "W",
+            ("HALF1", "54A"): "A",
+            ("HALF1", "59"): "Y",
+            ("HALF1", "84"): "R",
+            ("HALF2", "59"): "W",
+            ("HALF2", "61B"): "T",
+        },
+    ),
+    (
+        "GinglymostomaCirratum-UAA*uniprot:Q9MX69",
+        "Nurse shark cartilaginous fish Class I (ancestral 54A=S, R84, 61B=M)",
+        "I",
+        "GSHSLRYFFTWSTAGSGIPEFVAVGYVDDQQFVQYDSDRKEMIPRQRWVKESEGPEYWERETQTLRGWEPWGKANIDILSKRTNQTG",
+        "GIHTYQLMCGCELRDDGSSNTGFVQHAWDSTDFISLDKDKMVWVTPVTWGEITKNKWDRDMAFNQGTKGYLEGICIEWLQKYLKNGNVELRPVK",
+        {
+            ("HALF1", "7"): "Y",
+            ("HALF1", "9"): "F",
+            ("HALF1", "51"): "W",
+            ("HALF1", "54A"): "S",
+            ("HALF1", "59"): "Y",
+            ("HALF1", "84"): "R",
+            ("HALF2", "59"): "W",
+            ("HALF2", "61B"): "M",
         },
     ),
     # ---- Human Class II ----
@@ -566,6 +669,22 @@ PDB_STRUCTURES: tuple[tuple[str, str, str, str, str, dict[tuple[str, str], str]]
             ("HALF2", "76"): "H",
         },
     ),
+    (
+        "Gaga-BLA/BLB*uniprot:F1C6T7",
+        "Chicken avian Class II (PDB 6KVM-class; conserved N70/N77/H76/N77)",
+        "II",
+        "VLKPHVLLQAEFYQRSEGPDKAWAQFGFHFDADELFHVELDAAQTVWRLPEFGRFASFEAQGALQNMAVGKQNLEVMISNSNRSQQD",
+        "TRPSAFFLYGMIAECHFVNGTQQVRFLERQIYNRQQTSHFDSDVGKYAADTPLDELQAEYWNNNTALLEQRMNAVDTYCRHNYGVFESFTVQR",
+        {
+            ("HALF1", "7"): "Q",
+            ("HALF1", "70"): "N",
+            ("HALF1", "77"): "N",
+            ("HALF2", "55"): "Q",
+            ("HALF2", "59"): "W",
+            ("HALF2", "76"): "H",
+            ("HALF2", "77"): "N",
+        },
+    ),
 )
 
 
@@ -626,9 +745,9 @@ def test_crystallographic_peptide_contacts_and_structural_invariants(
     assert aln.resolved_mhc_class == mhc_class
     assert aln.alpha1 is not None and aln.alpha2 is not None
     assert len(aln.pan_class_fixed_seq) == len(IMGT_PAN_CLASS_GROOVE_SLOTS) == 187
-    assert len(aln.extract_groove_core_seq()) == 61
-    assert len(aln.extract_binding_groove_seq()) == 76
-    assert len(aln.extract_groove_surface_seq()) == 89
+    assert len(aln.pseudoseq("groove_core")) == 61
+    assert len(aln.pseudoseq("binding_groove")) == 76
+    assert len(aln.pseudoseq("groove_surface")) == 89
 
     # 1. Strict monotonic subsequence invariant on both class-specific and pan-class frames
     assert _is_subseq(aln.alpha1.fixed_seq.replace("-", "").replace("X", ""), groove1), f"{allele} ({pdb_note}) H1 fixed scrambled"

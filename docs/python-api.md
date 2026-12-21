@@ -53,17 +53,18 @@ entry = catalog.get("FLA-E*003:01")  # CatalogEntry (pre-parsed groove1/groove2,
 hits = catalog.lookup_many(["HLA-A*02:01", "FLA-E*003:01", "B3F369"])
 c1_complete = catalog.filter(mhc_class="I", functional_only=True, complete_only=True)
 
-# Class II Pair resolution & unified 193-slot full / 97-slot binding-groove pan-class IMGT features
+# Class II Pair resolution & pseudosequence extraction
 alpha_entry, beta_entry = catalog.resolve_pair("HLA-DQA1*01:02/DQB1*06:02")
 dr_alpha, dr_beta = catalog.resolve_pair("HLA-DRB1*01:01")  # pairs with HLA-DRA*01:01
 bl_alpha, bl_beta = catalog.resolve_pair("Gaga-BLB1*02:01")  # pairs with Gaga-BLA
 mut_a, mut_b = catalog.resolve_pair("HLA-DRA*01:01/DRB1*01:01 C30S mutant")
-c1_feats = catalog.pan_class_features("HLA-A*02:01")
-c2_feats = catalog.pan_class_features("HLA-DQA1*01:02", "HLA-DQB1*06:02")
-# c1_feats["seq"] / c2_feats["seq"] -> 193-char peptide-presenting pan-class IMGT groove grid
-# c1_feats["binding_groove_seq"] / c2_feats["binding_groove_seq"] -> 97-char groove-lining subset
-# c1_feats["mhcflurry_39_seq"] -> 39-char MHCflurry pseudosequence
-# c1_feats["pocket_seq"] / c2_feats["pocket_seq"] -> 46-char NetMHCpan ∪ NetMHCIIpan pocket union
+
+# Dirt-simple pseudosequence lookup (single allele, Class II pair, or deduplicated batch)
+mhcseqs.list_pseudoseqs(scope="pan_class")                  # pocket (46), groove_core (61), binding_groove (76), groove_surface (89), groove (187)
+catalog.pseudoseq("HLA-A*02:01", "binding_groove")          # 76-aa pan-class binding groove
+catalog.pseudoseq("HLA-DRB1*04:01", "class_ii:binding_groove")  # 70-aa Class II binding groove
+catalog.pseudoseq("HLA-A*02:01", "mhcflurry_39")            # 39-aa MHCflurry Class I baseline
+catalog.pseudoseqs(["HLA-A*02:01", "HLA-DRA*01:01/DRB1*04:01"], "groove_core")  # 61 aa each
 
 # As a DataFrame or list of dicts
 df = mhcseqs.load_sequences_dataframe()
@@ -101,14 +102,15 @@ bola.stalk1_allele     # locus consensus identifier
 aad = catalog.resolve_ectodomain("HLA-A*02:01", stalk1="H2-D*d", b2m_species="mouse")
 aad.stalk1_source      # "override"
 
-# One-step 393-slot pan-class IMGT alignment (193 groove + 100 B2M_ALPHA2 + 100 ALPHA3_BETA2)
+# One-step 387-slot pan-class IMGT alignment (187 groove + 100 B2M_ALPHA2 + 100 ALPHA3_BETA2)
 aln = mhcseqs.align_ectodomain("HLA-A*02:01")   # or ecto.align(), or catalog.align_ectodomain(...)
-aln.pan_class_fixed_seq  # 393-char unified sequence
+aln.pan_class_fixed_seq  # 387-char unified sequence
 aln.ectodomain_record    # underlying EctodomainRecord with raw domains and stalk provenance
 
-# Full-catalog pan-class alignment as a DataFrame (with domain-sequence deduplication)
+# Full-catalog IMGT alignment as a DataFrame (with domain-sequence deduplication)
 df_chains = catalog.align_all(mode="chain", include_b2m=True)      # every chain + B2M on shared slots
-df_grooves = catalog.align_all(mode="groove")                      # paired 193-slot full & 97-slot binding grooves
+df_grooves = catalog.align_all(mode="groove")                      # paired pan-class binding-groove tiers (46/61/76/89/187)
+df_c2 = catalog.align_all(mode="groove", scope="class_ii")         # Class II-only tiers (34/58/70/83/173)
 df_ecto = catalog.align_all(mode="ectodomain", stalk_fallback="gene_consensus")
 # Top-level shortcut: mhcseqs.align_catalog(mode="groove", species="Homo sapiens")
 ```
@@ -232,8 +234,17 @@ IMGT G-DOMAIN numbering and multi-clade structural profile Class I, Class II, an
   - variable-length lossless `residues` (`AlignedResidue` tokens, including N/C-terminal overhangs) and `a3m_seq` (uppercase `A-Z` canonical match including observed `'X'`, lowercase `a-z` internal insertion or N/C-terminal overhang, `'-'` for any unoccupied match column). Each domain records internal deletions in `deletions` and terminal truncations in `n_term_missing` and `c_term_missing`.
   - class-specific fixed-index `fixed_seq` with zero dead columns: 198 slots over `IMGT_CLASS_I_GROOVE_SLOTS` for Class I, or 185 slots over `IMGT_CLASS_II_GROOVE_SLOTS` for Class II (22-token `FIXED_FRAME_ALPHABET` separating `'-'` structural gap from `'X'` missing/truncated, plus `overflow_insertions`)
   - shared 3D-homologous peptide-presenting pan-class frame `pan_class_fixed_seq` (187 slots over `IMGT_PAN_CLASS_GROOVE_SLOTS` = 94 `HALF1` + 93 `HALF2`, every column occupied across 81 to 500+ vertebrate species), mapping Class I (`G-ALPHA1`/`G-ALPHA2`) and Class II (`G-ALPHA`/`G-BETA`) into one unified 3D coordinate system where `'-'` vs `'X'` encodes class-defining structural differences and broad multi-clade insertions (`7A` DQα/I-Aα, `54A` ancestral gnathostome 3₁₀-loop, `61B` Class II β + non-mammal α2 kink), while preserving sparse clade insertions (`51A–51E` bats, `65A` dog `DLA-88`) and non-peptide-binders losslessly in `pan_class_insertion_counts` (187-tuple), `pan_class_overflow_insertions`, and `a3m_seq`
-  - five strictly nested structural tiers separated by `>= 12` columns across three scopes (`pan_class`, `class_i`, `class_ii`) via `groove_tier_slots(tier, scope=...)` and `extract_tier_seq(tier, scope=...)`: `pocket` (46 / 40 / 41), `groove_core` (61 / 60 / 58), `binding_groove` (76 / 75 / 70), `groove_surface` (89 / 88 / 83), and `groove` (187 / 184 / 173)
-  - reference subset extraction and slot metadata via `extract_positions(...)`, `extract_imgt_slots(...)`, `extract_pan_class_slots(...)`, `extract_pocket_seq(scope=...)`, `extract_groove_core_seq(scope=...)`, `extract_binding_groove_seq(scope=...)`, `extract_groove_surface_seq(scope=...)`, `extract_pan_class_pocket_seq()` (46-slot `IMGT_PAN_CLASS_POCKET_SLOTS`), `extract_mhcflurry_39_seq()` (39-slot), `extract_mhcflurry_37_groove_seq()` (36-slot), `extract_netmhcpan_34_seq()`, `extract_netmhciipan_34_seq()`, `pan_class_groove_slot_specs()` (`PanClassGrooveSlot`), `pan_class_slot_indices(...)`, and `to_pan_class_features()` — see [Pan-class IMGT alignment](pan-class-alignment.md)
+  - unified pseudosequence extraction via `GrooveAlignment.pseudoseq(name, scope=...)`, `extract_positions(...)`, `extract_imgt_slots(...)`, `extract_pan_class_slots(...)`, `extract_pan_class_pocket_seq()` (46-slot `IMGT_PAN_CLASS_POCKET_SLOTS`), and `to_pan_class_features()` — see [Pan-class IMGT alignment](pan-class-alignment.md)
+
+### `mhcseqs.pseudosequences`
+
+Unified pseudosequence registry and one-call extractor (re-exported at top level).
+
+- `list_pseudoseqs(*, scope=None, include_baselines=True)` — return available `Pseudoseq` definitions across `pan_class`, `class_i`, and `class_ii` tiers plus published baselines (`netmhcpan`, `netmhciipan`, `mhcflurry_37_groove`, `mhcflurry_39`)
+- `get_pseudoseq(name, *, scope=None)` — resolve any `Pseudoseq` by tier name (`"binding_groove"`), scoped ID (`"class_ii:binding_groove"`), or baseline name (`"mhcflurry_39"`)
+- `pseudoseq(allele_or_source, name="binding_groove", *, scope=None, beta=None, mutations=(), ...)` — extract an aligned pseudosequence for one allele, Class II pair, `AlleleRecord`, `CatalogEntry`, or `GrooveAlignment`
+- `pseudoseqs(alleles, name="binding_groove", *, scope=None, ...)` — deduplicated batch extraction returning `{allele: seq}`
+- `Pseudoseq` / `PseudoseqPosition` — immutable metadata objects exposing `len(ps)`, `ps.slots`, `ps.pan_indices`, `ps.positions`, `ps.slice_groove(...)`, and `ps.extract(...)`
 - `align_domain_to_imgt(seq, domain="G-ALPHA1")` — align a single groove half (`G-ALPHA1`, `G-ALPHA2`, `G-ALPHA`, or `G-BETA`) to IMGT coordinates (`DomainAlignment`)
 - `map_groove_positions(groove1, groove2, *, mhc_class="I")` / `map_class_ii_groove_positions(alpha_groove, beta_groove)` — align groove strings onto canonical IMGT coordinates
 - `mature_to_imgt(mature_pos, mhc_class="I", chain="")` / `imgt_to_mature(domain, imgt_pos)` — canonical fixed-reference coordinate converters

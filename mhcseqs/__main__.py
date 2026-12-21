@@ -5,7 +5,8 @@ Usage:
     mhcseqs build [--output-dir DIR] [--data-dir DIR] [--force-download]
     mhcseqs lookup ALLELE [--output-dir DIR] [--format {text,csv,tsv,json,fasta}] [--all] [--output PATH]
     mhcseqs ectodomain ALLELE [BETA] [--stalk-fallback {exact,wt_parent,gene_consensus,species_consensus}] [--align] [--format {text,json,fasta}]
-    mhcseqs align [--mode {chain,groove,ectodomain}] [--include-b2m] [--mhc-class {I,II}] [--format {csv,tsv,fasta}] [--output PATH]
+    mhcseqs pseudoseq [ALLELE ...] [--name NAME] [--scope {pan_class,class_i,class_ii}] [--list | --info NAME] [--format {text,fasta,csv,json}]
+    mhcseqs align [--mode {chain,groove,ectodomain}] [--scope {pan_class,class_i,class_ii}] [--mhc-class {I,II}] [--format {csv,tsv,fasta}]
     mhcseqs b2m [SPECIES] [--full] [--genus-fallback] [--align] [--list] [--format {text,json,fasta}]
     mhcseqs coreceptor [QUERY] [--species SPECIES] [--fallback {exact,genus,clade}] [--list] [--format {text,json,fasta}]
     mhcseqs data list [--details]
@@ -41,7 +42,9 @@ from .version import __version__
 LOOKUP_FORMATS = ("text", "csv", "tsv", "json", "fasta")
 RECORD_FORMATS = ("text", "json", "fasta")
 ALIGN_MODES = ("chain", "groove", "ectodomain")
+ALIGN_SCOPES = ("pan_class", "class_i", "class_ii")
 ALIGN_FORMATS = ("csv", "tsv", "fasta")
+PSEUDOSEQ_FORMATS = ("text", "fasta", "csv", "json")
 ALIGN_FASTA_COLUMNS = (
     "ectodomain_aligned",
     "groove_aligned",
@@ -653,6 +656,7 @@ def cmd_align(args):
         rows = list(
             catalog.iter_aligned(
                 mode=args.mode,
+                scope=args.scope,
                 include_b2m=args.include_b2m,
                 mhc_class=args.mhc_class,
                 chain=args.chain,
@@ -678,6 +682,178 @@ def cmd_align(args):
 
     rendered = format_aligned_rows(rows, fmt=args.format, mode=args.mode, column=args.column)
     write_cli_output(rendered, args.output)
+
+
+def cmd_pseudoseq(args):
+    from .pseudosequences import get_pseudoseq, list_pseudoseqs
+
+    if args.list:
+        try:
+            specs = list_pseudoseqs(scope=args.scope, include_baselines=not args.tiers_only)
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            sys.exit(2)
+        if args.format == "json":
+            payload = [
+                {
+                    "id": p.id,
+                    "name": p.name,
+                    "scope": p.scope,
+                    "length": len(p),
+                    "is_tier": p.is_tier,
+                    "description": p.description,
+                }
+                for p in specs
+            ]
+            write_cli_output(json.dumps(payload, indent=2) + "\n", args.output)
+            return
+        if args.format == "csv":
+            buf = io.StringIO()
+            writer = csv.writer(buf)
+            writer.writerow(["id", "name", "scope", "length", "is_tier", "description"])
+            for p in specs:
+                writer.writerow([p.id, p.name, p.scope, len(p), p.is_tier, p.description])
+            write_cli_output(buf.getvalue(), args.output)
+            return
+        lines = [f"{'ID':24s} {'SCOPE':10s} {'LEN':>4s}  DESCRIPTION"]
+        for p in specs:
+            lines.append(f"{p.id:24s} {p.scope:10s} {len(p):4d}  {p.description}")
+        write_cli_output("\n".join(lines) + "\n", args.output)
+        return
+
+    if args.info is not None:
+        try:
+            spec = get_pseudoseq(args.info, scope=args.scope)
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            sys.exit(2)
+        if args.format == "json":
+            write_cli_output(json.dumps(spec.to_dict(), indent=2) + "\n", args.output)
+            return
+        if args.format == "csv":
+            buf = io.StringIO()
+            writer = csv.writer(buf)
+            writer.writerow(
+                [
+                    "index",
+                    "pan_index",
+                    "domain",
+                    "imgt_pos",
+                    "structural_element",
+                    "class_i_mature_pos",
+                    "class_ii_alpha_mature_pos",
+                    "class_ii_beta_mature_pos",
+                    "tags",
+                ]
+            )
+            for pos in spec.positions:
+                writer.writerow(
+                    [
+                        pos.index,
+                        pos.pan_index,
+                        pos.domain,
+                        pos.imgt_pos,
+                        pos.structural_element,
+                        "" if pos.class_i_mature_pos is None else pos.class_i_mature_pos,
+                        "" if pos.class_ii_alpha_mature_pos is None else pos.class_ii_alpha_mature_pos,
+                        "" if pos.class_ii_beta_mature_pos is None else pos.class_ii_beta_mature_pos,
+                        ";".join(pos.tags),
+                    ]
+                )
+            write_cli_output(buf.getvalue(), args.output)
+            return
+        lines = [
+            f"{spec.id} ({spec.scope}, {len(spec)} aa): {spec.description}",
+            f"{'IDX':>3s} {'PAN':>3s} {'DOMAIN':8s} {'IMGT':5s} {'ELEMENT':10s} {'C1':>4s} {'C2A':>4s} {'C2B':>4s}  TAGS",
+        ]
+        for pos in spec.positions:
+            c1 = "-" if pos.class_i_mature_pos is None else str(pos.class_i_mature_pos)
+            c2a = "-" if pos.class_ii_alpha_mature_pos is None else str(pos.class_ii_alpha_mature_pos)
+            c2b = "-" if pos.class_ii_beta_mature_pos is None else str(pos.class_ii_beta_mature_pos)
+            lines.append(
+                f"{pos.index:3d} {pos.pan_index:3d} {pos.domain:8s} {pos.imgt_pos:5s} "
+                f"{pos.structural_element:10s} {c1:>4s} {c2a:>4s} {c2b:>4s}  {', '.join(pos.tags)}"
+            )
+        write_cli_output("\n".join(lines) + "\n", args.output)
+        return
+
+    if not args.alleles:
+        print("error: specify one or more alleles, --list, or --info NAME.", file=sys.stderr)
+        sys.exit(2)
+
+    try:
+        spec = get_pseudoseq(args.name, scope=args.scope)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        sys.exit(2)
+
+    if args.beta is not None and len(args.alleles) != 1:
+        print("error: --beta can only be used with a single alpha allele.", file=sys.stderr)
+        sys.exit(2)
+
+    dd = _cli_data_dir(create=False)
+    try:
+        csv_path = _resolve("find_csv")(
+            _resolve("FULL_SEQS_CSV"),
+            search_dir=args.output_dir,
+            data_dir=dd,
+        )
+    except FileNotFoundError:
+        print(
+            "No built CSVs found. Run 'mhcseqs data install catalog' or 'mhcseqs build' first.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    catalog = _resolve("load_catalog")(csv_path)
+    try:
+        if args.beta is not None or args.mutations:
+            results = {}
+            for allele in args.alleles:
+                label = f"{allele}/{args.beta}" if args.beta else allele
+                results[label] = catalog.pseudoseq(
+                    allele,
+                    spec,
+                    beta=args.beta,
+                    mutations=tuple(args.mutations or ()),
+                    allow_default_dra=not args.no_default_dra,
+                )
+        else:
+            results = catalog.pseudoseqs(
+                args.alleles,
+                spec,
+                allow_default_dra=not args.no_default_dra,
+            )
+    except (KeyError, ValueError) as exc:
+        msg = exc.args[0] if exc.args else str(exc)
+        print(f"error: {msg}", file=sys.stderr)
+        sys.exit(1)
+
+    if args.format == "json":
+        payload = {
+            "pseudoseq": spec.id,
+            "scope": spec.scope,
+            "length": len(spec),
+            "sequences": results,
+        }
+        write_cli_output(json.dumps(payload, indent=2) + "\n", args.output)
+    elif args.format == "fasta":
+        lines = [f">{allele.replace(' ', '_')}\n{seq}" for allele, seq in results.items()]
+        write_cli_output("\n".join(lines) + "\n", args.output)
+    elif args.format == "csv":
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow(["allele", "pseudoseq", "scope", "length", "sequence"])
+        for allele, seq in results.items():
+            writer.writerow([allele, spec.id, spec.scope, len(spec), seq])
+        write_cli_output(buf.getvalue(), args.output)
+    else:
+        if len(results) == 1:
+            seq = next(iter(results.values()))
+            write_cli_output(seq + "\n", args.output)
+        else:
+            lines = [f"{allele}\t{seq}" for allele, seq in results.items()]
+            write_cli_output("\n".join(lines) + "\n", args.output)
 
 
 def cmd_b2m(args):
@@ -1501,16 +1677,97 @@ def build_parser() -> tuple[HelpArgumentParser, HelpArgumentParser]:
         help="Write output to PATH instead of stdout",
     )
 
-    # align — batch pan-class IMGT alignment across the catalog
+    # pseudoseq — extract or inspect named MHC binding-groove pseudosequences
+    ps_parser = subparsers.add_parser(
+        "pseudoseq",
+        help="List, inspect, or extract named MHC binding-groove pseudosequences",
+    )
+    ps_alleles_arg = ps_parser.add_argument(
+        "alleles",
+        nargs="*",
+        help="Allele or Class II pair queries (e.g. HLA-A*02:01 HLA-DRA*01:01/DRB1*04:01)",
+    )
+    setattr(ps_alleles_arg, "completer", complete_lookup_allele)
+    ps_parser.add_argument(
+        "--name",
+        default="binding_groove",
+        help="Pseudosequence name or ID (default: binding_groove). Use --list to see all options.",
+    )
+    ps_parser.add_argument(
+        "--scope",
+        choices=ALIGN_SCOPES,
+        default=None,
+        help="Optional scope override for structural tiers (pan_class, class_i, class_ii)",
+    )
+    ps_parser.add_argument(
+        "--beta",
+        default=None,
+        help="Explicit Class II beta allele when passing a single alpha allele",
+    )
+    ps_parser.add_argument(
+        "--mutation",
+        dest="mutations",
+        action="append",
+        default=[],
+        help="Point mutation such as K66A to apply before extraction (repeatable)",
+    )
+    ps_parser.add_argument(
+        "--no-default-dra",
+        action="store_true",
+        help="Disable automatic pairing of monomorphic-alpha Class II beta chains (DRB->DRA, BLB->BLA)",
+    )
+    ps_parser.add_argument(
+        "--list",
+        action="store_true",
+        help="List all available pseudosequence definitions",
+    )
+    ps_parser.add_argument(
+        "--tiers-only",
+        action="store_true",
+        help="With --list, show only the 3x5 structural tiers (omit published baselines)",
+    )
+    ps_parser.add_argument(
+        "--info",
+        default=None,
+        metavar="NAME",
+        help="Show per-position IMGT/mature coordinate metadata for a pseudosequence",
+    )
+    ps_parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=None,
+        help="Directory containing mhc-full-seqs.csv (default: resolved mhcseqs data dir)",
+    )
+    ps_parser.add_argument(
+        "--format",
+        choices=PSEUDOSEQ_FORMATS,
+        default="text",
+        help="Output format (default: text)",
+    )
+    ps_parser.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        default=None,
+        help="Write output to PATH instead of stdout",
+    )
+
+    # align — batch IMGT alignment across the catalog
     align_parser = subparsers.add_parser(
         "align",
-        help="Align the allele catalog (per-chain, 193/97-slot grooves, or 393-slot ectodomains) onto pan-class IMGT coordinates",
+        help="Align the allele catalog (per-chain, binding grooves, or 387-slot ectodomains) onto IMGT coordinates",
     )
     align_parser.add_argument(
         "--mode",
         choices=ALIGN_MODES,
         default="chain",
-        help="Alignment granularity: per-chain rows, 193-slot/97-slot paired binding grooves, or 393-slot 4-domain ectodomains (default: chain)",
+        help="Alignment granularity: per-chain rows, paired binding grooves, or 387-slot 4-domain ectodomains (default: chain)",
+    )
+    align_parser.add_argument(
+        "--scope",
+        choices=ALIGN_SCOPES,
+        default="pan_class",
+        help="Coordinate scope for --mode groove: pan_class (default), class_i, or class_ii",
     )
     align_parser.add_argument(
         "--include-b2m",
@@ -1819,6 +2076,8 @@ def main(argv: list[str] | None = None) -> None:
                 cmd_lookup(args)
             elif args.command == "ectodomain":
                 cmd_ectodomain(args)
+            elif args.command == "pseudoseq":
+                cmd_pseudoseq(args)
             elif args.command == "align":
                 cmd_align(args)
             elif args.command == "b2m":
