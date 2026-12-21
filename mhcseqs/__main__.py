@@ -5,7 +5,7 @@ Usage:
     mhcseqs build [--output-dir DIR] [--data-dir DIR] [--force-download]
     mhcseqs lookup ALLELE [--output-dir DIR] [--format {text,csv,tsv,json,fasta}] [--all] [--output PATH]
     mhcseqs ectodomain ALLELE [BETA] [--stalk-fallback {exact,wt_parent,gene_consensus,species_consensus}] [--align] [--format {text,json,fasta}]
-    mhcseqs align [--mode {chain,ectodomain}] [--include-b2m] [--mhc-class {I,II}] [--format {csv,tsv,fasta}] [--output PATH]
+    mhcseqs align [--mode {chain,groove,ectodomain}] [--include-b2m] [--mhc-class {I,II}] [--format {csv,tsv,fasta}] [--output PATH]
     mhcseqs b2m [SPECIES] [--full] [--genus-fallback] [--align] [--list] [--format {text,json,fasta}]
     mhcseqs coreceptor [QUERY] [--species SPECIES] [--fallback {exact,genus,clade}] [--list] [--format {text,json,fasta}]
     mhcseqs data list [--details]
@@ -40,17 +40,23 @@ from .version import __version__
 
 LOOKUP_FORMATS = ("text", "csv", "tsv", "json", "fasta")
 RECORD_FORMATS = ("text", "json", "fasta")
-ALIGN_MODES = ("chain", "ectodomain")
+ALIGN_MODES = ("chain", "groove", "ectodomain")
 ALIGN_FORMATS = ("csv", "tsv", "fasta")
 ALIGN_FASTA_COLUMNS = (
     "ectodomain_aligned",
     "groove_aligned",
+    "binding_groove_aligned",
     "stalk_aligned",
     "groove1_aligned",
     "groove2_aligned",
     "b2m_alpha2_aligned",
     "alpha3_beta2_aligned",
 )
+ALIGN_FASTA_COLUMNS_BY_MODE: dict[str, tuple[str, ...]] = {
+    "chain": ("groove1_aligned", "groove2_aligned", "b2m_alpha2_aligned", "alpha3_beta2_aligned"),
+    "groove": ("groove_aligned", "binding_groove_aligned", "groove1_aligned", "groove2_aligned"),
+    "ectodomain": ALIGN_FASTA_COLUMNS,
+}
 STALK_FALLBACK_CHOICES = ("exact", "wt_parent", "gene_consensus", "species_consensus")
 CORECEPTOR_FALLBACK_CHOICES = ("exact", "genus", "clade")
 SOURCE_KEYS = ("imgt_hla", "ipd_mhc")
@@ -70,6 +76,7 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "resolve_coreceptor": (".coreceptors", "resolve_coreceptor"),
     "align_c_domain_to_imgt": (".imgt_c_domain", "align_c_domain_to_imgt"),
     "align_ectodomain_to_imgt": (".imgt_c_domain", "align_ectodomain_to_imgt"),
+    "IMGT_PAN_CLASS_HALF1_SLOTS": (".imgt", "IMGT_PAN_CLASS_HALF1_SLOTS"),
     "FULL_SEQS_CSV": (".datafiles", "FULL_SEQS_CSV"),
     "MERGE_REPORT": (".datafiles", "MERGE_REPORT"),
     "RAW_CSV": (".datafiles", "RAW_CSV"),
@@ -225,6 +232,7 @@ def format_ectodomain_result(rec: Any, fmt: str = "text", *, alignment: Any = No
                 **rec.to_dict(),
                 "pan_class_imgt": {
                     "groove_seq": feats["groove_seq"],
+                    "binding_groove_seq": feats["binding_groove_seq"],
                     "b2m_alpha2_seq": feats["b2m_alpha2_seq"],
                     "alpha3_beta2_seq": feats["alpha3_beta2_seq"],
                     "stalk_seq": feats["stalk_seq"],
@@ -238,9 +246,10 @@ def format_ectodomain_result(rec: Any, fmt: str = "text", *, alignment: Any = No
         if fmt == "fasta":
             allele_id = rec.allele.replace(" ", "_")
             g_seq = feats["groove_seq"]
+            half1_len = len(_resolve("IMGT_PAN_CLASS_HALF1_SLOTS"))
             entries = (
-                ("HALF1", g_seq[:100]),
-                ("HALF2", g_seq[100:]),
+                ("HALF1", g_seq[:half1_len]),
+                ("HALF2", g_seq[half1_len:]),
                 ("B2M_ALPHA2", feats["b2m_alpha2_seq"]),
                 ("ALPHA3_BETA2", feats["alpha3_beta2_seq"]),
             )
@@ -250,6 +259,7 @@ def format_ectodomain_result(rec: Any, fmt: str = "text", *, alignment: Any = No
             base = format_ectodomain_result(rec, fmt="text", alignment=None).rstrip("\n")
             extra = [
                 f"pan_class_groove ({len(feats['groove_seq'])} slots): {feats['groove_seq']}",
+                f"pan_class_binding_groove ({len(feats['binding_groove_seq'])} slots): {feats['binding_groove_seq']}",
                 f"pan_class_b2m_alpha2 ({len(feats['b2m_alpha2_seq'])} slots): {feats['b2m_alpha2_seq']}",
                 f"pan_class_alpha3_beta2 ({len(feats['alpha3_beta2_seq'])} slots): {feats['alpha3_beta2_seq']}",
                 f"pan_class_pocket ({len(feats['pocket_seq'])} slots): {feats['pocket_seq']}",
@@ -565,28 +575,39 @@ def format_aligned_rows(
         writer.writerows(rows)
         return buf.getvalue()
     if fmt == "fasta":
+        valid_cols = ALIGN_FASTA_COLUMNS_BY_MODE.get(mode, ALIGN_FASTA_COLUMNS)
         if column:
-            col = column
+            if column not in valid_cols:
+                raise ValueError(f"--column {column!r} is not available in mode {mode!r} (valid: {', '.join(valid_cols)}).")
+            cols = (column,)
         elif mode == "ectodomain":
-            col = "ectodomain_aligned"
+            cols = ("ectodomain_aligned",)
+        elif mode == "groove":
+            cols = ("groove_aligned",)
         else:
-            col = "groove1_aligned"
-            for candidate in ("groove1_aligned", "groove2_aligned", "b2m_alpha2_aligned", "alpha3_beta2_aligned"):
-                if any(row.get(candidate) for row in rows):
-                    col = candidate
-                    break
+            cols = ("groove1_aligned", "groove2_aligned", "b2m_alpha2_aligned", "alpha3_beta2_aligned")
         lines: list[str] = []
         for row in rows:
-            seq = str(row.get(col) or "")
-            if not seq:
-                continue
             ident = str(row.get("allele") or "unknown").replace(" ", "_")
-            lines.append(f">{ident}|{col}\n{seq}")
+            for col in cols:
+                seq = str(row.get(col) or "")
+                if not seq:
+                    continue
+                lines.append(f">{ident}|{col}\n{seq}")
         return "\n".join(lines) + ("\n" if lines else "")
     raise ValueError(f"Unsupported align format: {fmt!r}")
 
 
 def cmd_align(args):
+    if args.column is not None:
+        valid_cols = ALIGN_FASTA_COLUMNS_BY_MODE.get(args.mode, ALIGN_FASTA_COLUMNS)
+        if args.column not in valid_cols:
+            print(
+                f"error: --column {args.column!r} is not available in mode {args.mode!r} (valid: {', '.join(valid_cols)}).",
+                file=sys.stderr,
+            )
+            sys.exit(2)
+
     dd = _cli_data_dir(create=False)
     try:
         csv_path = _resolve("find_csv")(
@@ -1415,7 +1436,7 @@ def build_parser() -> tuple[HelpArgumentParser, HelpArgumentParser]:
     ecto_parser.add_argument(
         "--align",
         action="store_true",
-        help="Include 402-slot pan-class IMGT ectodomain alignment (202 groove + 200 C-DOMAIN stalk)",
+        help="Include 393-slot pan-class IMGT ectodomain alignment (193 groove + 200 C-DOMAIN stalk)",
     )
     ecto_parser.add_argument(
         "--format",
@@ -1434,13 +1455,13 @@ def build_parser() -> tuple[HelpArgumentParser, HelpArgumentParser]:
     # align — batch pan-class IMGT alignment across the catalog
     align_parser = subparsers.add_parser(
         "align",
-        help="Align the allele catalog (per-chain or 402-slot ectodomains) onto pan-class IMGT coordinates",
+        help="Align the allele catalog (per-chain, 193/97-slot grooves, or 393-slot ectodomains) onto pan-class IMGT coordinates",
     )
     align_parser.add_argument(
         "--mode",
         choices=ALIGN_MODES,
         default="chain",
-        help="Alignment granularity: per-chain rows or 402-slot 4-domain ectodomain complexes (default: chain)",
+        help="Alignment granularity: per-chain rows, 193-slot/97-slot paired binding grooves, or 393-slot 4-domain ectodomains (default: chain)",
     )
     align_parser.add_argument(
         "--include-b2m",
@@ -1472,7 +1493,7 @@ def build_parser() -> tuple[HelpArgumentParser, HelpArgumentParser]:
     align_parser.add_argument(
         "--source",
         default=None,
-        help="Filter catalog entries by source database (e.g. imgt_hla, ipd_mhc, uniprot)",
+        help="Filter catalog entries by source database (e.g. imgt, ipd_mhc, uniprot)",
     )
     align_parser.add_argument(
         "--gene",
@@ -1506,7 +1527,7 @@ def build_parser() -> tuple[HelpArgumentParser, HelpArgumentParser]:
         action="append",
         default=[],
         metavar="ALPHA/BETA",
-        help="Explicit Class II alpha/beta pair to include in ectodomain mode (repeatable)",
+        help="Explicit Class II alpha/beta pair to include in groove or ectodomain mode (repeatable)",
     )
     align_parser.add_argument(
         "--output-dir",

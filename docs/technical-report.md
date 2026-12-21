@@ -1,7 +1,7 @@
 # mhcseqs Technical Report
 
-**Package version:** `2.57.0`
-**Last updated:** `2026-12-17`
+**Package version:** `2.58.0`
+**Last updated:** `2026-12-21`
 **Repository:** [pirl-unc/mhcseqs](https://github.com/pirl-unc/mhcseqs)
 
 > This document is the living technical report for `mhcseqs`. It tracks the
@@ -48,7 +48,7 @@ flowchart LR
     B2M["b2m_sequences.csv (288 species)"] --> B2MMod["b2m.py"]
     Cat --> Ecto["ectodomain.py (4-domain assembly)"]
     B2MMod --> Ecto
-    Cat --> IMGTMod["imgt.py (202-slot pan-class alignment)"]
+    Cat --> IMGTMod["imgt.py (193-slot full / 97-slot binding groove)"]
     CorecCSV["coreceptor_sequences.csv (450 entries, 155 species)"] --> CorecMod["coreceptors.py"]
     Cat --> CLI["mhcseqs CLI & Python API"]
     Ecto --> CLI
@@ -116,14 +116,33 @@ representations:
 2. **Class-specific fixed frames** (`fixed_seq`): 198 slots for Class I and 185
    slots for Class II, using a 22-token alphabet that distinguishes structural
    deletions (`'-'`) from missing/truncated residues (`'X'`).
-3. **Unified 202-slot pan-class 3D-homologous frame** (`pan_class_fixed_seq`):
-   100 `HALF1` slots (`G-ALPHA1` / `G-ALPHA`) plus 102 `HALF2` slots
-   (`G-ALPHA2` / `G-BETA`) aligned across both MHC classes.
-4. **46-slot pocket union** (`extract_pan_class_pocket_seq()`): exact union of
-   NetMHCpan (34 positions) and NetMHCIIpan (34 positions) contact residues for
-   joint Class I / Class II models.
+3. **Unified 193-slot peptide-presenting pan-class 3D-homologous frame** (`pan_class_fixed_seq`):
+   99 `HALF1` slots (`G-ALPHA1` / `G-ALPHA`) plus 94 `HALF2` slots
+   (`G-ALPHA2` / `G-BETA`) aligned across both MHC classes with zero dead columns.
+   Refined in `v2.58.0` (shrunk from the earlier 202-slot grid) by removing
+   non-peptide-binder bloat (`HALF1:92A` `DMA`, `HALF2:40/41/40A–40C` `CD1/MR1`),
+   sharpening profile `gap_open_ins` anchors so avian `G-ALPHA2` helix-kink
+   insertions collapse cleanly into shared `HALF2:61B`, and retaining only
+   recurrent peptide-presenting vertebrate insertions (`7A` DQα/I-Aα, `51A–51E`
+   bat 3₁₀-loop, `54A` avian 3₁₀-loop, `61B` Class II β + avian α2 kink, `65A`
+   dog `DLA-88` `L155`). Paired with per-slot annotations
+   (`pan_class_groove_slot_specs()`) and catalog export (`align_catalog(mode="groove")`).
+4. **Compact 97-slot peptide-binding groove projection** (`IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS`,
+   `extract_binding_groove_seq()`): 50 `HALF1` + 47 `HALF2` groove-lining slots
+   covering every upward-facing β-sheet floor residue, inward/rim α-helix wall
+   residue, A/F-pocket cap, conserved backbone H-bond, TCR/KIR contact,
+   Class II P9/P1 floor and flanking network (`HALF2:33, 34, 55–58, 77, 82`),
+   and peptide-presenting indels (`7A, 51A–51E, 54A, 61B, 65A`), while omitting
+   downward β-sheet undersides and distal turns. Strict superset of NetMHCpan-34,
+   MHCflurry-37 groove (36), MHCflurry-39, NetMHCIIpan-34, and pocket-46.
+5. **Reference pseudosequence projections**: exact subset extractors for
+   NetMHCpan-34 (`IMGT_PAN_CLASS_NETMHCPAN_SLOTS`), MHCflurry-37 groove
+   (`IMGT_PAN_CLASS_MHCFLURRY_37_GROOVE_SLOTS`), MHCflurry-39
+   (`IMGT_PAN_CLASS_MHCFLURRY_39_SLOTS`), NetMHCIIpan-34
+   (`IMGT_PAN_CLASS_NETMHCIIPAN_SLOTS`), and the 46-slot pocket union
+   (`IMGT_PAN_CLASS_POCKET_SLOTS`).
 
-### 4.1 Pan-class IMGT C-DOMAIN stalk and 402-slot ectodomain alignment
+### 4.1 Pan-class IMGT C-DOMAIN stalk and 393-slot ectodomain alignment
 
 Starting in `v2.53.0`, `mhcseqs.imgt_c_domain` aligns all four immunoglobulin
 C1-set stalk domains (`B2M`, `C-ALPHA2`, `C-ALPHA3`, `C-BETA2`) onto a unified
@@ -138,8 +157,8 @@ of PDB `1HHK` (`alpha3`, `B2M`) against `1DLH` (`alpha2`, `beta2`), `1JK8`, and
   II `C-BETA2` (with `C-ALPHA3`'s 2-aa shorter AB-turn encoded as `'-'` at
   `15–16`), aligning five shared atomic coreceptor contact positions
   (`77, 78, 79, 80, 93`, verified on `1AKJ` CD8 and `3T0E` CD4) column-for-column.
-- **`IMGT_PAN_CLASS_ECTODOMAIN_SLOTS` (402 slots):** concatenates the 202-slot
-  pan-class groove (`HALF1` + `HALF2`) with the 200-slot pan-class stalk
+- **`IMGT_PAN_CLASS_ECTODOMAIN_SLOTS` (393 slots):** concatenates the 193-slot
+  peptide-presenting pan-class groove (`HALF1` + `HALF2`) with the 200-slot pan-class stalk
   (`B2M_ALPHA2` + `ALPHA3_BETA2`), audited across 31,152 functional vertebrate
   stalk domains (100.00% `C23`+`C104` on all 288 curated B2Ms and all intact
   classical IMGT/HLA and IPD-MHC stalk domains).

@@ -574,8 +574,10 @@ def test_catalog_resolve_pair_and_pan_class_features():
     assert f2["mhc_class"] == "II"
     assert f2["seq"] == f2_pair["seq"]
     assert f2["pocket_seq"] == f2_pair["pocket_seq"]
-    assert len(f1["seq"]) == len(IMGT_PAN_CLASS_GROOVE_SLOTS) == 202
-    assert len(f2["seq"]) == len(IMGT_PAN_CLASS_GROOVE_SLOTS) == 202
+    assert len(f1["seq"]) == len(IMGT_PAN_CLASS_GROOVE_SLOTS) == 193
+    assert len(f2["seq"]) == len(IMGT_PAN_CLASS_GROOVE_SLOTS) == 193
+    assert len(f1["binding_groove_seq"]) == 97
+    assert len(f2["binding_groove_seq"]) == 97
     assert len(f1["pocket_seq"]) == len(IMGT_PAN_CLASS_POCKET_SLOTS) == 46
     assert len(f2["pocket_seq"]) == len(IMGT_PAN_CLASS_POCKET_SLOTS) == 46
 
@@ -875,7 +877,8 @@ def test_catalog_issue_238_chicken_class_ii_and_mouse_h2_eap():
     f_pair = cat.pan_class_features("Gaga-BLA/BLB1*02:01")
     assert f_single["seq"] == f_pair["seq"]
     assert f_single["pocket_seq"] == f_pair["pocket_seq"]
-    assert len(f_single["seq"]) == len(IMGT_PAN_CLASS_GROOVE_SLOTS) == 202
+    assert len(f_single["seq"]) == len(IMGT_PAN_CLASS_GROOVE_SLOTS) == 193
+    assert len(f_single["binding_groove_seq"]) == 97
     assert len(f_single["pocket_seq"]) == len(IMGT_PAN_CLASS_POCKET_SLOTS) == 46
 
     # Mouse H2-Ea*p / H2-Eb1*p pair resolution (PMID 16393994)
@@ -885,7 +888,8 @@ def test_catalog_issue_238_chicken_class_ii_and_mouse_h2_eap():
     assert (ea_p2.two_field_allele, eb_p2.two_field_allele) == ("H2-Ea*p", "H2-Eb1*p")
     f_iep = cat.pan_class_features("H2-EA*p/EB*p")
     assert f_iep["mhc_class"] == "II"
-    assert len(f_iep["seq"]) == 202
+    assert len(f_iep["seq"]) == 193
+    assert len(f_iep["binding_groove_seq"]) == 97
     assert len(f_iep["pocket_seq"]) == 46
 
     # Fallback: uncurated accessioned chicken BLB1/BLA entries with species-prefixed genes still auto-pair
@@ -1243,3 +1247,100 @@ def test_catalog_csv_validation_rejects_duplicate_and_blank_headers_and_allows_r
     raw_ok.write_text("allele_normalized,sequence,source,species\nHLA-A*02:01,MAAA,imgt,Homo sapiens\n", encoding="utf-8")
     errors, _ = validate_release_artifact_counts(raw_ok, dup_opt, minimums={"raw_total": 1, "full_total": 1})
     assert any("dup_optional.csv" in e and "source_id" in e for e in errors)
+
+
+def test_catalog_resolve_pair_non_human_bare_inline_mutations_preserve_species():
+    """Bare inline mutations on non-human Class II pairs must preserve species context and not fall back to HLA."""
+    from mhcseqs.imgt import HLA_DRA0101_G_ALPHA, HLA_DRB1_0101_G_BETA
+
+    beta_seq = "GDTR" + HLA_DRB1_0101_G_BETA
+    assert beta_seq[29] == "C"  # mature pos 30 is Cys
+    rows = [
+        {
+            "two_field_allele": "HLA-DRB1*01:01",
+            "representative_allele": "HLA-DRB1*01:01:01:01",
+            "gene": "DRB1",
+            "mhc_class": "II",
+            "chain": "beta",
+            "species": "Homo sapiens",
+            "species_category": "human",
+            "species_prefix": "HLA",
+            "sequence": beta_seq,
+            "mature_sequence": beta_seq,
+            "groove2": beta_seq,
+            "groove_seq": beta_seq,
+            "groove_status": "ok",
+        },
+        {
+            "two_field_allele": "Mamu-DRA*01:01",
+            "representative_allele": "Mamu-DRA*01:01:01:01",
+            "gene": "DRA",
+            "mhc_class": "II",
+            "chain": "alpha",
+            "species": "Macaca mulatta",
+            "species_category": "nhp",
+            "species_prefix": "Mamu",
+            "sequence": HLA_DRA0101_G_ALPHA,
+            "mature_sequence": HLA_DRA0101_G_ALPHA,
+            "groove1": HLA_DRA0101_G_ALPHA,
+            "groove_seq": HLA_DRA0101_G_ALPHA,
+            "groove_status": "ok",
+        },
+        {
+            "two_field_allele": "Mamu-DRB1*01:01",
+            "representative_allele": "Mamu-DRB1*01:01:01:01",
+            "gene": "DRB1",
+            "mhc_class": "II",
+            "chain": "beta",
+            "species": "Macaca mulatta",
+            "species_category": "nhp",
+            "species_prefix": "Mamu",
+            "sequence": beta_seq,
+            "mature_sequence": beta_seq,
+            "groove2": beta_seq,
+            "groove_seq": beta_seq,
+            "groove_status": "ok",
+        },
+        {
+            "two_field_allele": "H2-Aa*b",
+            "representative_allele": "H2-Aa*b",
+            "gene": "Aa",
+            "mhc_class": "II",
+            "chain": "alpha",
+            "species": "Mus musculus",
+            "species_category": "murine",
+            "species_prefix": "H2",
+            "sequence": HLA_DRA0101_G_ALPHA,
+            "mature_sequence": HLA_DRA0101_G_ALPHA,
+            "groove1": HLA_DRA0101_G_ALPHA,
+            "groove_seq": HLA_DRA0101_G_ALPHA,
+            "groove_status": "ok",
+        },
+        {
+            "two_field_allele": "H2-Ab1*b",
+            "representative_allele": "H2-Ab1*b",
+            "gene": "Ab1",
+            "mhc_class": "II",
+            "chain": "beta",
+            "species": "Mus musculus",
+            "species_category": "murine",
+            "species_prefix": "H2",
+            "sequence": beta_seq,
+            "mature_sequence": beta_seq,
+            "groove2": beta_seq,
+            "groove_seq": beta_seq,
+            "groove_status": "ok",
+        },
+    ]
+    cat = AlleleCatalog.from_rows(rows)
+
+    a_mamu, b_mamu = cat.resolve_pair("Mamu-DRA*01:01/DRB1*01:01 C30S")
+    assert a_mamu.two_field_allele == "Mamu-DRA*01:01"
+    assert b_mamu.two_field_allele == "Mamu-DRB1*01:01"
+    assert b_mamu.groove2[29] == "S"
+
+    a_h2, b_h2 = cat.resolve_pair("H2-IAb C30S")
+    assert a_h2.two_field_allele == "H2-Aa*b"
+    assert b_h2.two_field_allele == "H2-Ab1*b"
+    assert b_h2.groove2[29] == "S"
+    assert len(cat.align_pan_class("H2-IAb C30S").pan_class_fixed_seq) == 193

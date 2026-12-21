@@ -135,9 +135,12 @@ if TYPE_CHECKING:
         IMGT_GALPHA2_SLOTS,
         IMGT_GALPHA_SLOTS,
         IMGT_GBETA_SLOTS,
+        IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS,
         IMGT_PAN_CLASS_GROOVE_SLOTS,
         IMGT_PAN_CLASS_HALF1_SLOTS,
         IMGT_PAN_CLASS_HALF2_SLOTS,
+        IMGT_PAN_CLASS_MHCFLURRY_37_GROOVE_SLOTS,
+        IMGT_PAN_CLASS_MHCFLURRY_39_SLOTS,
         IMGT_PAN_CLASS_NETMHCIIPAN_SLOTS,
         IMGT_PAN_CLASS_NETMHCPAN_SLOTS,
         IMGT_PAN_CLASS_POCKET_SLOTS,
@@ -153,6 +156,7 @@ if TYPE_CHECKING:
         GrooveDeletion,
         GrooveInsertion,
         InsertionHotspot,
+        PanClassGrooveSlot,
         align_domain_to_imgt,
         align_groove_to_imgt,
         imgt_to_mature,
@@ -161,6 +165,8 @@ if TYPE_CHECKING:
         map_groove_positions,
         mature_to_imgt,
         mature_to_imgt_class_i,
+        pan_class_groove_slot_specs,
+        pan_class_slot_indices,
         structural_element,
         validate_imgt_frame_schemas,
     )
@@ -337,9 +343,12 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "IMGT_GALPHA2_SLOTS": (".imgt", "IMGT_GALPHA2_SLOTS"),
     "IMGT_GALPHA_SLOTS": (".imgt", "IMGT_GALPHA_SLOTS"),
     "IMGT_GBETA_SLOTS": (".imgt", "IMGT_GBETA_SLOTS"),
+    "IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS": (".imgt", "IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS"),
     "IMGT_PAN_CLASS_GROOVE_SLOTS": (".imgt", "IMGT_PAN_CLASS_GROOVE_SLOTS"),
     "IMGT_PAN_CLASS_HALF1_SLOTS": (".imgt", "IMGT_PAN_CLASS_HALF1_SLOTS"),
     "IMGT_PAN_CLASS_HALF2_SLOTS": (".imgt", "IMGT_PAN_CLASS_HALF2_SLOTS"),
+    "IMGT_PAN_CLASS_MHCFLURRY_37_GROOVE_SLOTS": (".imgt", "IMGT_PAN_CLASS_MHCFLURRY_37_GROOVE_SLOTS"),
+    "IMGT_PAN_CLASS_MHCFLURRY_39_SLOTS": (".imgt", "IMGT_PAN_CLASS_MHCFLURRY_39_SLOTS"),
     "IMGT_PAN_CLASS_NETMHCIIPAN_SLOTS": (".imgt", "IMGT_PAN_CLASS_NETMHCIIPAN_SLOTS"),
     "IMGT_PAN_CLASS_NETMHCPAN_SLOTS": (".imgt", "IMGT_PAN_CLASS_NETMHCPAN_SLOTS"),
     "IMGT_PAN_CLASS_POCKET_SLOTS": (".imgt", "IMGT_PAN_CLASS_POCKET_SLOTS"),
@@ -355,6 +364,7 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "GrooveDeletion": (".imgt", "GrooveDeletion"),
     "GrooveInsertion": (".imgt", "GrooveInsertion"),
     "InsertionHotspot": (".imgt", "InsertionHotspot"),
+    "PanClassGrooveSlot": (".imgt", "PanClassGrooveSlot"),
     "align_domain_to_imgt": (".imgt", "align_domain_to_imgt"),
     "align_groove_to_imgt": (".imgt", "align_groove_to_imgt"),
     "imgt_to_mature": (".imgt", "imgt_to_mature"),
@@ -363,6 +373,8 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "map_groove_positions": (".imgt", "map_groove_positions"),
     "mature_to_imgt": (".imgt", "mature_to_imgt"),
     "mature_to_imgt_class_i": (".imgt", "mature_to_imgt_class_i"),
+    "pan_class_groove_slot_specs": (".imgt", "pan_class_groove_slot_specs"),
+    "pan_class_slot_indices": (".imgt", "pan_class_slot_indices"),
     "structural_element": (".imgt", "structural_element"),
     "validate_imgt_frame_schemas": (".imgt", "validate_imgt_frame_schemas"),
     # imgt_c_domain
@@ -809,16 +821,31 @@ def align_ectodomain(
     allow_b2m_genus_fallback: bool = True,
     search_dir: str | None = None,
 ) -> EctodomainAlignment:
-    """Resolve and align an MHC Class I allele or Class II pair onto the 402-slot pan-class IMGT frame.
+    """Resolve and align an MHC Class I allele or Class II pair onto the 393-slot pan-class IMGT frame.
 
     Accepts either an allele/pair query string (resolved automatically via the
     installed catalog) or an existing :class:`EctodomainRecord`. Returns an
-    :class:`EctodomainAlignment` containing ``pan_class_fixed_seq`` (402 slots:
-    202 groove + 100 ``B2M_ALPHA2`` + 100 ``ALPHA3_BETA2``), ``groove``,
+    :class:`EctodomainAlignment` containing ``pan_class_fixed_seq`` (393 slots:
+    193 groove + 100 ``B2M_ALPHA2`` + 100 ``ALPHA3_BETA2``), ``groove``,
     ``stalk``, and the resolved ``ectodomain_record``.
     """
     ectodomain_record_cls = _resolve("EctodomainRecord")
     if isinstance(allele_or_record, ectodomain_record_cls):
+        if (
+            beta is not None
+            or mutations
+            or not allow_default_dra
+            or stalk_fallback is not False
+            or stalk1 is not None
+            or stalk2 is not None
+            or b2m_species is not None
+            or not allow_b2m_genus_fallback
+            or search_dir is not None
+        ):
+            raise ValueError(
+                "align_ectodomain() does not accept resolution, mutation, or stalk-override arguments "
+                "when passed an already-resolved EctodomainRecord."
+            )
         return allele_or_record.align()
     p = _resolve("find_csv")(_resolve("FULL_SEQS_CSV"), search_dir=search_dir)
     catalog = _resolve("load_catalog")(p)
@@ -856,8 +883,9 @@ def align_catalog(
 
     Convenience wrapper around :meth:`AlleleCatalog.align_all`. Use
     ``mode="chain"`` (default) for every catalog chain (including B2M rows on
-    the shared ``b2m_alpha2_aligned`` frame) or ``mode="ectodomain"`` for full
-    402-slot 4-domain complexes.
+    the shared ``b2m_alpha2_aligned`` frame), ``mode="groove"`` for paired
+    193-slot full / 97-slot compact peptide-presenting binding grooves across
+    Class I and Class II, or ``mode="ectodomain"`` for full 393-slot 4-domain complexes.
     """
     p = _resolve("find_csv")(_resolve("FULL_SEQS_CSV"), search_dir=search_dir)
     catalog = _resolve("load_catalog")(p)
@@ -1016,6 +1044,9 @@ __all__ = [
     "GrooveInsertion",
     "GrooveDeletion",
     "InsertionHotspot",
+    "PanClassGrooveSlot",
+    "pan_class_groove_slot_specs",
+    "pan_class_slot_indices",
     "validate_imgt_frame_schemas",
     "FIXED_FRAME_ALPHABET",
     "IMGT_G_ALPHA1_SLOTS",
@@ -1035,7 +1066,10 @@ __all__ = [
     "IMGT_PAN_HALF1_SLOTS",
     "IMGT_PAN_HALF2_SLOTS",
     "IMGT_PAN_CLASS_GROOVE_SLOTS",
+    "IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS",
     "IMGT_PAN_CLASS_NETMHCPAN_SLOTS",
+    "IMGT_PAN_CLASS_MHCFLURRY_37_GROOVE_SLOTS",
+    "IMGT_PAN_CLASS_MHCFLURRY_39_SLOTS",
     "IMGT_PAN_CLASS_NETMHCIIPAN_SLOTS",
     "IMGT_PAN_CLASS_POCKET_SLOTS",
     "G_ALPHA1_INSERTION_HOTSPOTS",

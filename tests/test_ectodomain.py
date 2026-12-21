@@ -520,7 +520,7 @@ def test_issue_268_saha_cagi_and_h2_ab_four_domain_ectodomain_resolution():
         assert rec.stalk_source == "exact"
         assert rec.stalk2_allele == "B2M_sarcophilus_harrisii"
         aln = rec.align()
-        assert len(aln.pan_class_fixed_seq) == 402
+        assert len(aln.pan_class_fixed_seq) == 393
         assert aln.stalk.b2m_alpha2 is not None and aln.stalk.b2m_alpha2.fixed_slot_to_aa["23"] == "C"
         assert aln.stalk.alpha3_beta2 is not None and aln.stalk.alpha3_beta2.fixed_slot_to_aa["104"] == "C"
 
@@ -540,7 +540,7 @@ def test_issue_268_saha_cagi_and_h2_ab_four_domain_ectodomain_resolution():
         assert rec.mhc_class == "II"
         assert rec.stalk_source == "exact"
         aln = rec.align()
-        assert len(aln.pan_class_fixed_seq) == 402
+        assert len(aln.pan_class_fixed_seq) == 393
         assert aln.stalk.b2m_alpha2 is not None and aln.stalk.b2m_alpha2.fixed_seq[c23_idx] == "C"
         assert aln.stalk.b2m_alpha2.fixed_seq[c104_idx] == "C"
         assert aln.stalk.alpha3_beta2 is not None and aln.stalk.alpha3_beta2.fixed_seq[c23_idx] == "C"
@@ -586,3 +586,90 @@ def test_issue_268_saha_cagi_and_h2_ab_four_domain_ectodomain_resolution():
     assert dda_mut_wt.stalk1_source == "wt_parent"
     assert dda_mut_wt.stalk2 == dda_wt.stalk2
     assert dda_mut_wt.stalk2_source == "exact"
+
+    # Non-human slash pair with species-omitted beta mutation tracks provenance and enforces stalk_fallback=False
+    ddb_wt = cat.resolve_ectodomain("Cagi-DDA/DDB")
+    beta_pos11 = ddb_wt.groove2[10]
+    beta_alt = "A" if beta_pos11 != "A" else "G"
+    beta_mut = f"{beta_pos11}11{beta_alt}"
+    cagi_pair_mut = cat.resolve_ectodomain(f"Cagi-DDA/DDB {beta_mut} mutant", stalk_fallback=False)
+    assert cagi_pair_mut.groove2[10] == beta_alt
+    assert cagi_pair_mut.mutations == (beta_mut,)
+    assert cagi_pair_mut.stalk2 == ""
+    assert cagi_pair_mut.stalk2_source == "missing"
+    assert cagi_pair_mut.stalk_source == "missing"
+
+    # Cognate beta-filtered alignment works in both mode="groove" and mode="ectodomain"
+    beta_grooves = list(cat.iter_aligned(mode="groove", species="Carassius gibelio", chain="beta"))
+    assert len(beta_grooves) >= 1
+    assert all(len(r["groove_aligned"]) == 193 for r in beta_grooves)
+    assert all(len(r["binding_groove_aligned"]) == 97 for r in beta_grooves)
+    beta_ectos = list(cat.iter_aligned(mode="ectodomain", species="Carassius gibelio", chain="beta"))
+    assert len(beta_ectos) >= 1
+    assert all(len(r["ectodomain_aligned"]) == 393 for r in beta_ectos)
+
+
+def test_ectodomain_bugfixes_consensus_fragments_mutations_and_override_validation(sample_catalog: AlleleCatalog):
+    """Regression checks for consensus fragment filtering, mutation normalization, and override domain checks."""
+    from mhcseqs.catalog import CatalogEntry
+
+    # 1. Consensus index ignores short fragment stubs (<70 aa) even when far more frequent than full-length Ig domains
+    a02 = sample_catalog.get("HLA-A*02:01")
+    assert a02 is not None
+    stub_rows = [
+        {
+            **a02.to_dict(),
+            "two_field_allele": f"HLA-A*99:{i:02d}",
+            "representative_allele": f"HLA-A*99:{i:02d}",
+            "ig_domain": a02.ig_domain[:16],
+            "ig_domain_len": "16",
+        }
+        for i in range(1, 15)
+    ]
+    partial_target = {
+        **a02.to_dict(),
+        "two_field_allele": "HLA-A*02:99",
+        "representative_allele": "HLA-A*02:99",
+        "ig_domain": "",
+        "ig_domain_len": "0",
+    }
+    frag_cat = AlleleCatalog.from_rows([a02.to_dict(), *stub_rows, partial_target])
+    resolved = frag_cat.resolve_ectodomain("HLA-A*02:99", stalk_fallback="gene_consensus")
+    assert resolved.stalk1 == a02.ig_domain
+    assert len(resolved.stalk1) >= 85
+
+    # 2. Empty/whitespace mutations are no-ops; bytes raises TypeError; list/lowercase/2-tuple mutations normalize cleanly
+    wt = sample_catalog.resolve_ectodomain("HLA-A*02:01")
+    assert sample_catalog.resolve_ectodomain("HLA-A*02:01", mutations="").mutations == ()
+    assert sample_catalog.resolve_ectodomain("HLA-A*02:01", mutations="   ").mutations == ()
+    with pytest.raises(TypeError, match="mutations"):
+        sample_catalog.resolve_ectodomain("HLA-A*02:01", mutations=b"K66A")  # type: ignore[arg-type]
+    assert sample_catalog.resolve_ectodomain("HLA-A*02:01", mutations="k66a").mutations == ("K66A",)
+    assert sample_catalog.resolve_ectodomain("HLA-A*02:01", mutations=[[66, "K", "A"]]).mutations == ("K66A",)
+    assert sample_catalog.resolve_ectodomain("HLA-A*02:01", mutations=[(66, "A")]).mutations == ("K66A",)
+    assert wt.groove1[65] == "K"
+
+    # 3. Override domain compatibility & lowercase b2m chain handling
+    with pytest.raises(ValueError, match="non-B2M"):
+        sample_catalog.resolve_ectodomain("HLA-A*02:01", stalk2="HLA-A*02:01")
+    b2m_cat = AlleleCatalog(
+        (
+            a02,
+            CatalogEntry(
+                two_field_allele="B2M_lower",
+                representative_allele="B2M_lower",
+                gene="B2M",
+                mhc_class="I",
+                chain="b2m",
+                species="Homo sapiens",
+                species_category="human",
+                mature_sequence=wt.stalk2,
+            ),
+        )
+    )
+    with pytest.raises(ValueError, match="4-domain MHC ectodomain"):
+        b2m_cat.resolve_ectodomain("B2M_lower")
+    with pytest.raises(ValueError, match="B2M chain"):
+        b2m_cat.resolve_ectodomain("HLA-A*02:01", stalk1="B2M_lower")
+    over_b2m = b2m_cat.resolve_ectodomain("HLA-A*02:01", stalk2="B2M_lower")
+    assert over_b2m.stalk2 == wt.stalk2 and over_b2m.stalk2_source == "override"
