@@ -559,13 +559,14 @@ def test_fixed_frame_ptal_and_trvu_preserve_backbone_and_order():
     assert trvu.alpha2 is not None and not trvu.alpha2.has_overflow_insertions
     assert trvu.extract_imgt_slots([("G-ALPHA2", "61A"), ("G-ALPHA2", "61B"), ("G-ALPHA2", "62")]) == "DRS"
     # Ptal-N*01:01 inserts MDL after W51 (before V52/E53/Q54): stays out of 54A-54C (issue #177
-    # monotonic order invariant) and records MDL losslessly in insertions, a3m_seq, and
-    # pan_class_insertion_counts at HALF1:51 without adding sparse single-clade columns.
+    # monotonic order invariant), overflows the legacy 198-slot Class I frame, and slots cleanly
+    # into HALF1:51A-51C in the 197-slot all-species pan-class frame with zero pan-class overflow.
     assert ptal.extract_imgt_slots([("G-ALPHA1", "54A"), ("G-ALPHA1", "54B"), ("G-ALPHA1", "54C")]) == "---"
+    assert ptal.extract_pan_class_slots([("HALF1", "51A"), ("HALF1", "51B"), ("HALF1", "51C")]) == "MDL"
     assert ptal.has_overflow_insertions
-    assert ptal.has_pan_class_overflow_insertions
+    assert not ptal.has_pan_class_overflow_insertions
     assert [(ins.after_imgt_pos, ins.sequence) for ins in ptal.alpha1.insertions] == [("51", "MDL")]
-    assert ptal.pan_class_insertion_counts[IMGT_PAN_CLASS_GROOVE_SLOTS.index(("HALF1", "51"))] == 3
+    assert ptal.pan_class_insertion_counts[IMGT_PAN_CLASS_GROOVE_SLOTS.index(("HALF1", "51"))] == 0
     assert hla.extract_imgt_slots([("G-ALPHA1", "54A"), ("G-ALPHA1", "54B"), ("G-ALPHA1", "54C")]) == "---"
 
     # Downstream canonical indices in fixed_seq stay perfectly homologous across all three species
@@ -841,14 +842,18 @@ def test_class_ii_galpha_and_gbeta_alignments_and_lossless_roundtrip():
     assert len(IMGT_G_ALPHA_SLOTS) == 87
     assert len(IMGT_G_BETA_SLOTS) == 98
     assert len(IMGT_CLASS_II_GROOVE_SLOTS) == 185
-    assert len(IMGT_PAN_CLASS_HALF1_SLOTS) == 94
-    assert len(IMGT_PAN_CLASS_HALF2_SLOTS) == 93
-    assert len(IMGT_PAN_CLASS_GROOVE_SLOTS) == 187
+    assert len(IMGT_PAN_CLASS_HALF1_SLOTS) == 101
+    assert len(IMGT_PAN_CLASS_HALF2_SLOTS) == 96
+    assert len(IMGT_PAN_CLASS_GROOVE_SLOTS) == 197
     assert ("HALF1", "92A") not in IMGT_PAN_CLASS_GROOVE_SLOTS
-    assert ("HALF1", "51A") not in IMGT_PAN_CLASS_GROOVE_SLOTS
+    assert ("HALF1", "51D") not in IMGT_PAN_CLASS_GROOVE_SLOTS
     assert ("HALF2", "40") not in IMGT_PAN_CLASS_GROOVE_SLOTS
     assert ("HALF2", "41") not in IMGT_PAN_CLASS_GROOVE_SLOTS
-    assert ("HALF2", "65A") not in IMGT_PAN_CLASS_GROOVE_SLOTS
+    assert ("HALF1", "51A") in IMGT_PAN_CLASS_GROOVE_SLOTS
+    assert ("HALF1", "54C") in IMGT_PAN_CLASS_GROOVE_SLOTS
+    assert ("HALF2", "13A") in IMGT_PAN_CLASS_GROOVE_SLOTS
+    assert ("HALF2", "61C") in IMGT_PAN_CLASS_GROOVE_SLOTS
+    assert ("HALF2", "65A") in IMGT_PAN_CLASS_GROOVE_SLOTS
 
     # Canonical reference strings align with identity == 1.0 and zero indels/overhangs
     ref_a = align_domain_to_imgt(HLA_DRA0101_G_ALPHA, "G-ALPHA")
@@ -860,7 +865,7 @@ def test_class_ii_galpha_and_gbeta_alignments_and_lossless_roundtrip():
     assert dr.resolved_mhc_class == "II"
     assert dr.g_alpha is not None and dr.g_beta is not None
     assert len(dr.fixed_seq) == 185
-    assert len(dr.pan_class_fixed_seq) == 187
+    assert len(dr.pan_class_fixed_seq) == 197
     assert set(dr.fixed_seq) <= set(FIXED_FRAME_ALPHABET)
     assert set(dr.pan_class_fixed_seq) <= set(FIXED_FRAME_ALPHABET)
     assert "X" not in dr.fixed_seq
@@ -909,10 +914,10 @@ def test_pan_class_fixed_frame_homologous_geometry_across_class_i_and_ii():
     dq = map_class_ii_groove_positions(_HLA_DQA1_0101_GROOVE, _HLA_DQB1_0201_GROOVE)
     dp = map_class_ii_groove_positions(_HLA_DPA1_0103_GROOVE, _HLA_DPB1_0101_GROOVE)
 
-    # All four molecules live in the exact same 187-slot 3D-homologous coordinate system
+    # All four molecules live in the exact same 197-slot 3D-homologous coordinate system
     for aln in (c1, dr, dq, dp):
-        assert len(aln.pan_class_fixed_seq) == 187
-        assert len(aln.pseudoseq("binding_groove")) == 76
+        assert len(aln.pan_class_fixed_seq) == 197
+        assert len(aln.pseudoseq("binding_groove")) == 85
         assert aln.pan_class_fixed_slots == IMGT_PAN_CLASS_GROOVE_SLOTS
         # Conserved N-glycosylation at HALF1:86, Cys11/W59/Cys74 at HALF2:11/59/74
         assert aln.extract_pan_class_slots([("HALF1", "86"), ("HALF2", "11"), ("HALF2", "59"), ("HALF2", "74")]) == "NCWC"
@@ -933,14 +938,14 @@ def test_pan_class_fixed_frame_homologous_geometry_across_class_i_and_ii():
     assert alpha_only.resolved_mhc_class == "II"
     assert len(alpha_only.fixed_seq) == 185
     assert alpha_only.fixed_seq[87:] == "X" * 98
-    assert alpha_only.pan_class_fixed_seq[94:] == "X" * 93
+    assert alpha_only.pan_class_fixed_seq[101:] == "X" * 96
     assert alpha_only.a3m_seq[-89:] == "-" * 89
 
     beta_only = align_groove_to_imgt({"mhc_class": "II", "groove1": "", "groove2": _HLA_DRB1_0101_GROOVE})
     assert beta_only.resolved_mhc_class == "II"
     assert len(beta_only.fixed_seq) == 185
     assert beta_only.fixed_seq[:87] == "X" * 87
-    assert beta_only.pan_class_fixed_seq[:94] == "X" * 94
+    assert beta_only.pan_class_fixed_seq[:101] == "X" * 101
     assert beta_only.a3m_seq[:82] == "-" * 82
 
 
@@ -981,32 +986,30 @@ def test_pan_class_pocket_slot_union_and_netmhciipan_exact_pseudosequence():
 
 
 def test_pan_class_frame_buckets_galpha_54a_and_tracks_insertion_counts():
-    """Issue #155: 1-aa N-helix hinge fills pan-class 54A; longer insertions record exact overflow counts at 54A."""
+    """Issue #155: 1-3 aa N-helix hinge fills pan-class 54A-54C; longer insertions record exact overflow counts at 54C."""
     # Synthesize a 3-aa teleost-style insertion ('WSP') after DRA IMGT 54 (mature 50 'R')
     galpha_54 = HLA_DRA0101_G_ALPHA[:50] + "WSP" + HLA_DRA0101_G_ALPHA[50:]
     aln_a = align_domain_to_imgt(galpha_54, "G-ALPHA")
     assert aln_a.has_overflow_insertions  # 87-slot G-ALPHA class frame only has 54A-54B
-    assert aln_a.has_pan_class_overflow_insertions  # 187-slot peptide-presenting grid allocates 54A + overflow count 2
-    assert aln_a.pan_class_slot_to_aa["54A"] == "W"
-    idx_54a = IMGT_PAN_CLASS_HALF1_SLOTS.index("54A")
-    assert aln_a.pan_class_insertion_counts[idx_54a] == 2
-    assert sum(aln_a.pan_class_insertion_counts) == 2
+    assert not aln_a.has_pan_class_overflow_insertions  # 197-slot all-species grid captures all 3 residues in 54A-54C
+    assert (aln_a.pan_class_slot_to_aa["54A"], aln_a.pan_class_slot_to_aa["54B"], aln_a.pan_class_slot_to_aa["54C"]) == ("W", "S", "P")
+    assert sum(aln_a.pan_class_insertion_counts) == 0
 
-    # Synthesize a +5 aa insertion after Class I IMGT 54 (1 fills 54A, 4 overflow -> count 4 at 54A)
+    # Synthesize a +5 aa insertion after Class I IMGT 54 (3 fill 54A-54C, 2 overflow -> count 2 at 54C)
     long_ins_g1 = HLA_A0201_G_ALPHA1[:54] + "MDLVK" + HLA_A0201_G_ALPHA1[54:]
     aln_c1 = map_groove_positions(long_ins_g1, HLA_A0201_G_ALPHA2 + "D")
     feats = aln_c1.to_pan_class_features()
     assert feats["mhc_class"] == "I"
-    assert len(feats["seq"]) == 187
-    assert len(feats["groove_surface_seq"]) == 89
-    assert len(feats["binding_groove_seq"]) == 76
+    assert len(feats["seq"]) == 197
+    assert len(feats["groove_surface_seq"]) == 98
+    assert len(feats["binding_groove_seq"]) == 85
     assert len(feats["groove_core_seq"]) == 61
     assert len(feats["pocket_seq"]) == 46
-    assert len(feats["insertion_counts"]) == 187
+    assert len(feats["insertion_counts"]) == 197
     assert aln_c1.has_pan_class_overflow_insertions
-    idx_54a_full = IMGT_PAN_CLASS_GROOVE_SLOTS.index(("HALF1", "54A"))
-    assert feats["insertion_counts"][idx_54a_full] == 4
-    assert sum(feats["insertion_counts"]) == 4
+    idx_54c_full = IMGT_PAN_CLASS_GROOVE_SLOTS.index(("HALF1", "54C"))
+    assert feats["insertion_counts"][idx_54c_full] == 2
+    assert sum(feats["insertion_counts"]) == 2
     assert feats["c_term_overhang_half2"] == "D"
 
 
@@ -1162,7 +1165,7 @@ def test_align_groove_mhc_class_auto_separates_class_i_and_ii():
         HUMAN_B2M_C_DOMAIN,
         mhc_class="auto",
     )
-    assert ecto_c1.mhc_class == "I" and len(ecto_c1.pan_class_fixed_seq) == 387
+    assert ecto_c1.mhc_class == "I" and len(ecto_c1.pan_class_fixed_seq) == 397
     ecto_c2 = align_ectodomain_to_imgt(
         _HLA_DRA0101_GROOVE,
         _HLA_DRB1_0101_GROOVE,
@@ -1170,7 +1173,7 @@ def test_align_groove_mhc_class_auto_separates_class_i_and_ii():
         HLA_DRB1_0101_C_BETA2,
         mhc_class="auto",
     )
-    assert ecto_c2.mhc_class == "II" and len(ecto_c2.pan_class_fixed_seq) == 387
+    assert ecto_c2.mhc_class == "II" and len(ecto_c2.pan_class_fixed_seq) == 397
 
 
 def test_pan_class_groove_and_binding_groove_superset_invariants():
@@ -1186,21 +1189,21 @@ def test_pan_class_groove_and_binding_groove_superset_invariants():
 
     assert len(get_pseudoseq("pocket")) == 46
     assert len(get_pseudoseq("groove_core")) == 61
-    assert len(get_pseudoseq("binding_groove")) == 76
-    assert len(get_pseudoseq("groove_surface")) == 89
-    assert len(get_pseudoseq("groove")) == 187
+    assert len(get_pseudoseq("binding_groove")) == 85
+    assert len(get_pseudoseq("groove_surface")) == 98
+    assert len(get_pseudoseq("groove")) == 197
 
     assert len(get_pseudoseq("pocket", scope="class_i")) == 34
     assert len(get_pseudoseq("groove_core", scope="class_i")) == 60
-    assert len(get_pseudoseq("binding_groove", scope="class_i")) == 75
-    assert len(get_pseudoseq("groove_surface", scope="class_i")) == 88
-    assert len(get_pseudoseq("groove", scope="class_i")) == 184
+    assert len(get_pseudoseq("binding_groove", scope="class_i")) == 82
+    assert len(get_pseudoseq("groove_surface", scope="class_i")) == 95
+    assert len(get_pseudoseq("groove", scope="class_i")) == 192
 
     assert len(get_pseudoseq("pocket", scope="class_ii")) == 34
     assert len(get_pseudoseq("groove_core", scope="class_ii")) == 58
-    assert len(get_pseudoseq("binding_groove", scope="class_ii")) == 70
-    assert len(get_pseudoseq("groove_surface", scope="class_ii")) == 83
-    assert len(get_pseudoseq("groove", scope="class_ii")) == 173
+    assert len(get_pseudoseq("binding_groove", scope="class_ii")) == 74
+    assert len(get_pseudoseq("groove_surface", scope="class_ii")) == 87
+    assert len(get_pseudoseq("groove", scope="class_ii")) == 178
 
     assert len(get_pseudoseq("netmhcpan")) == 34
     assert len(get_pseudoseq("netmhciipan")) == 34
@@ -1220,24 +1223,24 @@ def test_pan_class_groove_and_binding_groove_superset_invariants():
         assert pan_idx == (c1_idx | c2_idx)
 
     # Every Class I / Class II tier omits opposite-class structural gaps
-    assert all(d in ("G-ALPHA1", "G-ALPHA2") and p not in ("1.2", "1.1", "7A") for d, p in get_pseudoseq("class_i:groove").slots)
+    assert all(d in ("G-ALPHA1", "G-ALPHA2") and p not in ("1.2", "1.1", "7A", "7B", "7C") for d, p in get_pseudoseq("class_i:groove").slots)
     assert all(
         d in ("G-ALPHA", "G-BETA")
-        and not (d == "G-ALPHA" and p in ("16", "17", "18", "19", "40", "41", "57", "58", "59", "60"))
-        and not (d == "G-BETA" and p in ("89", "90", "91", "92"))
+        and not (d == "G-ALPHA" and p in ("16", "17", "18", "19", "40", "41", "51A", "51B", "51C", "57", "58", "59", "60"))
+        and not (d == "G-BETA" and p in ("61C", "65A", "89", "90", "91", "92"))
         for d, p in get_pseudoseq("class_ii:groove").slots
     )
 
     # Position metadata aligns 1:1 with IMGT_PAN_CLASS_GROOVE_SLOTS
     full = get_pseudoseq("groove")
-    assert len(full.positions) == 187
+    assert len(full.positions) == 197
     for idx, (pos, slot) in enumerate(zip(full.positions, IMGT_PAN_CLASS_GROOVE_SLOTS)):
         assert isinstance(pos, PseudoseqPosition)
         assert pos.index == idx and pos.pan_index == idx
         assert (pos.domain, pos.imgt_pos) == slot
     assert sum(1 for s in full.positions if "groove_core" in s.tags) == 61
-    assert sum(1 for s in full.positions if "binding_groove" in s.tags) == 76
-    assert sum(1 for s in full.positions if "groove_surface" in s.tags) == 89
+    assert sum(1 for s in full.positions if "binding_groove" in s.tags) == 85
+    assert sum(1 for s in full.positions if "groove_surface" in s.tags) == 98
     assert sum(1 for s in full.positions if "mhcflurry_39" in s.tags) == 39
     assert sum(1 for s in full.positions if "mhcflurry_37_groove" in s.tags) == 36
     assert sum(1 for s in full.positions if "netmhciipan" in s.tags) == 34
@@ -1249,13 +1252,13 @@ def test_pan_class_groove_and_binding_groove_superset_invariants():
     assert get_pseudoseq("binding_groove").slice_groove(a02.pan_class_fixed_seq) == a02.pseudoseq("binding_groove")
     assert len(a02.pseudoseq("pocket")) == 46
     assert len(a02.pseudoseq("groove_core")) == 61
-    assert len(a02.pseudoseq("binding_groove")) == 76
-    assert len(a02.pseudoseq("groove_surface")) == 89
+    assert len(a02.pseudoseq("binding_groove")) == 85
+    assert len(a02.pseudoseq("groove_surface")) == 98
     assert len(a02.pseudoseq("pocket", scope="class_i")) == 34
     assert len(a02.pseudoseq("groove_core", scope="class_i")) == 60
-    assert len(a02.pseudoseq("binding_groove", scope="class_i")) == 75
-    assert len(a02.pseudoseq("groove_surface", scope="class_i")) == 88
-    assert len(a02.pseudoseq("groove", scope="class_i")) == 184
+    assert len(a02.pseudoseq("binding_groove", scope="class_i")) == 82
+    assert len(a02.pseudoseq("groove_surface", scope="class_i")) == 95
+    assert len(a02.pseudoseq("groove", scope="class_i")) == 192
     assert len(a02.pseudoseq("mhcflurry_39")) == 39
     assert len(a02.pseudoseq("mhcflurry_37_groove")) == 36
     assert a02.pseudoseq("netmhcpan") == "YFAMYGEKVAHTHVDTLYVRYHYYTWAVLAYTWY"
@@ -1315,37 +1318,59 @@ def test_pan_class_groove_and_binding_groove_superset_invariants():
         assert len(aln.pseudoseq("class_ii:pocket")) == 34
         assert aln.pseudoseq("class_ii:pocket") == aln.pseudoseq("netmhciipan")
         assert len(c2_gc_seq) == 58
-        assert len(aln.pseudoseq("class_ii:binding_groove")) == 70
-        assert len(aln.pseudoseq("class_ii:groove_surface")) == 83
-        assert len(aln.pseudoseq("class_ii:groove")) == 173
+        assert len(aln.pseudoseq("class_ii:binding_groove")) == 74
+        assert len(aln.pseudoseq("class_ii:groove_surface")) == 87
+        assert len(aln.pseudoseq("class_ii:groove")) == 178
         assert "".join(gc_seq[i] for i in gc_pos) == expected
         assert "".join(bg_seq[i] for i in bg_pos) == expected
         assert "".join(c2_gc_seq[i] for i in c2_gc_pos) == expected
 
 
 def test_peptide_presenting_weird_species_indels_and_clean_vertebrate_alignments():
-    """Rare clade indels stay lossless via overflow/insertion_counts; calibrated profiles eliminate jitter."""
-    # 1. Bat MyotisLucifugus-B*67:01 (PDB 8HSM): 5-aa MQQPW after W51 stays lossless without >99.5%-empty grid columns
+    """Major vertebrate & MS-hitlist indels fit directly in fixed frames; longer indels stay lossless via overflow."""
+    # 1. Bat Ptal-N*01:01 (PDB 6J2D, +3 MDL) fits 100% into HALF1:51A-51C with zero overflow;
+    #    MyotisLucifugus-B*67:01 (PDB 8HSM, +5 MQQPW) fills 51A-51C=MQQ with overflow count 2 at 51C.
+    ptal = map_groove_positions(
+        "GSHSLRYFYTSVSRPGRGDPRFIAVGYVDDTQFVRFDSDAASPRAEPRAPWMDLVEQQDPQYWDRETQISKGNAQTYRVGLRNLRGYYNQSEA",
+        "GSHTLQRMYGCDVGPDGRLLRGYHQYAYDGADYIALNEDLRSWTAADTAAQITQRKWEAAGVAEQLRAYLEGLCVEWLRRYLENGKETLQRAD",
+    )
+    assert not ptal.has_pan_class_overflow_insertions
+    assert ptal.extract_pan_class_slots([("HALF1", "51"), ("HALF1", "51A"), ("HALF1", "51B"), ("HALF1", "51C"), ("HALF1", "52")]) == "WMDLV"
+
     myotis = map_groove_positions(
         "GPHSLRYFYTSVSRPGRGEPRFLAVGYVDDTQFVRFDSDAPNPKAEPRAPWMQQPWVEQEDPEYFHRSTRIFKGAAQIDRGNLQTLRGYYNQSED",
         "GSHTIQRMFGCDLGPDGRLLRGYNQYAYDGADYIALNEDLTSWTAADMAAQITKRKWEAAGDAEHYRSYLEGLCVKWLQIYLDKGKETLQRAD",
     )
     assert myotis.has_pan_class_overflow_insertions
     assert [(ins.after_imgt_pos, ins.sequence) for ins in myotis.alpha1.insertions] == [("51", "MQQPW")]
-    assert myotis.pan_class_insertion_counts[IMGT_PAN_CLASS_GROOVE_SLOTS.index(("HALF1", "51"))] == 5
+    assert myotis.extract_pan_class_slots([("HALF1", "51A"), ("HALF1", "51B"), ("HALF1", "51C")]) == "MQQ"
+    assert myotis.pan_class_insertion_counts[IMGT_PAN_CLASS_GROOVE_SLOTS.index(("HALF1", "51C"))] == 2
     assert "mqqpw" in myotis.alpha1.a3m_seq
 
-    # 2. Dog DLA-88*508:01 (PDB 5F1I): L155 after IMGT 65 stays lossless without sparse 65A column
+    # 2. Dog DLA-88*508:01 (PDB 5F1I): L155 fits directly into HALF2:65A with zero overflow!
     dla = map_groove_positions(
         "SHSLRYFYTSVSRPGRGDPRFIAVGYVDDTQFVRFDSDAATGRTEPRAPWVEQEGPEYWDGETRKVKETAQVYRVDLDTLRGYYNQSEA",
         "GSHTIQTMYGCDLGPGGRLLRGYRQDAYDGADYIALNEDLRSWTAADTAAQITRRKWEAAGVAELQWRNYLETTCVEWLQRYLEMGKETLLRA",
     )
-    assert dla.has_pan_class_overflow_insertions
-    assert [(ins.after_imgt_pos, ins.sequence) for ins in dla.alpha2.insertions] == [("65", "L")]
-    assert dla.pan_class_insertion_counts[IMGT_PAN_CLASS_GROOVE_SLOTS.index(("HALF2", "65"))] == 1
-    assert dla.extract_pan_class_slots([("HALF2", "65"), ("HALF2", "66")]) == "EQ"
+    assert not dla.has_pan_class_overflow_insertions
+    assert dla.extract_pan_class_slots([("HALF2", "65"), ("HALF2", "65A"), ("HALF2", "66")]) == "ELQ"
 
-    # 3. Avian 1-aa kink insertions collapse cleanly into shared HALF2:61B (zero overflow!)
+    # 3. Tasmanian devil Saha-UA*35:01 (+3 VKD at 54A-54C + 61B=R) and frog Xela-UAA (54A=K + 61B-61C=EV) fit with zero overflow!
+    saha = map_groove_positions(
+        "GSHSLRYFDTAVSRPGLGEPRFLSVGYVDDQQFVRFDSDSASQSEEPRAPWMEKVKDVDPGYWEQETQIIKETAQISRVDLQTLRGYYNQSEG",
+        "GAHTFQRMYGCEVSPELSFQRGFLQFAYDGQDYIALDTETLTWAAAQNEAVNTKRKWEAERSYAERDKAYLEETCVLWVQKYLEMGKESLQRAD",
+    )
+    assert not saha.has_pan_class_overflow_insertions
+    assert saha.extract_pan_class_slots([("HALF1", "54A"), ("HALF1", "54B"), ("HALF1", "54C"), ("HALF2", "61B")]) == "VKDR"
+
+    xela = map_groove_positions(
+        "SLRYYYTGVSDRTFGLPECSIVGYVDEAQIVRYSSDNQKFEPASQWMKQKEGPEYWERETQNAKGVEAWFKHNVKVAMDRFNQSS",
+        "GTHMVQYMYGCELGDDGSIRGYEQYGYDGREFFALDTEGWVYVPTEREAQLTTQKWNSPEVNVPERYKNYLQNICIEGLKRYLSYGQAELEKRV",
+    )
+    assert not xela.has_pan_class_overflow_insertions
+    assert xela.extract_pan_class_slots([("HALF1", "54A"), ("HALF2", "61B"), ("HALF2", "61C")]) == "KEV"
+
+    # 4. Avian 1-aa kink insertions collapse cleanly into shared HALF2:61B (zero overflow!)
     bird_kink = align_domain_to_imgt(
         "GSHTLQRMYGCDLLPDGTIRGYHQAAYDGRDFVAFDKETMTFTAAVPEAVPTKRRWKHEGTVAERLTNYLKHTCVEWLRRYVEYGKAELLRRE",
         "G-ALPHA2",
@@ -1354,7 +1379,7 @@ def test_peptide_presenting_weird_species_indels_and_clean_vertebrate_alignments
     assert bird_kink.imgt_to_aa.get("11") == "C" and bird_kink.imgt_to_aa.get("74") == "C"
     assert bird_kink.pan_class_slot_to_aa["61B"] != "-"
 
-    # 4. Calibrated profiles eliminate ins+del jitter on Mallard duck UAA, Nurse shark UAA, and teleost fish DAB
+    # 5. Calibrated profiles eliminate ins+del jitter on Mallard duck UAA, Nurse shark UAA, and teleost fish DAB
     mallard_g1 = align_domain_to_imgt(
         "EPHSVRYFHTAVSEPSPGVPQFVSVGYLDGEAFVYYDSETRRKEPRADWTSAIDDQQYWERNTRISQNNEQIYRVNLETLRERYNQSR",
         "G-ALPHA1",
@@ -1375,6 +1400,8 @@ def test_peptide_presenting_weird_species_indels_and_clean_vertebrate_alignments
     )
     assert salmon_dab.imgt_to_aa.get("11") == "C" and salmon_dab.imgt_to_aa.get("74") == "C"
     assert [(ins.after_imgt_pos, ins.sequence) for ins in salmon_dab.insertions] == [("13", "S")]
+    assert not salmon_dab.has_pan_class_overflow_insertions
+    assert salmon_dab.pan_class_slot_to_aa["13A"] == "S"
     assert not any(d.imgt_pos in ("14", "19", "20", "21") for d in salmon_dab.deletions)
 
     seabass_dab = align_domain_to_imgt(

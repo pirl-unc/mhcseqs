@@ -1755,13 +1755,13 @@ def build_parser() -> tuple[HelpArgumentParser, HelpArgumentParser]:
     # align — batch IMGT alignment across the catalog
     align_parser = subparsers.add_parser(
         "align",
-        help="Align the allele catalog (per-chain, binding grooves, or 387-slot ectodomains) onto IMGT coordinates",
+        help="Align the allele catalog (per-chain, binding grooves, or 397-slot ectodomains) onto IMGT coordinates",
     )
     align_parser.add_argument(
         "--mode",
         choices=ALIGN_MODES,
         default="chain",
-        help="Alignment granularity: per-chain rows, paired binding grooves, or 387-slot 4-domain ectodomains (default: chain)",
+        help="Alignment granularity: per-chain rows, paired binding grooves, or 397-slot 4-domain ectodomains (default: chain)",
     )
     align_parser.add_argument(
         "--scope",

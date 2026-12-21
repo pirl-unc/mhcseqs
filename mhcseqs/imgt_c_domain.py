@@ -26,9 +26,9 @@ and coreceptor-docking homology rather than chain order:
   docking patch on the CD-strand (``45.1-45.6``), D-strand (``77-83``), and
   E-strand (``87-95``).
 
-Combining the 187-slot peptide-presenting pan-class groove frame (:data:`~mhcseqs.imgt.IMGT_PAN_CLASS_GROOVE_SLOTS`)
+Combining the 197-slot all-species peptide-presenting pan-class groove frame (:data:`~mhcseqs.imgt.IMGT_PAN_CLASS_GROOVE_SLOTS`)
 with the 200-slot pan-class stalk frame (:data:`IMGT_PAN_CLASS_STALK_SLOTS`) yields a
-unified 387-slot 4-domain MHC ectodomain frame (:data:`IMGT_PAN_CLASS_ECTODOMAIN_SLOTS`).
+unified 397-slot 4-domain MHC ectodomain frame (:data:`IMGT_PAN_CLASS_ECTODOMAIN_SLOTS`).
 """
 
 from __future__ import annotations
@@ -111,8 +111,8 @@ IMGT_PAN_CLASS_ALPHA3_BETA2_SLOTS: tuple[tuple[str, str], ...] = tuple(("ALPHA3_
 #: Unified 200-slot pan-class stalk frame: 100 ``B2M_ALPHA2`` + 100 ``ALPHA3_BETA2``.
 IMGT_PAN_CLASS_STALK_SLOTS: tuple[tuple[str, str], ...] = IMGT_PAN_CLASS_B2M_ALPHA2_SLOTS + IMGT_PAN_CLASS_ALPHA3_BETA2_SLOTS
 
-#: Unified 387-slot 4-domain pan-class MHC ectodomain frame:
-#: 187 groove (``HALF1`` + ``HALF2``) + 200 stalk (``B2M_ALPHA2`` + ``ALPHA3_BETA2``).
+#: Unified 397-slot 4-domain pan-class MHC ectodomain frame:
+#: 197 groove (``HALF1`` + ``HALF2``) + 200 stalk (``B2M_ALPHA2`` + ``ALPHA3_BETA2``).
 IMGT_PAN_CLASS_ECTODOMAIN_SLOTS: tuple[tuple[str, str], ...] = IMGT_PAN_CLASS_GROOVE_SLOTS + IMGT_PAN_CLASS_STALK_SLOTS
 
 #: Atomic contact positions (<4.5 A) between HLA-A*02:01 alpha-3 and CD8aa (PDB 1AKJ).
@@ -473,12 +473,12 @@ class StalkAlignment:
 
 @dataclass(frozen=True)
 class EctodomainAlignment:
-    """Unified 387-slot 4-domain pan-class IMGT alignment (187 groove + 200 stalk).
+    """Unified 397-slot 4-domain pan-class IMGT alignment (197 groove + 200 stalk).
 
     Aligns all four ectodomain segments across MHC Class I and Class II:
 
-    - ``HALF1`` (94 slots): Class I ``G-ALPHA1`` <-> Class II ``G-ALPHA``
-    - ``HALF2`` (93 slots): Class I ``G-ALPHA2`` <-> Class II ``G-BETA``
+    - ``HALF1`` (101 slots): Class I ``G-ALPHA1`` <-> Class II ``G-ALPHA``
+    - ``HALF2`` (96 slots): Class I ``G-ALPHA2`` <-> Class II ``G-BETA``
     - ``B2M_ALPHA2`` (100 slots): Class I ``B2M`` <-> Class II ``C-ALPHA2``
     - ``ALPHA3_BETA2`` (100 slots): Class I ``C-ALPHA3`` <-> Class II ``C-BETA2``
     """
@@ -501,17 +501,17 @@ class EctodomainAlignment:
 
     @property
     def pan_class_fixed_slots(self) -> tuple[tuple[str, str], ...]:
-        """Ordered 387-slot coordinates for :attr:`pan_class_fixed_seq`."""
+        """Ordered 397-slot coordinates for :attr:`pan_class_fixed_seq`."""
         return IMGT_PAN_CLASS_ECTODOMAIN_SLOTS
 
     @property
     def pan_class_fixed_seq(self) -> str:
-        """387-char pan-class ectodomain string (187 groove + 200 stalk)."""
+        """397-char pan-class ectodomain string (197 groove + 200 stalk)."""
         return self.groove.pan_class_fixed_seq + self.stalk.pan_class_fixed_seq
 
     @property
     def pan_class_insertion_counts(self) -> tuple[int, ...]:
-        """387-int tuple of overflow insertion counts across all four ectodomain halves."""
+        """397-int tuple of overflow insertion counts across all four ectodomain halves."""
         return self.groove.pan_class_insertion_counts + self.stalk.pan_class_insertion_counts
 
     def to_pan_class_features(self) -> dict[str, Any]:
@@ -958,7 +958,7 @@ def align_ectodomain_to_imgt(
     *,
     mhc_class: str | None = None,
 ) -> EctodomainAlignment:
-    """Align all four MHC ectodomain segments onto the unified 387-slot pan-class IMGT frame.
+    """Align all four MHC ectodomain segments onto the unified 397-slot pan-class IMGT frame.
 
     Parameters
     ----------
@@ -978,7 +978,7 @@ def align_ectodomain_to_imgt(
     Returns
     -------
     EctodomainAlignment
-        Combined 187-slot groove + 200-slot stalk alignment (387 slots total).
+        Combined 197-slot groove + 200-slot stalk alignment (397 slots total).
     """
     ecto_rec: Optional[EctodomainRecord] = None
     if isinstance(record_or_groove1, EctodomainRecord):
