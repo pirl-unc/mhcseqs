@@ -2,7 +2,7 @@
 
 Verifies that ``align_groove_to_imgt()`` aligns canonical peptide-contacting
 residues onto their exact 3D-homologous coordinates in both class-specific
-``fixed_seq`` and the unified 187-slot ``pan_class_fixed_seq`` across 39
+``fixed_seq`` and the unified 197-slot ``pan_class_fixed_seq`` across 39
 well-characterized vertebrate Class I and Class II MHC molecules spanning
 14 species (human, mouse, rat, macaque, pig, dog, bat, Tasmanian devil,
 chicken, mallard duck, African clawed frog, grass carp, Atlantic salmon, and
@@ -705,14 +705,13 @@ def test_imgt_frame_and_hotspot_schemas_validate_cleanly():
         G_ALPHA_INSERTION_HOTSPOTS,
         G_BETA_INSERTION_HOTSPOTS,
         *PAN_CLASS_HALF1_INSERTION_HOTSPOTS.values(),
-        PAN_CLASS_HALF2_INSERTION_HOTSPOTS["G-ALPHA2"],
+        *PAN_CLASS_HALF2_INSERTION_HOTSPOTS.values(),
     )
     for table in all_tables:
         assert len(table) >= 1
         for hs in table:
             assert isinstance(hs, InsertionHotspot)
             assert hs.name and hs.lineage
-    assert PAN_CLASS_HALF2_INSERTION_HOTSPOTS["G-BETA"] == ()
 
     # Verify clean spaced names and backwards-compatible compact aliases refer to the exact same tuples
     assert mhcseqs.G_ALPHA1_POSITIONS is mhcseqs.GALPHA1_POSITIONS
@@ -744,10 +743,10 @@ def test_crystallographic_peptide_contacts_and_structural_invariants(
     aln = align_groove_to_imgt(groove1, groove2, mhc_class=mhc_class)
     assert aln.resolved_mhc_class == mhc_class
     assert aln.alpha1 is not None and aln.alpha2 is not None
-    assert len(aln.pan_class_fixed_seq) == len(IMGT_PAN_CLASS_GROOVE_SLOTS) == 187
+    assert len(aln.pan_class_fixed_seq) == len(IMGT_PAN_CLASS_GROOVE_SLOTS) == 197
     assert len(aln.pseudoseq("groove_core")) == 61
-    assert len(aln.pseudoseq("binding_groove")) == 76
-    assert len(aln.pseudoseq("groove_surface")) == 89
+    assert len(aln.pseudoseq("binding_groove")) == 85
+    assert len(aln.pseudoseq("groove_surface")) == 98
 
     # 1. Strict monotonic subsequence invariant on both class-specific and pan-class frames
     assert _is_subseq(aln.alpha1.fixed_seq.replace("-", "").replace("X", ""), groove1), f"{allele} ({pdb_note}) H1 fixed scrambled"

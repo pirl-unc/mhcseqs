@@ -81,9 +81,9 @@ Roughly in reading order:
    alignment-free parser decides a decomposition, the groove status codes, and
    the literature the grammar comes from.
 4. [Pan-class IMGT alignment](pan-class-alignment.md): unified `pseudoseq`
-   registry across five nested structural tiers (`46/61/76/89/187` pan-class,
-   `34/60/75/88/184` Class I, `34/58/70/83/173` Class II), published baselines
-   (NetMHCpan/NetMHCIIpan/MHCflurry), per-column metadata, and 387-slot
+   registry across five nested structural tiers (`46/61/85/98/197` pan-class,
+   `34/60/82/95/192` Class I, `34/58/74/87/178` Class II), published baselines
+   (NetMHCpan/NetMHCIIpan/MHCflurry), per-column metadata, and 397-slot
    ectodomain alignment.
 5. [Datasets and columns](data.md): catalog columns, curated B2M and coreceptor
    tables, and the independently versioned `mhc-proteins` record layer.

@@ -60,9 +60,9 @@ bl_alpha, bl_beta = catalog.resolve_pair("Gaga-BLB1*02:01")  # pairs with Gaga-B
 mut_a, mut_b = catalog.resolve_pair("HLA-DRA*01:01/DRB1*01:01 C30S mutant")
 
 # Dirt-simple pseudosequence lookup (single allele, Class II pair, or deduplicated batch)
-mhcseqs.list_pseudoseqs(scope="pan_class")                  # pocket (46), groove_core (61), binding_groove (76), groove_surface (89), groove (187)
-catalog.pseudoseq("HLA-A*02:01", "binding_groove")          # 76-aa pan-class binding groove
-catalog.pseudoseq("HLA-DRB1*04:01", "class_ii:binding_groove")  # 70-aa Class II binding groove
+mhcseqs.list_pseudoseqs(scope="pan_class")                  # pocket (46), groove_core (61), binding_groove (85), groove_surface (98), groove (197)
+catalog.pseudoseq("HLA-A*02:01", "binding_groove")          # 85-aa pan-class binding groove
+catalog.pseudoseq("HLA-DRB1*04:01", "class_ii:binding_groove")  # 74-aa Class II binding groove
 catalog.pseudoseq("HLA-A*02:01", "mhcflurry_39")            # 39-aa MHCflurry Class I baseline
 catalog.pseudoseqs(["HLA-A*02:01", "HLA-DRA*01:01/DRB1*04:01"], "groove_core")  # 61 aa each
 
@@ -102,15 +102,15 @@ bola.stalk1_allele     # locus consensus identifier
 aad = catalog.resolve_ectodomain("HLA-A*02:01", stalk1="H2-D*d", b2m_species="mouse")
 aad.stalk1_source      # "override"
 
-# One-step 387-slot pan-class IMGT alignment (187 groove + 100 B2M_ALPHA2 + 100 ALPHA3_BETA2)
+# One-step 397-slot pan-class IMGT alignment (197 groove + 100 B2M_ALPHA2 + 100 ALPHA3_BETA2)
 aln = mhcseqs.align_ectodomain("HLA-A*02:01")   # or ecto.align(), or catalog.align_ectodomain(...)
-aln.pan_class_fixed_seq  # 387-char unified sequence
+aln.pan_class_fixed_seq  # 397-char unified sequence
 aln.ectodomain_record    # underlying EctodomainRecord with raw domains and stalk provenance
 
 # Full-catalog IMGT alignment as a DataFrame (with domain-sequence deduplication)
 df_chains = catalog.align_all(mode="chain", include_b2m=True)      # every chain + B2M on shared slots
-df_grooves = catalog.align_all(mode="groove")                      # paired pan-class binding-groove tiers (46/61/76/89/187)
-df_c2 = catalog.align_all(mode="groove", scope="class_ii")         # Class II-only tiers (34/58/70/83/173)
+df_grooves = catalog.align_all(mode="groove")                      # paired pan-class binding-groove tiers (46/61/85/98/197)
+df_c2 = catalog.align_all(mode="groove", scope="class_ii")         # Class II-only tiers (34/58/74/87/178)
 df_ecto = catalog.align_all(mode="ectodomain", stalk_fallback="gene_consensus")
 # Top-level shortcut: mhcseqs.align_catalog(mode="groove", species="Homo sapiens")
 ```
@@ -233,7 +233,7 @@ IMGT G-DOMAIN numbering and multi-clade structural profile Class I, Class II, an
 - `align_groove_to_imgt(record_or_groove1, groove2=None, *, mhc_class=None)` — align a Class I or Class II `AlleleRecord`, row dict, or `(groove1, groove2)` pair against the shipped per-domain multi-clade PSSM + loop gap-penalty profiles (`G-ALPHA1`/`G-ALPHA2` for Class I, `G-ALPHA`/`G-BETA` for Class II), returning a `GrooveAlignment` with all granularities from one exact alignment:
   - variable-length lossless `residues` (`AlignedResidue` tokens, including N/C-terminal overhangs) and `a3m_seq` (uppercase `A-Z` canonical match including observed `'X'`, lowercase `a-z` internal insertion or N/C-terminal overhang, `'-'` for any unoccupied match column). Each domain records internal deletions in `deletions` and terminal truncations in `n_term_missing` and `c_term_missing`.
   - class-specific fixed-index `fixed_seq` with zero dead columns: 198 slots over `IMGT_CLASS_I_GROOVE_SLOTS` for Class I, or 185 slots over `IMGT_CLASS_II_GROOVE_SLOTS` for Class II (22-token `FIXED_FRAME_ALPHABET` separating `'-'` structural gap from `'X'` missing/truncated, plus `overflow_insertions`)
-  - shared 3D-homologous peptide-presenting pan-class frame `pan_class_fixed_seq` (187 slots over `IMGT_PAN_CLASS_GROOVE_SLOTS` = 94 `HALF1` + 93 `HALF2`, every column occupied across 81 to 500+ vertebrate species), mapping Class I (`G-ALPHA1`/`G-ALPHA2`) and Class II (`G-ALPHA`/`G-BETA`) into one unified 3D coordinate system where `'-'` vs `'X'` encodes class-defining structural differences and broad multi-clade insertions (`7A` DQα/I-Aα, `54A` ancestral gnathostome 3₁₀-loop, `61B` Class II β + non-mammal α2 kink), while preserving sparse clade insertions (`51A–51E` bats, `65A` dog `DLA-88`) and non-peptide-binders losslessly in `pan_class_insertion_counts` (187-tuple), `pan_class_overflow_insertions`, and `a3m_seq`
+  - shared 3D-homologous all-species peptide-presenting pan-class frame `pan_class_fixed_seq` (197 slots over `IMGT_PAN_CLASS_GROOVE_SLOTS` = 101 `HALF1` + 96 `HALF2`), mapping Class I (`G-ALPHA1`/`G-ALPHA2`) and Class II (`G-ALPHA`/`G-BETA`) into one unified 3D coordinate system where `'-'` vs `'X'` encodes class-defining structural differences and vertebrate/hitlist insertions (`7A–7C` DQα/fish/frog, `51A–51C` bats `Ptal`/`Myotis`/lizards/duck, `54A–54C` fish/marsupials/pig/birds/sharks, `13A` teleost `DAB`/Class I, `61B–61C` Class II β/frogs/fish, `65A` canine `DLA-88` L155), while preserving longer tails and non-peptide-binders losslessly in `pan_class_insertion_counts` (197-tuple), `pan_class_overflow_insertions`, and `a3m_seq`
   - unified pseudosequence extraction via `GrooveAlignment.pseudoseq(name, scope=...)`, `extract_positions(...)`, `extract_imgt_slots(...)`, `extract_pan_class_slots(...)`, `extract_pan_class_pocket_seq()` (46-slot `IMGT_PAN_CLASS_POCKET_SLOTS`), and `to_pan_class_features()` — see [Pan-class IMGT alignment](pan-class-alignment.md)
 
 ### `mhcseqs.pseudosequences`
@@ -256,7 +256,7 @@ IMGT C-LIKE-DOMAIN unique numbering and pan-class stalk / 4-domain ectodomain al
 
 - `align_c_domain_to_imgt(seq, domain)` — align a single `C-ALPHA3`, `B2M`, `C-ALPHA2`, or `C-BETA2` sequence onto the unified 100-slot `IMGT_C_DOMAIN_SLOTS` frame (`CDomainAlignment`)
 - `align_stalk_to_imgt(stalk1_or_record, stalk2=None, *, mhc_class=None, b2m=None, alpha3=None, alpha2=None, beta2=None)` — align both stalk C1-set domains into the 200-slot `IMGT_PAN_CLASS_STALK_SLOTS` frame pairing `B2M_ALPHA2` (`B2M` <-> `C-ALPHA2`) and `ALPHA3_BETA2` (`C-ALPHA3` <-> `C-BETA2`) (`StalkAlignment`)
-- `align_ectodomain_to_imgt(record_or_groove1, groove2=None, stalk1=None, stalk2=None, *, mhc_class=None)` — align all four ectodomain domains into the unified 387-slot `IMGT_PAN_CLASS_ECTODOMAIN_SLOTS` frame (187 groove + 200 stalk) (`EctodomainAlignment`); also exposed as `AlleleCatalog.align_ectodomain(...)` and `AlleleCatalog.pan_class_ectodomain_features(...)`
+- `align_ectodomain_to_imgt(record_or_groove1, groove2=None, stalk1=None, stalk2=None, *, mhc_class=None)` — align all four ectodomain domains into the unified 397-slot `IMGT_PAN_CLASS_ECTODOMAIN_SLOTS` frame (197 groove + 200 stalk) (`EctodomainAlignment`); also exposed as `AlleleCatalog.align_ectodomain(...)` and `AlleleCatalog.pan_class_ectodomain_features(...)`
 - `IMGT_C_DOMAIN_SLOTS`, `IMGT_PAN_CLASS_B2M_ALPHA2_SLOTS`, `IMGT_PAN_CLASS_ALPHA3_BETA2_SLOTS`, `IMGT_PAN_CLASS_STALK_SLOTS`, `IMGT_PAN_CLASS_ECTODOMAIN_SLOTS`, `IMGT_PAN_CLASS_CORECEPTOR_SLOTS`, `c_domain_structural_element`
 
 ### `mhcseqs.ectodomain`

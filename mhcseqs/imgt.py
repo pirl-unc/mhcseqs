@@ -493,42 +493,48 @@ IMGT_CLASS_II_GROOVE_SLOTS: tuple[tuple[str, str], ...] = tuple(("G-ALPHA", s) f
     ("G-BETA", s) for s in IMGT_G_BETA_SLOTS
 )
 
-#: Shared 3D-homologous peptide-presenting Pan-Class Half 1 slot schema (94 slots,
-#: shared by G-ALPHA1 and G-ALPHA). Covers every canonical G-ALPHA1/G-ALPHA
-#: position plus broad multi-clade peptide-presenting slots: Class II alpha N-term
-#: (1.2, 1.1; 91-103 species), DQalpha/I-Aalpha A-strand bulge (7A; 81 species),
-#: and ancestral gnathostome 3_10-loop (54A; 142 species across sharks, bony fish,
-#: amphibians, chicken BF2, and Class II alpha). Every column is occupied across
-#: >= 81 vertebrate species; rare clade-specific indels (bat 51A-51E) and
-#: non-peptide-binders (MICA, HLA-DMA) stay losslessly in ``insertions`` / ``a3m_seq``.
+#: Shared 3D-homologous all-species peptide-presenting Pan-Class Half 1 slot
+#: schema (101 slots, shared by G-ALPHA1 and G-ALPHA). Covers every canonical
+#: G-ALPHA1/G-ALPHA position plus broad multi-clade and hitlist-species
+#: peptide-presenting indels: Class II alpha N-term (1.2, 1.1), A-strand bulge
+#: (7A-7C: DQalpha/I-Aalpha, fish DAA, tuatara, frog), W51 A-pocket hinge
+#: (51A-51C: bat Ptal-N*01:01 MDL / Myotis, iguana, duck), and ancestral
+#: 3_10-to-helix hinge (54A-54C: 79 species including fish DAA/UBA, Tasmanian
+#: devil Saha-UA VKD, pig SLA-3*07 EGQ, turtles, lizards, chicken BF2, sharks).
 IMGT_PAN_CLASS_HALF1_SLOTS: tuple[str, ...] = (
     ("1.2", "1.1")
     + tuple(str(i) for i in range(1, 8))
-    + ("7A",)
-    + tuple(str(i) for i in range(8, 55))
-    + ("54A",)
+    + ("7A", "7B", "7C")
+    + tuple(str(i) for i in range(8, 52))
+    + ("51A", "51B", "51C")
+    + ("52", "53", "54")
+    + ("54A", "54B", "54C")
     + tuple(str(i) for i in range(55, 91))
 )
 
-#: Shared 3D-homologous peptide-presenting Pan-Class Half 2 slot schema (93 slots,
-#: shared by G-ALPHA2 and G-BETA). Covers every canonical G-ALPHA2/G-BETA
-#: position including universal 61A/72A and Class II beta / non-mammal Class I
-#: helix-kink 61B (499 species). Every column is occupied across >= 175 species;
-#: rare clade-specific indels (canine DLA-88 L155 at 65A) and non-peptide-binder
-#: bloat (CD1/MR1/DMB CD-turn 40/41/40A-40C) stay losslessly in ``insertions`` / ``a3m_seq``.
+#: Shared 3D-homologous all-species peptide-presenting Pan-Class Half 2 slot
+#: schema (96 slots, shared by G-ALPHA2 and G-BETA). Covers every canonical
+#: G-ALPHA2/G-BETA position including AB-turn 13A (72 species: teleost fish
+#: DAB + Class I), universal 61A/72A, helix-kink 61B (499 species) and 61C
+#: (30 species: Xenopus/Agalychnis frogs + teleost fish), and canine DLA-88
+#: L155 helix bulge 65A (PDB 5F1I).
 IMGT_PAN_CLASS_HALF2_SLOTS: tuple[str, ...] = (
-    tuple(str(i) for i in range(1, 40))
+    tuple(str(i) for i in range(1, 14))
+    + ("13A",)
+    + tuple(str(i) for i in range(14, 40))
     + tuple(str(i) for i in range(42, 62))
-    + ("61A", "61B")
-    + tuple(str(i) for i in range(62, 73))
+    + ("61A", "61B", "61C")
+    + tuple(str(i) for i in range(62, 66))
+    + ("65A",)
+    + tuple(str(i) for i in range(66, 73))
     + ("72A",)
     + tuple(str(i) for i in range(73, 93))
 )
 
-#: Unified peptide-presenting Pan-Class fixed-index IMGT groove frame (187 slots:
-#: 94 HALF1 + 93 HALF2). Top tier of the 5-level pan-class hierarchy
-#: (pocket 46 < groove_core 61 < binding_groove 76 < groove_surface 89 < groove 187),
-#: with >= 13 aa separation between every consecutive tier and >= 81 species per column.
+#: Unified all-species peptide-presenting Pan-Class fixed-index IMGT groove
+#: frame (197 slots: 101 HALF1 + 96 HALF2). Top tier of the 5-level pan-class
+#: hierarchy (pocket 46 < groove_core 61 < binding_groove 85 < groove_surface 98
+#: < groove 197), with >= 13 aa separation between every consecutive tier.
 IMGT_PAN_CLASS_GROOVE_SLOTS: tuple[tuple[str, str], ...] = tuple(("HALF1", s) for s in IMGT_PAN_CLASS_HALF1_SLOTS) + tuple(
     ("HALF2", s) for s in IMGT_PAN_CLASS_HALF2_SLOTS
 )
@@ -1026,7 +1032,7 @@ class GrooveAlignment:
 
     @property
     def pan_class_overflow_insertions(self) -> tuple[GrooveInsertion, ...]:
-        """Internal insertions that did not fit into the 187-slot pan-class IMGT frame."""
+        """Internal insertions that did not fit into the 197-slot pan-class IMGT frame."""
         parts: list[GrooveInsertion] = []
         if self.alpha1 is not None:
             parts.extend(self.alpha1.pan_class_overflow_insertions)
@@ -1040,7 +1046,7 @@ class GrooveAlignment:
 
     @property
     def pan_class_insertion_counts(self) -> tuple[int, ...]:
-        """187-length tuple giving unrepresented overflow insertion length after each pan-class slot."""
+        """197-length tuple giving unrepresented overflow insertion length after each pan-class slot."""
         c1 = (
             self.alpha1.pan_class_insertion_counts
             if (self.alpha1 is not None and self.alpha1.pan_class_insertion_counts)
@@ -1117,12 +1123,12 @@ class GrooveAlignment:
 
     @property
     def pan_class_fixed_slots(self) -> tuple[tuple[str, str], ...]:
-        """Ordered ``(half, imgt_slot)`` coordinates for :attr:`pan_class_fixed_seq` (187 slots)."""
+        """Ordered ``(half, imgt_slot)`` coordinates for :attr:`pan_class_fixed_seq` (197 slots)."""
         return IMGT_PAN_CLASS_GROOVE_SLOTS
 
     @property
     def pan_class_fixed_seq(self) -> str:
-        """Shared 3D-homologous pan-class IMGT string (187 chars, 22-token alphabet with '-' vs 'X')."""
+        """Shared 3D-homologous pan-class IMGT string (197 chars, 22-token alphabet with '-' vs 'X')."""
         s1 = self.alpha1.pan_class_fixed_seq if self.alpha1 is not None else ("X" * len(IMGT_PAN_CLASS_HALF1_SLOTS))
         s2 = self.alpha2.pan_class_fixed_seq if self.alpha2 is not None else ("X" * len(IMGT_PAN_CLASS_HALF2_SLOTS))
         return s1 + s2
@@ -1280,6 +1286,14 @@ class GrooveAlignment:
                     chars.append(missing)
                 else:
                     chars.append(ch)
+            elif slot in dom.pan_class_slot_to_aa:
+                ch = dom.pan_class_slot_to_aa[slot]
+                if ch == "-":
+                    chars.append(deleted)
+                elif ch == "X":
+                    chars.append(missing)
+                else:
+                    chars.append(ch)
             elif slot in dom.imgt_to_aa:
                 ch = dom.imgt_to_aa[slot]
                 chars.append(deleted if ch == "-" else ch)
@@ -1294,7 +1308,7 @@ class GrooveAlignment:
         missing: str = "X",
         deleted: str = "-",
     ) -> str:
-        """Extract a fixed-position sequence from the shared 187-slot pan-class IMGT frame."""
+        """Extract a fixed-position sequence from the shared 197-slot pan-class IMGT frame."""
         return self.extract_imgt_slots(slots, missing=missing, deleted=deleted)
 
     def pseudoseq(
@@ -1314,7 +1328,7 @@ class GrooveAlignment:
             ``"binding_groove"``, ``"groove_surface"``, ``"groove"``,
             ``"class_i:binding_groove"``, ``"class_ii:binding_groove"``,
             ``"netmhcpan"``, ``"netmhciipan"``, ``"mhcflurry_39"``).
-            Default: ``"binding_groove"`` (76 aa pan-class).
+            Default: ``"binding_groove"`` (85 aa pan-class).
         scope : {"pan_class", "class_i", "class_ii"}, optional
             Optional scope override for structural tiers.
         missing, deleted : str, optional
@@ -1335,12 +1349,12 @@ class GrooveAlignment:
         return self.extract_imgt_slots(IMGT_PAN_CLASS_POCKET_SLOTS, missing=missing, deleted=deleted)
 
     def to_pan_class_features(self) -> dict[str, Any]:
-        """Export a predictor-ready feature dictionary on the 187-slot pan-class IMGT grid.
+        """Export a predictor-ready feature dictionary on the 197-slot pan-class IMGT grid.
 
         Includes all five nested pan-class structural tiers (``pocket_seq`` [46],
-        ``groove_core_seq`` [61], ``binding_groove_seq`` [76],
-        ``groove_surface_seq`` [89], and full ``seq`` [187]),
-        ``insertion_counts`` (187-tuple of per-slot overflow insertion lengths),
+        ``groove_core_seq`` [61], ``binding_groove_seq`` [85],
+        ``groove_surface_seq`` [98], and full ``seq`` [197]),
+        ``insertion_counts`` (197-tuple of per-slot overflow insertion lengths),
         ``overflow_insertions``, and terminal overhangs.
         """
         from .pseudosequences import get_pseudoseq
@@ -1872,19 +1886,33 @@ PAN_CLASS_EXTRA_SLOT_FLANKS: dict[str, dict[str, tuple[str, ...]]] = {
         "1.2": ("1",),
         "1.1": ("1",),
         "7A": ("7", "8"),
+        "7B": ("7", "8"),
+        "7C": ("7", "8"),
+        "51A": ("51", "52"),
+        "51B": ("51", "52"),
+        "51C": ("51", "52"),
     },
     "G-ALPHA": {
+        "7B": ("7", "8"),
+        "7C": ("7", "8"),
         "16": ("15", "20"),
         "17": ("15", "20"),
         "18": ("15", "20"),
         "19": ("15", "20"),
+        "51A": ("51", "52"),
+        "51B": ("51", "52"),
+        "51C": ("51", "52"),
+        "54C": ("54", "55"),
         "57": ("56", "61"),
         "58": ("56", "61"),
         "59": ("56", "61"),
         "60": ("56", "61"),
     },
-    "G-ALPHA2": {},
+    "G-ALPHA2": {
+        "65A": ("65", "66"),
+    },
     "G-BETA": {
+        "65A": ("65", "66"),
         "89": ("88",),
         "90": ("88",),
         "91": ("88",),
@@ -1893,54 +1921,96 @@ PAN_CLASS_EXTRA_SLOT_FLANKS: dict[str, dict[str, tuple[str, ...]]] = {
 }
 
 
+_PAN_HALF1_A_STRAND_BULGE_HOTSPOT = InsertionHotspot(
+    name="a_strand_bulge",
+    structural_element="A-STRAND",
+    anchor_imgt_pos="7",
+    right_flank_imgt_pos="8",
+    slots=("7A", "7B", "7C"),
+    fill_mode="left",
+    lineage="A-strand 1-3 aa bulge after IMGT 7 (HLA-DQA1, H2-Aa, RT1-Ba, sturgeon/teleost DAA, tuatara DRA, Xenopus)",
+)
+
+_PAN_HALF1_W51_HINGE_HOTSPOT = InsertionHotspot(
+    name="w51_pocket_a_hinge",
+    structural_element="HELIX",
+    anchor_imgt_pos="51",
+    right_flank_imgt_pos="52",
+    slots=("51A", "51B", "51C"),
+    fill_mode="left",
+    lineage="Class I W51 A-pocket hinge 1-3 aa expansion (bat Ptal-N*01:01 MDL PDB 6J2D, Myotis PDB 8HSM, iguana, marmots, duck UAA)",
+)
+
 _PAN_HALF1_N_HELIX_HINGE_HOTSPOT = InsertionHotspot(
     name="n_helix_hinge",
     structural_element="HELIX",
     anchor_imgt_pos="54",
     right_flank_imgt_pos="55",
-    slots=("54A",),
+    slots=("54A", "54B", "54C"),
     fill_mode="left",
-    lineage="Ancestral gnathostome alpha-1 3_10-to-helix hinge insertion after IMGT 54 (sharks, bony fish, amphibians, chicken BF2, Class II alpha)",
+    lineage=(
+        "Ancestral gnathostome 3_10-to-alpha1 hinge 1-3 aa insertion after IMGT 54 "
+        "(sharks, bony fish DAA/UBA, amphibians, chicken BF2, Tasmanian devil Saha-UA VKD, pig SLA-3*07 EGQ, turtles, lizards)"
+    ),
 )
 
-#: Pan-class Half 1 (G-ALPHA1 / G-ALPHA) insertion hotspot schemas for the 187-slot
-#: peptide-presenting pan-class IMGT frame. Every hotspot is strictly anchored at its exact
-#: monotonic left-flanking IMGT column and uses uniform "left" fill across Class I and Class II.
+#: Pan-class Half 1 (G-ALPHA1 / G-ALPHA) insertion hotspot schemas for the 197-slot
+#: all-species peptide-presenting pan-class IMGT frame. Every hotspot is strictly
+#: anchored at its exact monotonic left-flanking IMGT column and uses uniform "left" fill.
 PAN_CLASS_HALF1_INSERTION_HOTSPOTS: dict[str, tuple[InsertionHotspot, ...]] = {
     "G-ALPHA1": (
-        InsertionHotspot(
-            name="a_strand_bulge",
-            structural_element="A-STRAND",
-            anchor_imgt_pos="7",
-            right_flank_imgt_pos="8",
-            slots=("7A",),
-            fill_mode="left",
-            lineage="Non-mammalian Class I A-strand 1-aa bulge at IMGT 7A (shared pan-class slot with Class II G-ALPHA DQA1/H2-Aa)",
-        ),
+        _PAN_HALF1_A_STRAND_BULGE_HOTSPOT,
+        _PAN_HALF1_W51_HINGE_HOTSPOT,
         _PAN_HALF1_N_HELIX_HINGE_HOTSPOT,
     ),
     "G-ALPHA": (
-        G_ALPHA_INSERTION_HOTSPOTS[0],  # 7A (a_strand_bulge)
+        _PAN_HALF1_A_STRAND_BULGE_HOTSPOT,
         G_ALPHA_INSERTION_HOTSPOTS[1],  # 40-41 (cd_turn, reusing canonical Class I HALF1:40-41)
         _PAN_HALF1_N_HELIX_HINGE_HOTSPOT,
     ),
 }
 
-#: Pan-class Half 2 (G-ALPHA2 / G-BETA) insertion hotspot schemas for the 187-slot
-#: peptide-presenting pan-class IMGT frame.
+_PAN_HALF2_AB_TURN_HOTSPOT = InsertionHotspot(
+    name="ab_turn",
+    structural_element="AB-TURN",
+    anchor_imgt_pos="13",
+    right_flank_imgt_pos="14",
+    slots=("13A",),
+    fill_mode="left",
+    lineage="Underside AB-turn 1-aa insertion downstream of conserved Cys11 (72 species: 53 teleost fish DAB + 19 Class I)",
+)
+
+#: Pan-class Half 2 (G-ALPHA2 / G-BETA) insertion hotspot schemas for the 197-slot
+#: all-species peptide-presenting pan-class IMGT frame.
 PAN_CLASS_HALF2_INSERTION_HOTSPOTS: dict[str, tuple[InsertionHotspot, ...]] = {
     "G-ALPHA2": (
+        _PAN_HALF2_AB_TURN_HOTSPOT,
         InsertionHotspot(
             name="helix_kink",
             structural_element="HELIX",
             anchor_imgt_pos="61A",
             right_flank_imgt_pos="62",
-            slots=("61B",),
+            slots=("61B", "61C"),
             fill_mode="left",
-            lineage="Non-mammalian Class I G-ALPHA2 helix-kink 1-aa insertion aligned onto shared Class II G-BETA slot 61B (499 species)",
+            lineage=(
+                "Non-mammalian Class I G-ALPHA2 helix-kink 1-2 aa insertion "
+                "(61B in 499 species incl. Class II beta; 61C in 30 frog/fish Class I species e.g. Xela-UAA EV)"
+            ),
+        ),
+        InsertionHotspot(
+            name="helix_crest_65a",
+            structural_element="HELIX",
+            anchor_imgt_pos="65",
+            right_flank_imgt_pos="66",
+            slots=("65A",),
+            fill_mode="left",
+            lineage="Canine DLA-88 L155 alpha2-helix crest insertion (PDB 5F1I) facing the central peptide bulge",
         ),
     ),
-    "G-BETA": (),
+    "G-BETA": (
+        _PAN_HALF2_AB_TURN_HOTSPOT,
+        G_BETA_INSERTION_HOTSPOTS[2],  # 61C (helix_kink after canonical 61B)
+    ),
 }
 
 
