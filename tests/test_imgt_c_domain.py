@@ -453,9 +453,9 @@ def test_simplified_ectodomain_and_full_catalog_alignment_api(tmp_path):
         assert len(groove_by_allele[al_key]["groove_surface_aligned"]) == 89
         assert len(groove_by_allele[al_key]["groove_aligned"]) == 187
     assert groove_by_allele["HLA-A*02:01"]["groove_aligned"] == aln_from_rec.groove.pan_class_fixed_seq
-    assert groove_by_allele["HLA-A*02:01"]["binding_groove_aligned"] == aln_from_rec.groove.extract_binding_groove_seq()
-    assert groove_by_allele["HLA-A*02:01"]["groove_core_aligned"] == aln_from_rec.groove.extract_groove_core_seq()
-    assert groove_by_allele["HLA-A*02:01"]["groove_surface_aligned"] == aln_from_rec.groove.extract_groove_surface_seq()
+    assert groove_by_allele["HLA-A*02:01"]["binding_groove_aligned"] == aln_from_rec.pseudoseq("binding_groove")
+    assert groove_by_allele["HLA-A*02:01"]["groove_core_aligned"] == aln_from_rec.pseudoseq("groove_core")
+    assert groove_by_allele["HLA-A*02:01"]["groove_surface_aligned"] == aln_from_rec.pseudoseq("groove_surface")
 
     # 4. Full-catalog ectodomain-mode alignment matches catalog.align_ectodomain() bit-for-bit
     df_ecto = catalog.align_all(mode="ectodomain")

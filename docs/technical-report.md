@@ -1,6 +1,6 @@
 # mhcseqs Technical Report
 
-**Package version:** `2.59.0`
+**Package version:** `2.60.0`
 **Last updated:** `2026-12-21`
 **Repository:** [pirl-unc/mhcseqs](https://github.com/pirl-unc/mhcseqs)
 
@@ -124,25 +124,26 @@ representations:
    and non-peptide-binding MHC-like proteins) with BLOSUM62-floored log-odds
    (`beta=12.0`, mismatch floor `-4.0`), `gap_ext=-1.5`, and rigid strand/helix
    gap-open penalties (`-18.0`), reducing internal ins+del alignment jitter by
-   85% across 2,350 diverse vertebrate domains while preserving all 31 PDB
-   crystallographic controls. Sparse single-clade insertions (`51A–51E` bats,
-   `65A` canine `DLA-88`, >99.5% gaps) stay losslessly in `insertions`,
-   `pan_class_insertion_counts`, and `a3m_seq`, leaving every fixed column
-   populated across 81 to 500+ vertebrate species.
-4. **Five strictly nested structural tiers separated by `>= 12` columns across
-   three scopes (`pan_class`, `class_i`, `class_ii`)** via
-   `groove_tier_slots(tier, scope=...)` and `extract_tier_seq(tier, scope=...)`:
-   - `pocket`: **46** pan-class (`NetMHCpan-34` ∪ `NetMHCIIpan-34`), **40** Class I (`NetMHCpan-34` ∪ `MHCflurry-37g/39`), **41** Class II (`NetMHCIIpan-34` ∪ P9/P1 floor & flank `β37/38/57–60/82/87`).
-   - `groove_core`: **61** pan-class / **60** Class I / **58** Class II (strict superset of all major pseudosequences + P9/P1 floor/flank + conserved H-bond rim + broad multi-clade `61B`, `54A`, `7A`).
+   85% across 2,350 diverse vertebrate domains while preserving all 39
+   crystallographic and reference vertebrate controls across 14 species. Sparse
+   single-clade insertions (`51A–51E` bats, `65A` canine `DLA-88`, >99.5% gaps)
+   stay losslessly in `insertions`, `pan_class_insertion_counts`, and
+   `a3m_seq`, leaving every fixed column populated across 81 to 500+ vertebrate
+   species.
+4. **Unified pseudosequence registry (`mhcseqs.pseudosequences`)**: five
+   strictly nested structural tiers separated by `>= 12` columns across three
+   scopes (`pan_class`, `class_i`, `class_ii`), with exact
+   `pan_class == class_i ∪ class_ii` at every tier, accessed via
+   `list_pseudoseqs()`, `get_pseudoseq()`, `pseudoseq()`, `pseudoseqs()`, and
+   `mhcseqs pseudoseq`:
+   - `pocket`: **46** pan-class (`NetMHCpan-34` ∪ `NetMHCIIpan-34`), **34** Class I (`NetMHCpan-34`), **34** Class II (`NetMHCIIpan-34`).
+   - `groove_core`: **61** pan-class / **60** Class I / **58** Class II (strict superset of NetMHCpan, MHCflurry-37g/39, NetMHCIIpan, Class II P9/P1 floor/flank `β37/38/57–60/82/87`, conserved H-bond rim, and broad multi-clade `61B`, `54A`, `7A`).
    - `binding_groove`: **76** pan-class / **75** Class I / **70** Class II (complete peptide-binding groove interior: full upward β-sheet floor + inner α-helix walls and A/F-caps).
    - `groove_surface`: **89** pan-class / **88** Class I / **83** Class II (complete peptide + TCR/KIR-facing groove surface).
-   - `groove`: **187** pan-class / **184** Class I (`IMGT_CLASS_I_PEPTIDE_GROOVE_SLOTS`) / **173** Class II (`IMGT_CLASS_II_PEPTIDE_GROOVE_SLOTS`) full peptide-presenting G-DOMAIN.
-5. **Reference pseudosequence projections**: exact subset extractors for
-   NetMHCpan-34 (`IMGT_PAN_CLASS_NETMHCPAN_SLOTS`), MHCflurry-37 groove
-   (`IMGT_PAN_CLASS_MHCFLURRY_37_GROOVE_SLOTS`), MHCflurry-39
-   (`IMGT_PAN_CLASS_MHCFLURRY_39_SLOTS`), NetMHCIIpan-34
-   (`IMGT_PAN_CLASS_NETMHCIIPAN_SLOTS`), and the 46-slot pocket union
-   (`IMGT_PAN_CLASS_POCKET_SLOTS`).
+   - `groove`: **187** pan-class / **184** Class I / **173** Class II full peptide-presenting G-DOMAIN.
+5. **Published single-class baselines**: `netmhcpan` (34, `class_i`),
+   `netmhciipan` (34, `class_ii`), `mhcflurry_37_groove` (36, `class_i`,
+   groove subset omitting α3 pos 199), and `mhcflurry_39` (39, `class_i`).
 
 ### 4.1 Pan-class IMGT C-DOMAIN stalk and 387-slot ectodomain alignment
 
