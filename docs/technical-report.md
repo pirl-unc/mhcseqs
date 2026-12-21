@@ -1,6 +1,6 @@
 # mhcseqs Technical Report
 
-**Package version:** `2.58.0`
+**Package version:** `2.58.1`
 **Last updated:** `2026-12-21`
 **Repository:** [pirl-unc/mhcseqs](https://github.com/pirl-unc/mhcseqs)
 

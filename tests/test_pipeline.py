@@ -557,7 +557,7 @@ def test_emit_full_row_realigns_domain_fields_after_refinement(monkeypatch):
 
     monkeypatch.setattr(
         "mhcseqs.pipeline.refine_signal_peptide",
-        lambda seq, mature_start, species_category, mhc_class="": 29,
+        lambda seq, mature_start, species_category, mhc_class="", features=None: 29,
     )
 
     row = emit_full_row("HLA-A*02:01", representative, "unique", seq, groove)
@@ -1907,3 +1907,85 @@ def test_build_raw_index_replaces_shorter_ipd_rat_fragments_issue_255(tmp_path, 
     assert by_allele["Rano-Ba*u"]["source_id"] == "AY626198"
     assert len(by_allele["Rano-A1*c"]["sequence"]) == 345
     assert by_allele["Rano-A1*c"]["source_id"] == "Q95565"
+
+
+def test_pipeline_audit_fixes_nested_mature_dedup_rna_and_scoring(tmp_path, monkeypatch):
+    """Issue #283: nested_longest_mature returns longest mature; build_raw_index prefers longer protein and rejects RNA; monotonic priors."""
+    from mhcseqs.domain_types import _soft_prior_score
+    from mhcseqs.pipeline import _classify_group, emit_full_row
+
+    # 1. _classify_group nested_longest_mature picks the longest mature sequence, not a longer raw SP with shorter mature
+    r_long_raw_short_mat = {
+        "allele_normalized": "HLA-A*02:01:01:01",
+        "sequence": ("M" * 40) + ("A" * 180),
+        "signal_peptide_len": "40",
+        "source": "imgt",
+    }
+    r_short_raw_long_mat = {
+        "allele_normalized": "HLA-A*02:01:01:02",
+        "sequence": ("M" * 10) + ("A" * 200),
+        "signal_peptide_len": "10",
+        "source": "imgt",
+    }
+    rep, _, policy, _ = _classify_group("HLA-A*02:01", [r_long_raw_short_mat, r_short_raw_long_mat])
+    assert policy == "nested_longest_mature"
+    assert rep is r_short_raw_long_mat
+
+    # 2. build_raw_index rejects RNA sequences containing U before U->X translation and keeps longer same-source protein
+    rna_and_dup = tmp_path / "test.fasta"
+    short_prot = "GSHSMRYFFTSVSRPGRGEPRFIAVGYVDDTQFVRFDSDAASQRMEPRAPWIEQEGPEYWDGETRKVKAHSQTHRVDLGTLRGYYNQSEA"
+    long_prot = (
+        "MAVMAPRTLVLLLSGALALTQTWA" + short_prot + "GSHTVQRMYGCDVGSDWRFLRGYHQYAYDGKDYIALKEDLRSWTAADMAAQTTKHKWEAAHVAEQLRAYLEGTCVEWLRRYLENGKETLQRTD"
+    )
+    rna_and_dup.write_text(
+        ">HLA:HLA00001 A*01:01:01:01 30 bp\n"
+        + "AUGCGAUGCUAGCUAGCUAGCUAGCUAGCU\n"
+        + ">HLA:HLA00002 A*02:01:01:01 90 bp\n"
+        + short_prot
+        + "\n"
+        + ">HLA:HLA00003 A*02:01:01:01 206 bp\n"
+        + long_prot
+        + "\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("mhcseqs.pipeline.load_b2m_references", lambda: [])
+    monkeypatch.setattr("mhcseqs.pipeline.load_mouse_h2_references", lambda: [])
+    monkeypatch.setattr("mhcseqs.pipeline.load_diverse_mhc_references", lambda: [])
+    monkeypatch.setattr("mhcseqs.pipeline.load_genbank_saha_references", lambda: [])
+    monkeypatch.setattr("mhcseqs.pipeline.load_curated_genbank_references", lambda: [])
+    monkeypatch.setattr("mhcseqs.pipeline.load_rat_rt1_references", lambda: [])
+    out_csv = tmp_path / "raw_dedup.csv"
+    stats = build_raw_index([(rna_and_dup, "imgt")], out_csv)
+    assert stats["skipped_nucleotide"] == 1
+    assert stats["replaced"] == 1
+    with out_csv.open("r", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    assert len(rows) == 1
+    assert rows[0]["sequence"] == long_prot
+
+    # 3. emit_full_row preserves alpha2_only groove2 when mature_start shifts
+    from mhcseqs.domain_types import AlleleRecord
+
+    a2_seq = "MAVMAPRTLVLLLSGALALTQTWAGSHTVQRMYGCDVGSDWRFLRGYHQYAYDGKDYIALKEDLRSWTAADMAAQTTKHKWEAAHVAEQLRAYLEGTCVEWLRRYLENGKETLQRTD"
+    a2_rec = AlleleRecord(
+        allele="HLA-A*02:01",
+        gene="A",
+        mhc_class="I",
+        chain="alpha",
+        sequence=a2_seq,
+        seq_len=len(a2_seq),
+        mature_start=0,
+        groove1="",
+        groove2=a2_seq[24:],
+        groove_seq=a2_seq[24:],
+        groove1_len=0,
+        groove2_len=len(a2_seq) - 24,
+        status="alpha2_only",
+    )
+    emitted = emit_full_row("HLA-A*02:01", {"gene": "A", "mhc_class": "I", "chain": "alpha", "species_category": "human"}, "unique", a2_seq, a2_rec)
+    assert emitted["groove1"] == ""
+    assert emitted["groove2"] == a2_seq[24:]
+
+    # 4. _soft_prior_score is strictly decreasing past both hard bounds
+    assert _soft_prior_score(116, 90, (75, 100), (65, 115)) < _soft_prior_score(115, 90, (75, 100), (65, 115))
+    assert _soft_prior_score(64, 90, (75, 100), (65, 115)) < _soft_prior_score(65, 90, (75, 100), (65, 115))

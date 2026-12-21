@@ -214,8 +214,8 @@ def find_csv(
     """
     candidates: list[Path] = []
     if search_dir is not None:
-        candidates.append(Path(search_dir) / name)
-    resolved_data = Path(data_dir) if data_dir is not None else resolve_data_dir()
+        candidates.append(Path(search_dir).expanduser() / name)
+    resolved_data = Path(data_dir).expanduser() if data_dir is not None else resolve_data_dir()
     candidates.append(resolved_data / name)
     seen: set[Path] = set()
     for p in candidates:
@@ -238,60 +238,66 @@ ALLELE_LOOKUP_FIELDS = (
 
 
 @lru_cache(maxsize=8192)
-def _cached_query_candidates(token: str) -> frozenset[str]:
+def _cached_ranked_query_candidates(token: str) -> tuple[frozenset[str], frozenset[str]]:
     import mhcgnomes
 
     from .alleles import canonical_allele_name, parse_allele_name
     from .species import full_species_name_alias
 
-    candidates = {token.casefold()}
+    exact_candidates = {token.casefold()}
+    fallback_candidates: set[str] = set()
     parsed = parse_allele_name(token)
     if parsed is not None:
         restricted = parsed.restrict_allele_fields(2)
         obj_variants = [parsed, restricted]
         for obj in (parsed, restricted):
-            candidates.add(canonical_allele_name(obj).casefold())
-            candidates.add(str(obj.to_string()).casefold())
+            exact_candidates.add(canonical_allele_name(obj).casefold())
+            exact_candidates.add(str(obj.to_string()).casefold())
             # Bridge mhcgnomes >= 3.95.0 class-qualified gene-less AccessionedAllele
             # ("Species-classI*uniprot:ACC") <-> class-agnostic ("Species-uniprot:ACC")
             # so queries with or without class match both older and newer catalogs.
             if isinstance(obj, mhcgnomes.AccessionedAllele) and obj.gene is None and obj.mhc_class is not None:
                 unqualified = obj.copy(mhc_class=None)
                 obj_variants.append(unqualified)
-                candidates.add(canonical_allele_name(unqualified).casefold())
-                candidates.add(str(unqualified.to_string()).casefold())
+                exact_candidates.add(canonical_allele_name(unqualified).casefold())
+                exact_candidates.add(str(unqualified.to_string()).casefold())
 
-        # Bridge genus-level prefixes (e.g. BoLA -> Bos sp., DLA -> Canis sp.)
-        # and member species (e.g. Bos taurus, Felis catus) using mhcgnomes'
-        # species hierarchy so lookup("Bota-1*007:01") finds BoLA-1*007:01,
-        # and canonical MHC prefix queries (e.g. "HLA-A*02:01", "Saha-I*27")
-        # also match legacy pre-v2.44.0 full-binomial CSV rows.
+        # Keep own-species full binomial aliases in exact_candidates, while placing
+        # genus-parent and member-species bridged prefixes in fallback_candidates so
+        # exact species matches (e.g. Bubu-DQA*22:02:02) are never shadowed by a
+        # genus-parent row (BoLA-DQA*22:02:02) that happens to appear earlier in CSV.
         species = getattr(parsed, "species", None)
         if species is not None and species.name:
-            related_prefixes: set[str] = set()
             own_alias = full_species_name_alias(species.name)
             if own_alias:
-                related_prefixes.add(own_alias)
+                for obj in obj_variants:
+                    body = str(obj.to_string(include_species=False))
+                    if body:
+                        exact_candidates.add(f"{own_alias}-{body}".casefold())
+
+            bridged_prefixes: set[str] = set()
             if species.name.endswith(" sp.") and species.mhc_prefix:
                 for sp_obj in mhcgnomes.species.find_matching_species_objects(species.mhc_prefix):
                     if sp_obj.name:
                         alias = full_species_name_alias(sp_obj.name)
                         if alias:
-                            related_prefixes.add(alias)
+                            bridged_prefixes.add(alias)
                     if sp_obj.mhc_prefix:
-                        related_prefixes.add(sp_obj.mhc_prefix)
+                        bridged_prefixes.add(sp_obj.mhc_prefix)
             parent = getattr(species, "parent", None)
             if parent is not None and getattr(parent, "name", None) and parent.name.endswith(" sp."):
                 if parent.mhc_prefix:
-                    related_prefixes.add(parent.mhc_prefix)
+                    bridged_prefixes.add(parent.mhc_prefix)
                 parent_alias = full_species_name_alias(parent.name)
                 if parent_alias:
-                    related_prefixes.add(parent_alias)
-            for rel_prefix in related_prefixes:
+                    bridged_prefixes.add(parent_alias)
+            for rel_prefix in bridged_prefixes:
                 for obj in obj_variants:
                     body = str(obj.to_string(include_species=False))
                     if body:
-                        candidates.add(f"{rel_prefix}-{body}".casefold())
+                        cand = f"{rel_prefix}-{body}".casefold()
+                        if cand not in exact_candidates:
+                            fallback_candidates.add(cand)
 
         # Bridge single-locus rat Class Ia haplotype 'a' (DA strain: RT1-A*a /
         # Rano-A*a -> curated full-length Rano-A1*a / RT1-A1*a, UniProt P16391).
@@ -304,7 +310,7 @@ def _cached_query_candidates(token: str) -> frozenset[str]:
             and restricted.gene_name == "A"
             and restricted.allele_fields == ("a",)
         ):
-            candidates.update({"rano-a1*a", "rt1-a1*a"})
+            exact_candidates.update({"rano-a1*a", "rt1-a1*a"})
 
         # Bridge 2-digit <-> 3-digit zero-padded numeric first allele fields
         # (e.g. literature "BF2*21:01" / "Gaga-BF2*21:01" <-> IPD-MHC "GallusGallus-BF2*021:01").
@@ -313,26 +319,61 @@ def _cached_query_candidates(token: str) -> frozenset[str]:
             if f0.isdigit():
                 alt_f0 = f0.zfill(3) if len(f0) == 2 else (f0[1:] if len(f0) == 3 and f0.startswith("0") else None)
                 if alt_f0 is not None:
-                    padded: set[str] = set()
                     needle_colon = f"*{f0}:"
                     repl_colon = f"*{alt_f0}:"
                     needle_end = f"*{f0}"
                     repl_end = f"*{alt_f0}"
-                    for cand in candidates:
-                        if needle_colon in cand:
-                            padded.add(cand.replace(needle_colon, repl_colon, 1))
-                        elif cand.endswith(needle_end):
-                            padded.add(cand[: -len(needle_end)] + repl_end)
-                    candidates.update(padded)
-    return frozenset(candidates)
+                    for bucket in (exact_candidates, fallback_candidates):
+                        padded: set[str] = set()
+                        for cand in bucket:
+                            if needle_colon in cand:
+                                padded.add(cand.replace(needle_colon, repl_colon, 1))
+                            elif cand.endswith(needle_end):
+                                padded.add(cand[: -len(needle_end)] + repl_end)
+                        bucket.update(padded)
+                    fallback_candidates.difference_update(exact_candidates)
+    return frozenset(exact_candidates), frozenset(fallback_candidates)
+
+
+def build_ranked_query_candidates(query: str) -> tuple[set[str], set[str]]:
+    """Return ``(exact_candidates, fallback_candidates)`` for ranked allele lookup.
+
+    *exact_candidates* includes the queried species' own canonical, raw, and
+    binomial-alias forms; *fallback_candidates* holds genus-parent and sibling
+    member-species bridges so exact species rows always outrank genus bridges.
+    """
+    token = query.strip()
+    if not token:
+        return set(), set()
+    exact, fallback = _cached_ranked_query_candidates(token)
+    return set(exact), set(fallback)
 
 
 def build_query_candidates(query: str) -> set[str]:
     """Return casefolded candidate strings for matching an allele query against CSV rows."""
-    token = query.strip()
-    if not token:
-        return set()
-    return set(_cached_query_candidates(token))
+    exact, fallback = build_ranked_query_candidates(query)
+    return exact | fallback
+
+
+def _row_extra_match_tokens(row: dict[str, str]) -> set[str]:
+    """Derive legacy/alias tokens for a CSV row to keep ``match_allele_row`` in parity with ``AlleleCatalog``."""
+    extra: set[str] = set()
+    tfa = (row.get("two_field_allele") or row.get("allele_normalized") or "").strip()
+    if not tfa:
+        return extra
+    if "*" in tfa and ":" in tfa:
+        left, right = tfa.split("*", 1)
+        if left and ":" in right:
+            db_acc = right.split()[0]
+            if "-" not in left:
+                extra.add(f"{left}-{db_acc}".casefold())
+            else:
+                sp_part, maybe_cls = left.rsplit("-", 1)
+                if sp_part and maybe_cls.casefold() in ("classi", "classii"):
+                    extra.add(f"{sp_part}-{db_acc}".casefold())
+    if tfa.startswith(("H2-", "RT1-", "Rano-")) and "*uniprot:" not in tfa and "-uniprot:" not in tfa:
+        extra.update(build_query_candidates(tfa))
+    return extra
 
 
 def match_allele_row(
@@ -349,7 +390,8 @@ def match_allele_row(
         val = (row.get(field) or "").strip()
         if val and val.casefold() in candidates:
             return True
-    return False
+    extra = _row_extra_match_tokens(row)
+    return bool(extra and not extra.isdisjoint(candidates))
 
 
 def _stat(path: Path, key: str, kind: str, url: str = "") -> DataFile:

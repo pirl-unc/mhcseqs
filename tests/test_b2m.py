@@ -138,3 +138,16 @@ def test_b2m_table_integrity_and_package_exports():
     assert mhcseqs.lookup_b2m is lookup_b2m
     assert mhcseqs.get_b2m_sequence is get_b2m_sequence
     assert mhcseqs.normalize_b2m_species is normalize_b2m_species
+
+
+def test_b2m_exact_species_not_shadowed_by_subspecies_and_common_names():
+    """Issue #283: exact Anas platyrhynchos beats subspecies row; multi-word common names resolve cleanly."""
+    mallard = lookup_b2m("Anas platyrhynchos")
+    assert mallard is not None
+    assert mallard.species_key == "anas_platyrhynchos"
+
+    assert normalize_b2m_species("House mouse") == "Mus musculus"
+    assert normalize_b2m_species("pig tailed macaque") == "Macaca nemestrina"
+    assert normalize_b2m_species("pig-tailed macaque") == "Macaca nemestrina"
+    mouse_hit = lookup_b2m("House mouse")
+    assert mouse_hit is not None and mouse_hit.species == "Mus musculus"

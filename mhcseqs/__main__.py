@@ -82,6 +82,7 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "RAW_CSV": (".datafiles", "RAW_CSV"),
     "VALIDATION_REPORT": (".datafiles", "VALIDATION_REPORT"),
     "build_query_candidates": (".datafiles", "build_query_candidates"),
+    "build_ranked_query_candidates": (".datafiles", "build_ranked_query_candidates"),
     "clear_data": (".datafiles", "clear"),
     "fasta_dir": (".datafiles", "fasta_dir"),
     "find_csv": (".datafiles", "find_csv"),
@@ -430,13 +431,23 @@ def format_coreceptor_complex(comp: Any, *, fmt: str = "text") -> str:
         return json.dumps(comp.to_dict(), indent=2) + "\n"
     if fmt == "fasta":
         records = []
+        base_ids = [
+            f"{chain_rec.species_key}|{chain_name}|{chain_rec.uniprot_accession}" for chain_name, chain_rec in zip(comp.chain_names, comp.chains)
+        ]
+        id_counts: dict[str, int] = {}
+        for bid in base_ids:
+            id_counts[bid] = id_counts.get(bid, 0) + 1
+        seen_ids: dict[str, int] = {}
         for idx, (chain_name, chain_rec, seq) in enumerate(zip(comp.chain_names, comp.chains, comp.sequences)):
             src = comp.chain_match_sources[idx] if idx < len(comp.chain_match_sources) else comp.match_source
-            header = (
-                f">{chain_rec.species_key}|{chain_name}|{chain_rec.uniprot_accession} "
-                f"complex={comp.name} species={chain_rec.species.replace(' ', '_')} "
-                f"match_source={src} topology={chain_rec.topology}"
-            )
+            bid = base_ids[idx]
+            if id_counts[bid] > 1:
+                copy_num = seen_ids.get(bid, 0) + 1
+                seen_ids[bid] = copy_num
+                fasta_id = f"{chain_rec.species_key}|{chain_name}_{copy_num}|{chain_rec.uniprot_accession}"
+            else:
+                fasta_id = bid
+            header = f">{fasta_id} complex={comp.name} species={chain_rec.species.replace(' ', '_')} match_source={src} topology={chain_rec.topology}"
             records.append(f"{header}\n{seq}")
         return "\n".join(records) + "\n"
     if fmt == "text":
@@ -846,17 +857,40 @@ def cmd_lookup(args):
         sys.exit(1)
 
     query = args.allele.strip()
-    query_candidates = _resolve("build_query_candidates")(query)
+    full_seqs_name = _resolve("FULL_SEQS_CSV")
+    show_all = bool(getattr(args, "all", False))
+    exact_cands, fallback_cands = _resolve("build_ranked_query_candidates")(query)
     match_row = _resolve("match_allele_row")
 
     matches: list[tuple[str, dict[str, str]]] = []
     for csv_name, csv_path in csv_files.items():
+        if csv_name == full_seqs_name:
+            catalog = _resolve("load_catalog")(csv_path)
+            cat_entries = catalog.get_all(query)
+            if not cat_entries:
+                single = catalog.get(query)
+                if single is not None:
+                    cat_entries = [single]
+            if not show_all:
+                cat_entries = cat_entries[:1]
+            for entry in cat_entries:
+                row_dict = {k: ("" if v is None else str(v)) for k, v in entry.to_dict().items()}
+                matches.append((csv_name, row_dict))
+            continue
+
+        exact_rows: list[dict[str, str]] = []
+        fallback_rows: list[dict[str, str]] = []
         with open(csv_path, "r", encoding="utf-8") as f:
             for row in csv.DictReader(f):
-                if match_row(row, query, query_candidates=query_candidates):
-                    matches.append((csv_name, row))
-                    if not getattr(args, "all", False):
+                if exact_cands and match_row(row, query, query_candidates=exact_cands):
+                    exact_rows.append(row)
+                    if not show_all:
                         break
+                elif fallback_cands and not exact_rows and match_row(row, query, query_candidates=fallback_cands):
+                    fallback_rows.append(row)
+        chosen = exact_rows if exact_rows else (fallback_rows if show_all else fallback_rows[:1])
+        for row in chosen:
+            matches.append((csv_name, row))
 
     if not matches:
         print(f"No match found for '{query}'", file=sys.stderr)

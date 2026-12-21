@@ -380,3 +380,25 @@ def test_full_length_with_sp_and_internal_deletion_not_offset():
     # Position 1 is still G (no N-terminal truncation), so G1A must target index 0
     mut = apply_mutations(wt, "G1A")
     assert mut.groove1[0] == "A"
+
+
+def test_mutation_chaining_validation_failed_parse_and_class_ii_alpha_gene():
+    """Issue #283: chained mutations accumulate, invalid AA tokens raise, failed parse with mutations raises, HLA-DQA1 is alpha."""
+    from mhcseqs.domain_parsing import decompose_domains, is_class_ii_alpha_gene
+
+    wt = decompose_class_i(HLA_A0201_MATURE, allele="HLA-A*02:01")
+    step1 = apply_mutations(wt, "K66A")
+    step2 = apply_mutations(step1, "D77S")
+    assert step2.mutations == ("K66A", "D77S")
+    assert step2.groove1[65] == "A" and step2.groove1[76] == "S"
+
+    with pytest.raises(ValueError, match="Invalid mutant amino acid"):
+        apply_mutations(wt, [(66, "K", "ALA")])
+    with pytest.raises(ValueError, match="Invalid mutant amino acid"):
+        apply_mutations(wt, [(66, "")])
+    with pytest.raises(ValueError, match="Cannot apply mutations to failed result"):
+        decompose_domains("ACDEFGHIK", mhc_class="I", mutations="A1G")
+
+    assert is_class_ii_alpha_gene("HLA-DQA1") is True
+    assert is_class_ii_alpha_gene("H2-Aa") is True
+    assert is_class_ii_alpha_gene("HLA-DRB1") is False

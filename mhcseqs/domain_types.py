@@ -551,8 +551,13 @@ def _soft_prior_score(value: int, typical: int, soft: tuple[int, int], hard: tup
         if value < slo:
             return -(slo - value) * 1.5
         return -(value - shi) * 1.5
-    dist = min(abs(value - hlo), abs(value - hhi))
-    return -dist * 3.0 - 10.0
+    if value < hlo:
+        boundary_penalty = -(slo - hlo) * 1.5
+        dist = hlo - value
+    else:
+        boundary_penalty = -(hhi - shi) * 1.5
+        dist = value - hhi
+    return boundary_penalty - dist * 3.0
 
 
 def _flags_to_tuple(flags: Sequence[str]) -> tuple[str, ...]:

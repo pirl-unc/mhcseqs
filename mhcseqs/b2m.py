@@ -58,6 +58,7 @@ GENUS_SPECIES_ALIASES: dict[str, str] = {
 COMMON_SPECIES_ALIASES: dict[str, str] = {
     "human": "Homo sapiens",
     "mouse": "Mus musculus",
+    "house mouse": "Mus musculus",
     "murine": "Mus musculus",
     "rat": "Rattus norvegicus",
     "cattle": "Bos taurus",
@@ -90,6 +91,7 @@ COMMON_SPECIES_ALIASES: dict[str, str] = {
     "cyno": "Macaca fascicularis",
     "pigtail macaque": "Macaca nemestrina",
     "pig-tailed macaque": "Macaca nemestrina",
+    "pig tailed macaque": "Macaca nemestrina",
     "baboon": "Papio anubis",
     "marmoset": "Callithrix jacchus",
     "african green monkey": "Chlorocebus sabaeus",
@@ -201,11 +203,13 @@ def normalize_b2m_species(species: str | None) -> str:
     head = _strip_parenthetical(raw)
     head_spaced = head.replace("_", " ").strip()
     head_cf = head_spaced.casefold()
+    head_nohyphen_cf = head_spaced.replace("-", " ").casefold()
 
-    if head_cf in GENUS_SPECIES_ALIASES:
-        return GENUS_SPECIES_ALIASES[head_cf]
-    if head_cf in COMMON_SPECIES_ALIASES:
-        return COMMON_SPECIES_ALIASES[head_cf]
+    for lookup_key in (head_cf, head_nohyphen_cf):
+        if lookup_key in GENUS_SPECIES_ALIASES:
+            return GENUS_SPECIES_ALIASES[lookup_key]
+        if lookup_key in COMMON_SPECIES_ALIASES:
+            return COMMON_SPECIES_ALIASES[lookup_key]
 
     # Try mhcgnomes species / MHC prefix resolution (HLA, H2, BoLA, SLA, DLA, Mamu, ...)
     for candidate in (head, head_spaced, raw):
@@ -219,7 +223,18 @@ def normalize_b2m_species(species: str | None) -> str:
                 return COMMON_SPECIES_ALIASES[name_cf]
             return name
 
-    # Fall back to two-word scientific name or species.py latin normalization
+    # Check species.py latin normalization before blindly assuming any 2-word
+    # alphabetic string is a Latin binomial (e.g. "House mouse" -> "Mus musculus").
+    latin = get_latin_name(head_spaced)
+    if latin and latin.casefold() != head_cf:
+        latin_cf = latin.casefold()
+        if latin_cf in GENUS_SPECIES_ALIASES:
+            return GENUS_SPECIES_ALIASES[latin_cf]
+        if latin_cf in COMMON_SPECIES_ALIASES:
+            return COMMON_SPECIES_ALIASES[latin_cf]
+        return latin
+
+    # Fall back to two-word scientific name
     parts = head_spaced.split()
     if len(parts) >= 2 and parts[0][:1].isalpha() and parts[1][:1].isalpha():
         binomial = f"{parts[0].capitalize()} {parts[1].lower()}"
@@ -234,7 +249,6 @@ def normalize_b2m_species(species: str | None) -> str:
                 return COMMON_SPECIES_ALIASES[trinomial.casefold()]
         return binomial
 
-    latin = get_latin_name(head_spaced)
     if latin:
         latin_cf = latin.casefold()
         if latin_cf in GENUS_SPECIES_ALIASES:
@@ -287,17 +301,16 @@ def _load_b2m_index() -> tuple[dict[str, B2MRecord], dict[str, B2MRecord], dict[
             )
             by_key[key] = rec
 
-            tokens = [
+            exact_tokens = [
                 key,
                 key.replace("_", " "),
                 rec.allele,
                 rec.species,
-                extract_latin_binomial(rec.species),
                 rec.organism,
                 _strip_parenthetical(rec.organism),
                 rec.uniprot_accession,
             ]
-            for tok in tokens:
+            for tok in exact_tokens:
                 norm = tok.strip().casefold()
                 if norm and norm not in by_token:
                     by_token[norm] = rec
@@ -308,6 +321,14 @@ def _load_b2m_index() -> tuple[dict[str, B2MRecord], dict[str, B2MRecord], dict[
                 # Prefer non-fragment entries with signal_end as the genus representative
                 if existing is None or (existing.is_fragment and not rec.is_fragment):
                     by_genus[genus] = rec
+
+        # Register truncated binomial aliases in a second pass so exact species rows
+        # (e.g. "Anas platyrhynchos") are never shadowed by earlier subspecies rows
+        # ("Anas platyrhynchos platyrhynchos").
+        for rec in by_key.values():
+            binomial = extract_latin_binomial(rec.species).strip().casefold()
+            if binomial and binomial not in by_token:
+                by_token[binomial] = rec
 
     # Ensure explicit genus aliases win as genus representatives
     for genus_label, target_species in GENUS_SPECIES_ALIASES.items():

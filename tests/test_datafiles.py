@@ -140,3 +140,44 @@ def test_open_text_file_roundtrips_plain_and_deterministic_gzip(tmp_path):
     with open_text_file(gz1, "r") as handle:
         assert handle.read() == "a,b\n1,2\n"
     assert gz1.read_bytes() == gz2.read_bytes()
+
+
+def test_ranked_query_candidates_prevent_genus_shadowing_and_expand_tilde(tmp_path, monkeypatch):
+    """Issue #283: exact species rows beat genus-parent bridges; find_csv expands '~'; match_allele_row matches H2 aliases."""
+    from mhcseqs.catalog import AlleleCatalog
+    from mhcseqs.datafiles import build_ranked_query_candidates, find_csv, match_allele_row
+
+    # 1. Exact Bubu-DQA*22:02:02 must not be shadowed by an earlier BoLA-DQA*22:02:02 row
+    exact, fallback = build_ranked_query_candidates("Bubu-DQA*22:02:02")
+    assert "bubu-dqa*22:02" in exact
+    assert "bola-dqa*22:02" in fallback
+    assert "bola-dqa*22:02" not in exact
+
+    cat = AlleleCatalog.from_rows(
+        [
+            {"two_field_allele": "BoLA-DQA*22:02", "species": "Bos sp.", "mhc_class": "II", "chain": "alpha", "sequence": "A" * 100},
+            {"two_field_allele": "Bubu-DQA*22:02", "species": "Bubalus bubalis", "mhc_class": "II", "chain": "alpha", "sequence": "B" * 100},
+        ]
+    )
+    hit = cat.get("Bubu-DQA*22:02:02")
+    assert hit is not None and hit.two_field_allele == "Bubu-DQA*22:02"
+
+    # Genus fallback still works when exact species row is absent
+    cat_bola_only = AlleleCatalog.from_rows(
+        [{"two_field_allele": "BoLA-1*007:01", "species": "Bos sp.", "mhc_class": "I", "chain": "alpha", "sequence": "A" * 100}]
+    )
+    bola_hit = cat_bola_only.get("Bota-1*007:01")
+    assert bola_hit is not None and bola_hit.two_field_allele == "BoLA-1*007:01"
+
+    # 2. find_csv expands '~' in both search_dir and data_dir
+    monkeypatch.setenv("HOME", str(tmp_path))
+    sub = tmp_path / "mhc_tilde"
+    sub.mkdir()
+    csv_file = sub / "mhc-full-seqs.csv"
+    csv_file.write_text("two_field_allele\nHLA-A*02:01\n", encoding="utf-8")
+    assert find_csv("mhc-full-seqs.csv", search_dir="~/mhc_tilde") == csv_file
+    assert find_csv("mhc-full-seqs.csv", data_dir="~/mhc_tilde") == csv_file
+
+    # 3. match_allele_row matches H2-Ab*b against H2-Ab1*b and class-qualified AccessionedAllele
+    assert match_allele_row({"two_field_allele": "H2-Ab1*b"}, "H2-Ab*b")
+    assert match_allele_row({"two_field_allele": "Saha-classI*uniprot:G3V1L5"}, "Saha-uniprot:G3V1L5")

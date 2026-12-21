@@ -217,17 +217,23 @@ def sanitize_protein_sequence(seq: str) -> str:
     return str(seq or "").strip().upper().translate(_AMBIGUOUS_AA_TRANSLATION)
 
 
+def _iter_fasta_raw(path: Path) -> Iterator[Tuple[str, str]]:
+    """Yield (header, raw_sequence) from a FASTA file before protein sanitization."""
+    from biotite.sequence.io.fasta import FastaFile
+
+    with open(path, "r", encoding="utf-8") as f:
+        for header, seq in FastaFile.read_iter(f):
+            yield header.strip(), str(seq).strip()
+
+
 def _iter_fasta(path: Path) -> Iterator[Tuple[str, str]]:
     """Yield (header, sequence) from a FASTA file using biotite.
 
     Normalizes IPD-MHC unknown-residue ``?`` placeholders and IUPAC ambiguity
     codes (``B``, ``Z``, ``J``, ``U``, ``O``) to ``X``.
     """
-    from biotite.sequence.io.fasta import FastaFile
-
-    with open(path, "r", encoding="utf-8") as f:
-        for header, seq in FastaFile.read_iter(f):
-            yield header.strip(), sanitize_protein_sequence(seq)
+    for header, raw_seq in _iter_fasta_raw(path):
+        yield header, sanitize_protein_sequence(raw_seq)
 
 
 def looks_like_nucleotide(sequence: str) -> bool:
@@ -1103,11 +1109,12 @@ def build_raw_index(
     )
 
     for path, source_label in fasta_paths:
-        for header, seq in _iter_fasta(path):
+        for header, raw_seq in _iter_fasta_raw(path):
             stats["total"] += 1
-            if looks_like_nucleotide(seq):
+            if looks_like_nucleotide(raw_seq):
                 stats["skipped_nucleotide"] += 1
                 continue
+            seq = sanitize_protein_sequence(raw_seq)
             # Allow even very short/empty for the raw CSV — but skip nucleotide
             source_id = extract_source_id(header, source_label)
             try:
@@ -1187,6 +1194,11 @@ def build_raw_index(
                     records[normalized] = row
                     stats["replaced"] += 1
                 elif existing["source"] != "imgt" and source_label == "imgt":
+                    records[normalized] = row
+                    stats["replaced"] += 1
+                elif (existing["source"] == source_label or (existing["source"] != "imgt" and source_label != "imgt")) and len(seq) > len(
+                    existing["sequence"]
+                ):
                     records[normalized] = row
                     stats["replaced"] += 1
                 else:
@@ -1541,7 +1553,7 @@ def _classify_group(
                     "type": "mature_aligned",
                     "alleles": [(r["allele_normalized"], len(r["sequence"]), ms) for r, _, ms in mature_data],
                 }
-                return longest, None, "nested_longest_mature", details
+                return mature_sorted[0][0], None, "nested_longest_mature", details
 
     # 3. Try overlap assembly
     assembled = _try_assemble_overlap(unique, group_key)
@@ -1684,6 +1696,9 @@ def emit_full_row(
         if not record.ok or refined_start == record.mature_start:
             return record
 
+        if record.status == "alpha2_only":
+            return replace(record, mature_start=refined_start)
+
         if any(
             flag in record.flags
             for flag in (
@@ -1768,11 +1783,13 @@ def emit_full_row(
     if representative.get("chain") == "B2M":
         mature_start = int(representative.get("signal_peptide_len") or 0)
     else:
-        mature_start = refine_signal_peptide(
+        sp_features = analyze_sequence(seq) if seq else None
+        mature_start, _, _ = _signal_peptide_fields(
             seq,
             raw_mature_start,
             representative.get("species_category", ""),
             groove.mhc_class if groove else representative.get("mhc_class", ""),
+            features=sp_features,
         )
     # Never let SP refinement push the N-terminal groove segment further outside
     # its canonical domain length bounds than decompose_domains() already placed

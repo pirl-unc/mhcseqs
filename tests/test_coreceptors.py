@@ -325,3 +325,18 @@ def test_coreceptor_lir1_hyphenated_alias():
     assert resolve_coreceptor("LIR-1", species="human").chains[0].uniprot_accession == comp.chains[0].uniprot_accession
     assert lookup_coreceptor("LIR-1", "human") is not None
     assert len(list_coreceptors(receptor="LIR-1", species="human")) == 1
+
+
+def test_coreceptor_hyphenated_species_and_mixed_fallback_metadata():
+    """Issue #283: hyphenated multi-word species preserve hyphens; mixed-fallback heterodimer prefers exact chain species."""
+    comp = resolve_coreceptor("pig-tailed macaque CD4", fallback="clade")
+    assert comp.chains[0].receptor == "CD4"
+    assert comp.species.startswith("Macaca")
+    assert comp.species_category == "nhp"
+
+    # Mixed-fallback heterodimer where one chain is exact and one falls back
+    mixed = resolve_coreceptor("Macaca nemestrina CD8ab", fallback="genus")
+    if "exact" in mixed.chain_match_sources and mixed.match_source != "exact":
+        exact_chain = next(c for c, src in zip(mixed.chains, mixed.chain_match_sources) if src == "exact")
+        assert mixed.species_key == exact_chain.species_key
+        assert mixed.species == exact_chain.species
