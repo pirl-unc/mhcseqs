@@ -171,15 +171,20 @@ def make_position_gap_penalties(domain: str) -> tuple[list[float], list[float]]:
         go_ins[38] = -8.5
 
         # Hotspot 6: alpha2 helix kink (canonical anchor 61A = idx 59). Keep flanking helix
-        # columns 58-61 and 62-65 rigid so avian kinks land cleanly on 61B without 53/58/62 jitter.
+        # columns 62-64 extra rigid (-24.0) so passerine songbird kinks (Acrocephalus/Alauda)
+        # land cleanly on 61B instead of breaking the helix at 63, while preserving the
+        # crystallographically verified canine DLA-88 L155 bulge at 65 (idx 63, PDB 5F1I).
         go_del[59] = -10.0
         go_ins[59] = -8.5
+        for idx in (60, 61, 62):
+            go_ins[idx] = -24.0
+        go_ins[63] = -16.0
         return go_del, go_ins
 
     if domain == "G-ALPHA":
         # 82-col IMGT G-ALPHA backbone (HLA-DRA*01:01 mature 1-82):
         #   0..1   -> 1.2, 1.1
-        #   2..16  -> 1..15 (IMGT 7 = idx 8)
+        #   2..16  -> 1..15 (IMGT 7 = idx 8, IMGT 15 = idx 16)
         #   17..36 -> 20..39 (IMGT 16-19 gap before idx 17; IMGT 40-41 gap after idx 36)
         #   37..51 -> 42..56 (W47 = idx 42; IMGT 54 = idx 49; IMGT 57-60 gap after idx 51)
         #   52..81 -> 61..90 (N86 = idx 77)
@@ -187,22 +192,33 @@ def make_position_gap_penalties(domain: str) -> tuple[list[float], list[float]]:
         go_del = [CORE_GAP_OPEN] * n_cols
         go_ins = [CORE_GAP_OPEN] * n_cols
 
-        # A-strand 7A insertion site (DQA1 / H2-Aa)
+        # A-strand 7A-7C insertion site (DQA1 / H2-Aa / teleost DAA / frog)
         go_ins[8] = -8.5
 
-        # AB-turn (IMGT 14-21, idx 15..18)
+        # AB-turn (IMGT 14-21, idx 15..18): IMGT 16-19 gap sits immediately after IMGT 15
+        # (idx 16), restoring the ancestral 4-aa AB-turn in avian BLA/DRA (chicken PDB 6KVM
+        # GPDK, duck ETRN) without deleting 14-15 or shifting into strand B.
         for idx in range(15, 19):
             go_del[idx] = -10.0
+        go_ins[16] = -8.5
 
         # CD-turn (IMGT 38-42, idx 35..37; IMGT 40-41 gap after idx 36)
         for idx in range(35, 38):
             go_del[idx] = -10.0
         go_ins[36] = -8.5
 
-        # N-helix hinge (IMGT 51-56, idx 46..51; IMGT 54A after idx 49)
+        # N-helix hinge (IMGT 51-56, idx 46..51; IMGT 54A-54C after idx 49) and rigid
+        # alpha1-helix interior (IMGT 55-56 and 61-90 = idx 50..81): keep helix-interior
+        # insertions (-26.0) and core helix deletions (-22.0 across IMGT 61-86) strongly
+        # penalized so teleost DAA/DDA/DXA chains place their conserved 2-3 aa 3_10-loop
+        # insertion cleanly at 54A-54C rather than breaking or zig-zagging across 62-63.
         for idx in range(46, 52):
             go_del[idx] = -12.5
         go_ins[49] = -8.5
+        for idx in range(50, n_cols):
+            go_ins[idx] = -26.0
+        for idx in range(52, 78):
+            go_del[idx] = -22.0
 
         # Mild C-terminal linker flexibility (IMGT 89-90)
         for idx in (80, 81):

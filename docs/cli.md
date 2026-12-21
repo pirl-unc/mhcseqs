@@ -14,7 +14,7 @@ versioned datasets. Run `mhcseqs <command> --help` for every option.
 | `mhcseqs lookup` | Look up an allele from built CSVs |
 | `mhcseqs ectodomain` | Resolve a 4-domain MHC ectodomain `(groove1, groove2, stalk1, stalk2)` |
 | `mhcseqs pseudoseq` | List, inspect, or extract named binding-groove pseudosequences |
-| `mhcseqs align` | Export IMGT alignments across the catalog (chain, scoped groove tiers, or 397-slot ectodomain mode) |
+| `mhcseqs align` | Export IMGT alignments across the catalog (chain, scoped groove tiers, or 401-slot ectodomain mode) |
 | `mhcseqs b2m` | Look up curated vertebrate beta-2-microglobulin (B2M) reference sequences |
 | `mhcseqs coreceptor` | Look up curated MHC-docking coreceptor and innate-receptor ectodomains |
 | `mhcseqs data list` | List cached source and built data files |
@@ -84,7 +84,7 @@ mhcseqs ectodomain "HLA-DRB1*01:01" --format fasta -o drb1_ecto.fasta
 mhcseqs ectodomain "BoLA-1*009:01" --stalk-fallback gene_consensus
 mhcseqs ectodomain "HLA-B*08:01 E76C" --stalk-fallback wt_parent
 
-# Include 397-slot pan-class IMGT alignment (197 groove + 100 B2M_ALPHA2 + 100 ALPHA3_BETA2)
+# Include 401-slot pan-class IMGT alignment (201 groove + 100 B2M_ALPHA2 + 100 ALPHA3_BETA2)
 mhcseqs ectodomain "HLA-A*02:01" --align --format json
 mhcseqs ectodomain "HLA-DRB1*01:01" --align --format fasta
 
@@ -122,16 +122,16 @@ mhcseqs pseudoseq "HLA-A*02:01" --name mhcflurry_39
 `mhcseqs align` runs deduplicated IMGT alignment across the built catalog in
 per-chain mode (`--mode chain`, default), paired binding-groove mode
 (`--mode groove`, supporting `--scope pan_class|class_i|class_ii`), or full
-397-slot 4-domain complex mode (`--mode ectodomain`), exporting CSV, TSV, or
+401-slot 4-domain complex mode (`--mode ectodomain`), exporting CSV, TSV, or
 FASTA:
 
 ```bash
-# Paired 197-slot full all-species peptide-presenting groove alignment across Class I and Class II
+# Paired 201-slot full all-species peptide-presenting groove alignment across Class I and Class II
 mhcseqs align --mode groove --format fasta -o grooves-aligned.fasta
 
-# Compact 85-slot binding-groove MSA (or 74-slot Class II-only via --scope class_ii)
-mhcseqs align --mode groove --format fasta --column binding_groove_aligned -o binding-grooves-85.fasta
-mhcseqs align --mode groove --scope class_ii --format fasta --column binding_groove_aligned -o c2-binding-grooves-74.fasta
+# Compact 87-slot binding-groove MSA (or 77-slot Class II-only via --scope class_ii)
+mhcseqs align --mode groove --format fasta --column binding_groove_aligned -o binding-grooves-87.fasta
+mhcseqs align --mode groove --scope class_ii --format fasta --column binding_groove_aligned -o c2-binding-grooves-77.fasta
 
 # Full per-chain pan-class alignment (CSV) including B2M on the B2M_ALPHA2 frame
 mhcseqs align --mode chain --include-b2m -o catalog-aligned.csv
@@ -139,7 +139,7 @@ mhcseqs align --mode chain --include-b2m -o catalog-aligned.csv
 # FASTA MSA of all B2M + MHC-II alpha2 C1-set stalk domains
 mhcseqs align --mode chain --include-b2m --format fasta --column b2m_alpha2_aligned -o b2m-alpha2.fasta
 
-# 397-slot 4-domain human ectodomain alignment (TSV or FASTA)
+# 401-slot 4-domain human ectodomain alignment (TSV or FASTA)
 mhcseqs align --mode ectodomain --species "Homo sapiens" --stalk-fallback gene_consensus --format fasta -o human-ectodomains.fasta
 ```
 

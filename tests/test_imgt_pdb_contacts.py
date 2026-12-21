@@ -677,6 +677,11 @@ PDB_STRUCTURES: tuple[tuple[str, str, str, str, str, dict[tuple[str, str], str]]
         "TRPSAFFLYGMIAECHFVNGTQQVRFLERQIYNRQQTSHFDSDVGKYAADTPLDELQAEYWNNNTALLEQRMNAVDTYCRHNYGVFESFTVQR",
         {
             ("HALF1", "7"): "Q",
+            ("HALF1", "16"): "G",
+            ("HALF1", "17"): "P",
+            ("HALF1", "18"): "D",
+            ("HALF1", "19"): "K",
+            ("HALF1", "24"): "F",
             ("HALF1", "70"): "N",
             ("HALF1", "77"): "N",
             ("HALF2", "55"): "Q",
@@ -743,10 +748,12 @@ def test_crystallographic_peptide_contacts_and_structural_invariants(
     aln = align_groove_to_imgt(groove1, groove2, mhc_class=mhc_class)
     assert aln.resolved_mhc_class == mhc_class
     assert aln.alpha1 is not None and aln.alpha2 is not None
-    assert len(aln.pan_class_fixed_seq) == len(IMGT_PAN_CLASS_GROOVE_SLOTS) == 197
-    assert len(aln.pseudoseq("groove_core")) == 61
-    assert len(aln.pseudoseq("binding_groove")) == 85
-    assert len(aln.pseudoseq("groove_surface")) == 98
+    assert len(aln.pan_class_fixed_seq) == len(IMGT_PAN_CLASS_GROOVE_SLOTS) == 201
+    assert len(aln.pseudoseq("groove_core")) == 72
+    assert len(aln.pseudoseq("binding_groove")) == 87
+    assert len(aln.pseudoseq("groove_surface")) == 100
+    assert not aln.has_overflow_insertions, f"{allele} ({pdb_note}) unexpectedly overflowed native frame"
+    assert not aln.has_pan_class_overflow_insertions, f"{allele} ({pdb_note}) unexpectedly overflowed pan-class frame"
 
     # 1. Strict monotonic subsequence invariant on both class-specific and pan-class frames
     assert _is_subseq(aln.alpha1.fixed_seq.replace("-", "").replace("X", ""), groove1), f"{allele} ({pdb_note}) H1 fixed scrambled"

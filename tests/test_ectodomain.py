@@ -520,7 +520,7 @@ def test_issue_268_saha_cagi_and_h2_ab_four_domain_ectodomain_resolution():
         assert rec.stalk_source == "exact"
         assert rec.stalk2_allele == "B2M_sarcophilus_harrisii"
         aln = rec.align()
-        assert len(aln.pan_class_fixed_seq) == 397
+        assert len(aln.pan_class_fixed_seq) == 401
         assert aln.stalk.b2m_alpha2 is not None and aln.stalk.b2m_alpha2.fixed_slot_to_aa["23"] == "C"
         assert aln.stalk.alpha3_beta2 is not None and aln.stalk.alpha3_beta2.fixed_slot_to_aa["104"] == "C"
 
@@ -540,7 +540,7 @@ def test_issue_268_saha_cagi_and_h2_ab_four_domain_ectodomain_resolution():
         assert rec.mhc_class == "II"
         assert rec.stalk_source == "exact"
         aln = rec.align()
-        assert len(aln.pan_class_fixed_seq) == 397
+        assert len(aln.pan_class_fixed_seq) == 401
         assert aln.stalk.b2m_alpha2 is not None and aln.stalk.b2m_alpha2.fixed_seq[c23_idx] == "C"
         assert aln.stalk.b2m_alpha2.fixed_seq[c104_idx] == "C"
         assert aln.stalk.alpha3_beta2 is not None and aln.stalk.alpha3_beta2.fixed_seq[c23_idx] == "C"
@@ -602,14 +602,14 @@ def test_issue_268_saha_cagi_and_h2_ab_four_domain_ectodomain_resolution():
     # Cognate beta-filtered alignment works in both mode="groove" and mode="ectodomain"
     beta_grooves = list(cat.iter_aligned(mode="groove", species="Carassius gibelio", chain="beta"))
     assert len(beta_grooves) >= 1
-    assert all(len(r["groove_aligned"]) == 197 for r in beta_grooves)
-    assert all(len(r["groove_surface_aligned"]) == 98 for r in beta_grooves)
-    assert all(len(r["binding_groove_aligned"]) == 85 for r in beta_grooves)
-    assert all(len(r["groove_core_aligned"]) == 61 for r in beta_grooves)
+    assert all(len(r["groove_aligned"]) == 201 for r in beta_grooves)
+    assert all(len(r["groove_surface_aligned"]) == 100 for r in beta_grooves)
+    assert all(len(r["binding_groove_aligned"]) == 87 for r in beta_grooves)
+    assert all(len(r["groove_core_aligned"]) == 72 for r in beta_grooves)
     assert all(len(r["pocket_aligned"]) == 46 for r in beta_grooves)
     beta_ectos = list(cat.iter_aligned(mode="ectodomain", species="Carassius gibelio", chain="beta"))
     assert len(beta_ectos) >= 1
-    assert all(len(r["ectodomain_aligned"]) == 397 for r in beta_ectos)
+    assert all(len(r["ectodomain_aligned"]) == 401 for r in beta_ectos)
 
 
 def test_ectodomain_bugfixes_consensus_fragments_mutations_and_override_validation(sample_catalog: AlleleCatalog):

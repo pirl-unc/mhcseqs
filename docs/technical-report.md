@@ -1,6 +1,6 @@
 # mhcseqs Technical Report
 
-**Package version:** `2.61.0`
+**Package version:** `2.62.0`
 **Last updated:** `2026-12-21`
 **Repository:** [pirl-unc/mhcseqs](https://github.com/pirl-unc/mhcseqs)
 
@@ -48,7 +48,7 @@ flowchart LR
     B2M["b2m_sequences.csv (288 species)"] --> B2MMod["b2m.py"]
     Cat --> Ecto["ectodomain.py (4-domain assembly)"]
     B2MMod --> Ecto
-    Cat --> IMGTMod["imgt.py (5 nested tiers: 46/61/85/98/197)"]
+    Cat --> IMGTMod["imgt.py (5 nested tiers: 46/72/87/100/201)"]
     CorecCSV["coreceptor_sequences.csv (450 entries, 155 species)"] --> CorecMod["coreceptors.py"]
     Cat --> CLI["mhcseqs CLI & Python API"]
     Ecto --> CLI
@@ -113,45 +113,47 @@ representations:
 1. **Lossless A3M and token sequence** (`a3m_seq`, `residues`), preserving
    internal insertions, N/C-terminal overhangs, and explicit terminal
    truncations (`n_term_missing`, `c_term_missing`).
-2. **Class-specific fixed frames** (`fixed_seq`): 198 slots for Class I and 185
+2. **Class-specific fixed frames** (`fixed_seq`): 204 slots for Class I and 192
    slots for Class II, using a 22-token alphabet that distinguishes structural
    deletions (`'-'`) from missing/truncated residues (`'X'`).
-3. **Unified 197-slot all-species peptide-presenting pan-class 3D-homologous frame** (`pan_class_fixed_seq`):
-   101 `HALF1` slots (`G-ALPHA1` / `G-ALPHA`) plus 96 `HALF2` slots
-   (`G-ALPHA2` / `G-BETA`) aligned across both MHC classes. In `v2.59.0`–`v2.61.0`,
+3. **Unified 201-slot all-species peptide-presenting pan-class 3D-homologous frame** (`pan_class_fixed_seq`):
+   103 `HALF1` slots (`G-ALPHA1` / `G-ALPHA`) plus 98 `HALF2` slots
+   (`G-ALPHA2` / `G-BETA`) aligned across both MHC classes. In `v2.59.0`–`v2.62.0`,
    both Class I and Class II PSSM profiles were retrained strictly on
    peptide-presenting MHC families (excluding `DMA`/`DMB`/`DOA`/`DOB` chaperones
    and non-peptide-binding MHC-like proteins) with BLOSUM62-floored log-odds
-   (`beta=12.0`, mismatch floor `-4.0`), `gap_ext=-1.5`, and rigid strand/helix
-   gap-open penalties (`-18.0`), reducing internal ins+del alignment jitter by
-   85% across 2,350 diverse vertebrate domains while preserving all 39
-   crystallographic and reference vertebrate controls across 14 species. In
-   `v2.61.0`, the pan-class grid and upper tiers (`binding_groove`,
-   `groove_surface`, `groove`) were expanded by 10 slots to directly capture
-   non-rare multi-species vertebrate insertions and MS immunopeptidomics
-   hitlist indels (`7B–7C` [17 sp], `51A–51C` [29 sp: bats `Ptal`/`Myotis`,
-   lizards, duck], `54B–54C` [79 sp: fish `DAA`/`UBA`, Tasmanian devil
-   `Saha-UA`, pig `SLA-3*07`, turtles, lizards], `13A` [72 sp: teleost `DAB` +
-   Class I], `61C` [30 sp: frogs `Xela-UAA` + fish], and `65A` [canine
-   `DLA-88*508:01` L155, PDB `5F1I`]), while longer tails and non-peptide-binders
-   remain losslessly in `insertions`, `pan_class_insertion_counts`, and
-   `a3m_seq`.
+   (`beta=12.0`, mismatch floor `-4.0`), `gap_ext=-1.5`, rigid strand/helix
+   gap-open penalties (`-18.0`, tightened to `-24.0`/`-26.0` inside rigid
+   α1/α2 helices so teleost `DAA`/`DDA`/`DXA` 2–3 aa insertions land cleanly in
+   `54A–54C` and passerine songbird kinks land cleanly in `61B`), and the
+   ancestral `G-ALPHA` AB-turn (`15 -> 16–19`, matching chicken `Gaga-BLA`
+   `GPDK` in PDB `6KVM`). In `v2.61.0`–`v2.62.0`, all 14 groove-facing
+   multi-species vertebrate and MS immunopeptidomics hitlist insertion slots
+   (`7A–7C`, `51A–51E` including `Ptal` `MDL`, `Myotis` `MQQPW` PDB `8HSM`,
+   `Rhinolophus` `MEGPW`, `54A–54C` including Tasmanian devil `Saha-UA` `VKD`,
+   pig `SLA-3*07` `EGQ`, and teleost `DAA`/`DDA`/`UBA`, `61B–61C` including
+   `Xela-UAA` `EV` PDB `6A2B`, and `65A` canine `DLA-88*508:01` `L155` PDB
+   `5F1I`) were promoted into `groove_core` through `groove` (with underside
+   `HALF2:13A–13C` and avian `HALF1:16–19` in full `groove`), achieving zero
+   overflow across all 39 crystallographic and reference vertebrate controls
+   spanning 14 species while preserving ultra-long tails and non-peptide-binders
+   losslessly in `insertions`, `pan_class_insertion_counts`, and `a3m_seq`.
 4. **Unified pseudosequence registry (`mhcseqs.pseudosequences`)**: five
-   strictly nested structural tiers separated by `>= 13` columns across three
+   strictly nested structural tiers separated by `>= 12` columns across three
    scopes (`pan_class`, `class_i`, `class_ii`), with exact
    `pan_class == class_i ∪ class_ii` at every tier, accessed via
    `list_pseudoseqs()`, `get_pseudoseq()`, `pseudoseq()`, `pseudoseqs()`, and
    `mhcseqs pseudoseq`:
    - `pocket`: **46** pan-class (`NetMHCpan-34` ∪ `NetMHCIIpan-34`), **34** Class I (`NetMHCpan-34`), **34** Class II (`NetMHCIIpan-34`).
-   - `groove_core`: **61** pan-class / **60** Class I / **58** Class II (strict superset of NetMHCpan, MHCflurry-37g/39, NetMHCIIpan, Class II P9/P1 floor/flank `β37/38/57–60/82/87`, conserved H-bond rim, and broad multi-clade `61B`, `54A`, `7A`).
-   - `binding_groove`: **85** pan-class / **82** Class I / **74** Class II (complete all-species peptide-binding groove interior: full upward β-sheet floor + inner α-helix walls, A/F-caps, and 9 groove-facing vertebrate/hitlist indels).
-   - `groove_surface`: **98** pan-class / **95** Class I / **87** Class II (complete all-species peptide + TCR/KIR-facing groove surface).
-   - `groove`: **197** pan-class / **192** Class I / **178** Class II full all-species peptide-presenting G-DOMAIN (including underside `HALF2:13A`).
+   - `groove_core`: **72** pan-class / **69** Class I / **65** Class II (all-species strict superset of NetMHCpan, MHCflurry-37g/39, NetMHCIIpan, Class II P9/P1 floor/flank `β37/38/57–60/82/87`, conserved H-bond rim, and all 14 groove-facing vertebrate/hitlist indels `7A–7C`, `51A–51E`, `54A–54C`, `61B–61C`, `65A`).
+   - `binding_groove`: **87** pan-class / **84** Class I / **77** Class II (complete all-species peptide-binding groove interior: full upward β-sheet floor + inner α-helix walls, A/F-caps, and all 14 groove-facing indels).
+   - `groove_surface`: **100** pan-class / **97** Class I / **90** Class II (complete all-species peptide + TCR/KIR-facing groove surface).
+   - `groove`: **201** pan-class / **196** Class I / **185** Class II full all-species peptide-presenting G-DOMAIN (including underside `HALF2:13A–13C` and avian Class II `HALF1:16–19`).
 5. **Published single-class baselines**: `netmhcpan` (34, `class_i`),
    `netmhciipan` (34, `class_ii`), `mhcflurry_37_groove` (36, `class_i`,
    groove subset omitting α3 pos 199), and `mhcflurry_39` (39, `class_i`).
 
-### 4.1 Pan-class IMGT C-DOMAIN stalk and 397-slot ectodomain alignment
+### 4.1 Pan-class IMGT C-DOMAIN stalk and 401-slot ectodomain alignment
 
 Starting in `v2.53.0`, `mhcseqs.imgt_c_domain` aligns all four immunoglobulin
 C1-set stalk domains (`B2M`, `C-ALPHA2`, `C-ALPHA3`, `C-BETA2`) onto a unified
@@ -166,7 +168,7 @@ of PDB `1HHK` (`alpha3`, `B2M`) against `1DLH` (`alpha2`, `beta2`), `1JK8`, and
   II `C-BETA2` (with `C-ALPHA3`'s 2-aa shorter AB-turn encoded as `'-'` at
   `15–16`), aligning five shared atomic coreceptor contact positions
   (`77, 78, 79, 80, 93`, verified on `1AKJ` CD8 and `3T0E` CD4) column-for-column.
-- **`IMGT_PAN_CLASS_ECTODOMAIN_SLOTS` (397 slots):** concatenates the 197-slot
+- **`IMGT_PAN_CLASS_ECTODOMAIN_SLOTS` (401 slots):** concatenates the 201-slot
   all-species peptide-presenting pan-class groove (`HALF1` + `HALF2`) with the 200-slot pan-class stalk
   (`B2M_ALPHA2` + `ALPHA3_BETA2`), audited across 31,152 functional vertebrate
   stalk domains (100.00% `C23`+`C104` on all 288 curated B2Ms and all intact
