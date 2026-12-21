@@ -574,10 +574,14 @@ def test_catalog_resolve_pair_and_pan_class_features():
     assert f2["mhc_class"] == "II"
     assert f2["seq"] == f2_pair["seq"]
     assert f2["pocket_seq"] == f2_pair["pocket_seq"]
-    assert len(f1["seq"]) == len(IMGT_PAN_CLASS_GROOVE_SLOTS) == 193
-    assert len(f2["seq"]) == len(IMGT_PAN_CLASS_GROOVE_SLOTS) == 193
-    assert len(f1["binding_groove_seq"]) == 97
-    assert len(f2["binding_groove_seq"]) == 97
+    assert len(f1["seq"]) == len(IMGT_PAN_CLASS_GROOVE_SLOTS) == 187
+    assert len(f2["seq"]) == len(IMGT_PAN_CLASS_GROOVE_SLOTS) == 187
+    assert len(f1["groove_core_seq"]) == 61
+    assert len(f2["groove_core_seq"]) == 61
+    assert len(f1["binding_groove_seq"]) == 76
+    assert len(f2["binding_groove_seq"]) == 76
+    assert len(f1["groove_surface_seq"]) == 89
+    assert len(f2["groove_surface_seq"]) == 89
     assert len(f1["pocket_seq"]) == len(IMGT_PAN_CLASS_POCKET_SLOTS) == 46
     assert len(f2["pocket_seq"]) == len(IMGT_PAN_CLASS_POCKET_SLOTS) == 46
 
@@ -877,8 +881,8 @@ def test_catalog_issue_238_chicken_class_ii_and_mouse_h2_eap():
     f_pair = cat.pan_class_features("Gaga-BLA/BLB1*02:01")
     assert f_single["seq"] == f_pair["seq"]
     assert f_single["pocket_seq"] == f_pair["pocket_seq"]
-    assert len(f_single["seq"]) == len(IMGT_PAN_CLASS_GROOVE_SLOTS) == 193
-    assert len(f_single["binding_groove_seq"]) == 97
+    assert len(f_single["seq"]) == len(IMGT_PAN_CLASS_GROOVE_SLOTS) == 187
+    assert len(f_single["binding_groove_seq"]) == 76
     assert len(f_single["pocket_seq"]) == len(IMGT_PAN_CLASS_POCKET_SLOTS) == 46
 
     # Mouse H2-Ea*p / H2-Eb1*p pair resolution (PMID 16393994)
@@ -888,8 +892,8 @@ def test_catalog_issue_238_chicken_class_ii_and_mouse_h2_eap():
     assert (ea_p2.two_field_allele, eb_p2.two_field_allele) == ("H2-Ea*p", "H2-Eb1*p")
     f_iep = cat.pan_class_features("H2-EA*p/EB*p")
     assert f_iep["mhc_class"] == "II"
-    assert len(f_iep["seq"]) == 193
-    assert len(f_iep["binding_groove_seq"]) == 97
+    assert len(f_iep["seq"]) == 187
+    assert len(f_iep["binding_groove_seq"]) == 76
     assert len(f_iep["pocket_seq"]) == 46
 
     # Fallback: uncurated accessioned chicken BLB1/BLA entries with species-prefixed genes still auto-pair
@@ -1343,4 +1347,4 @@ def test_catalog_resolve_pair_non_human_bare_inline_mutations_preserve_species()
     assert a_h2.two_field_allele == "H2-Aa*b"
     assert b_h2.two_field_allele == "H2-Ab1*b"
     assert b_h2.groove2[29] == "S"
-    assert len(cat.align_pan_class("H2-IAb C30S").pan_class_fixed_seq) == 193
+    assert len(cat.align_pan_class("H2-IAb C30S").pan_class_fixed_seq) == 187

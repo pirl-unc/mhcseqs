@@ -1,6 +1,6 @@
 # mhcseqs Technical Report
 
-**Package version:** `2.58.1`
+**Package version:** `2.59.0`
 **Last updated:** `2026-12-21`
 **Repository:** [pirl-unc/mhcseqs](https://github.com/pirl-unc/mhcseqs)
 
@@ -48,7 +48,7 @@ flowchart LR
     B2M["b2m_sequences.csv (288 species)"] --> B2MMod["b2m.py"]
     Cat --> Ecto["ectodomain.py (4-domain assembly)"]
     B2MMod --> Ecto
-    Cat --> IMGTMod["imgt.py (193-slot full / 97-slot binding groove)"]
+    Cat --> IMGTMod["imgt.py (5 nested tiers: 46/61/76/89/187)"]
     CorecCSV["coreceptor_sequences.csv (450 entries, 155 species)"] --> CorecMod["coreceptors.py"]
     Cat --> CLI["mhcseqs CLI & Python API"]
     Ecto --> CLI
@@ -116,25 +116,27 @@ representations:
 2. **Class-specific fixed frames** (`fixed_seq`): 198 slots for Class I and 185
    slots for Class II, using a 22-token alphabet that distinguishes structural
    deletions (`'-'`) from missing/truncated residues (`'X'`).
-3. **Unified 193-slot peptide-presenting pan-class 3D-homologous frame** (`pan_class_fixed_seq`):
-   99 `HALF1` slots (`G-ALPHA1` / `G-ALPHA`) plus 94 `HALF2` slots
-   (`G-ALPHA2` / `G-BETA`) aligned across both MHC classes with zero dead columns.
-   Refined in `v2.58.0` (shrunk from the earlier 202-slot grid) by removing
-   non-peptide-binder bloat (`HALF1:92A` `DMA`, `HALF2:40/41/40A–40C` `CD1/MR1`),
-   sharpening profile `gap_open_ins` anchors so avian `G-ALPHA2` helix-kink
-   insertions collapse cleanly into shared `HALF2:61B`, and retaining only
-   recurrent peptide-presenting vertebrate insertions (`7A` DQα/I-Aα, `51A–51E`
-   bat 3₁₀-loop, `54A` avian 3₁₀-loop, `61B` Class II β + avian α2 kink, `65A`
-   dog `DLA-88` `L155`). Paired with per-slot annotations
-   (`pan_class_groove_slot_specs()`) and catalog export (`align_catalog(mode="groove")`).
-4. **Compact 97-slot peptide-binding groove projection** (`IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS`,
-   `extract_binding_groove_seq()`): 50 `HALF1` + 47 `HALF2` groove-lining slots
-   covering every upward-facing β-sheet floor residue, inward/rim α-helix wall
-   residue, A/F-pocket cap, conserved backbone H-bond, TCR/KIR contact,
-   Class II P9/P1 floor and flanking network (`HALF2:33, 34, 55–58, 77, 82`),
-   and peptide-presenting indels (`7A, 51A–51E, 54A, 61B, 65A`), while omitting
-   downward β-sheet undersides and distal turns. Strict superset of NetMHCpan-34,
-   MHCflurry-37 groove (36), MHCflurry-39, NetMHCIIpan-34, and pocket-46.
+3. **Unified 187-slot peptide-presenting pan-class 3D-homologous frame** (`pan_class_fixed_seq`):
+   94 `HALF1` slots (`G-ALPHA1` / `G-ALPHA`) plus 93 `HALF2` slots
+   (`G-ALPHA2` / `G-BETA`) aligned across both MHC classes. In `v2.59.0`, both
+   Class I and Class II PSSM profiles were retrained strictly on
+   peptide-presenting MHC families (excluding `DMA`/`DMB`/`DOA`/`DOB` chaperones
+   and non-peptide-binding MHC-like proteins) with BLOSUM62-floored log-odds
+   (`beta=12.0`, mismatch floor `-4.0`), `gap_ext=-1.5`, and rigid strand/helix
+   gap-open penalties (`-18.0`), reducing internal ins+del alignment jitter by
+   85% across 2,350 diverse vertebrate domains while preserving all 31 PDB
+   crystallographic controls. Sparse single-clade insertions (`51A–51E` bats,
+   `65A` canine `DLA-88`, >99.5% gaps) stay losslessly in `insertions`,
+   `pan_class_insertion_counts`, and `a3m_seq`, leaving every fixed column
+   populated across 81 to 500+ vertebrate species.
+4. **Five strictly nested structural tiers separated by `>= 12` columns across
+   three scopes (`pan_class`, `class_i`, `class_ii`)** via
+   `groove_tier_slots(tier, scope=...)` and `extract_tier_seq(tier, scope=...)`:
+   - `pocket`: **46** pan-class (`NetMHCpan-34` ∪ `NetMHCIIpan-34`), **40** Class I (`NetMHCpan-34` ∪ `MHCflurry-37g/39`), **41** Class II (`NetMHCIIpan-34` ∪ P9/P1 floor & flank `β37/38/57–60/82/87`).
+   - `groove_core`: **61** pan-class / **60** Class I / **58** Class II (strict superset of all major pseudosequences + P9/P1 floor/flank + conserved H-bond rim + broad multi-clade `61B`, `54A`, `7A`).
+   - `binding_groove`: **76** pan-class / **75** Class I / **70** Class II (complete peptide-binding groove interior: full upward β-sheet floor + inner α-helix walls and A/F-caps).
+   - `groove_surface`: **89** pan-class / **88** Class I / **83** Class II (complete peptide + TCR/KIR-facing groove surface).
+   - `groove`: **187** pan-class / **184** Class I (`IMGT_CLASS_I_PEPTIDE_GROOVE_SLOTS`) / **173** Class II (`IMGT_CLASS_II_PEPTIDE_GROOVE_SLOTS`) full peptide-presenting G-DOMAIN.
 5. **Reference pseudosequence projections**: exact subset extractors for
    NetMHCpan-34 (`IMGT_PAN_CLASS_NETMHCPAN_SLOTS`), MHCflurry-37 groove
    (`IMGT_PAN_CLASS_MHCFLURRY_37_GROOVE_SLOTS`), MHCflurry-39
@@ -142,7 +144,7 @@ representations:
    (`IMGT_PAN_CLASS_NETMHCIIPAN_SLOTS`), and the 46-slot pocket union
    (`IMGT_PAN_CLASS_POCKET_SLOTS`).
 
-### 4.1 Pan-class IMGT C-DOMAIN stalk and 393-slot ectodomain alignment
+### 4.1 Pan-class IMGT C-DOMAIN stalk and 387-slot ectodomain alignment
 
 Starting in `v2.53.0`, `mhcseqs.imgt_c_domain` aligns all four immunoglobulin
 C1-set stalk domains (`B2M`, `C-ALPHA2`, `C-ALPHA3`, `C-BETA2`) onto a unified
@@ -157,7 +159,7 @@ of PDB `1HHK` (`alpha3`, `B2M`) against `1DLH` (`alpha2`, `beta2`), `1JK8`, and
   II `C-BETA2` (with `C-ALPHA3`'s 2-aa shorter AB-turn encoded as `'-'` at
   `15–16`), aligning five shared atomic coreceptor contact positions
   (`77, 78, 79, 80, 93`, verified on `1AKJ` CD8 and `3T0E` CD4) column-for-column.
-- **`IMGT_PAN_CLASS_ECTODOMAIN_SLOTS` (393 slots):** concatenates the 193-slot
+- **`IMGT_PAN_CLASS_ECTODOMAIN_SLOTS` (387 slots):** concatenates the 187-slot
   peptide-presenting pan-class groove (`HALF1` + `HALF2`) with the 200-slot pan-class stalk
   (`B2M_ALPHA2` + `ALPHA3_BETA2`), audited across 31,152 functional vertebrate
   stalk domains (100.00% `C23`+`C104` on all 288 curated B2Ms and all intact

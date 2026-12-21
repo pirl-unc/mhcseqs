@@ -37,7 +37,7 @@ def test_c_domain_schema_and_structural_elements():
     assert len(IMGT_PAN_CLASS_B2M_ALPHA2_SLOTS) == 100
     assert len(IMGT_PAN_CLASS_ALPHA3_BETA2_SLOTS) == 100
     assert len(IMGT_PAN_CLASS_STALK_SLOTS) == 200
-    assert len(IMGT_PAN_CLASS_ECTODOMAIN_SLOTS) == 393
+    assert len(IMGT_PAN_CLASS_ECTODOMAIN_SLOTS) == 387
 
     assert c_domain_structural_element("23") == "B-STRAND"
     assert c_domain_structural_element("41") == "C-STRAND"
@@ -150,8 +150,8 @@ def test_pan_class_stalk_pairing_aligns_b2m_with_alpha2_and_alpha3_with_beta2():
     assert c2_kw.pan_class_fixed_seq == c2_stalk.pan_class_fixed_seq
 
 
-def test_full_393_slot_pan_class_ectodomain_alignment():
-    """align_ectodomain_to_imgt aligns all 4 domains (193 groove + 200 stalk = 393 slots)."""
+def test_full_387_slot_pan_class_ectodomain_alignment():
+    """align_ectodomain_to_imgt aligns all 4 domains (187 groove + 200 stalk = 387 slots)."""
     c1_rec = EctodomainRecord(
         allele="HLA-A*02:01",
         mhc_class="I",
@@ -186,14 +186,16 @@ def test_full_393_slot_pan_class_ectodomain_alignment():
     f2 = c2_aln.to_pan_class_features()
 
     for f in (f1, f2):
-        assert len(f["seq"]) == 393
-        assert len(f["groove_seq"]) == 193
-        assert len(f["binding_groove_seq"]) == 97
+        assert len(f["seq"]) == 387
+        assert len(f["groove_seq"]) == 187
+        assert len(f["groove_surface_seq"]) == 89
+        assert len(f["binding_groove_seq"]) == 76
+        assert len(f["groove_core_seq"]) == 61
         assert len(f["stalk_seq"]) == 200
         assert len(f["b2m_alpha2_seq"]) == 100
         assert len(f["alpha3_beta2_seq"]) == 100
         assert len(f["pocket_seq"]) == 46
-        assert len(f["insertion_counts"]) == 393
+        assert len(f["insertion_counts"]) == 387
         assert f["seq"] == f["groove_seq"] + f["stalk_seq"]
         assert f["stalk_seq"] == f["b2m_alpha2_seq"] + f["alpha3_beta2_seq"]
         assert f["stalk_source"] == "exact"
@@ -325,8 +327,8 @@ def test_catalog_align_ectodomain_and_pan_class_features():
     )
     f1 = catalog.pan_class_ectodomain_features("HLA-A*02:01")
     f2 = catalog.pan_class_ectodomain_features("HLA-DRB1*01:01")
-    assert f1["mhc_class"] == "I" and len(f1["seq"]) == 393
-    assert f2["mhc_class"] == "II" and len(f2["seq"]) == 393
+    assert f1["mhc_class"] == "I" and len(f1["seq"]) == 387
+    assert f2["mhc_class"] == "II" and len(f2["seq"]) == 387
     assert f1["b2m_alpha2_seq"][IMGT_C_DOMAIN_SLOTS.index("23")] == "C"
     assert f2["b2m_alpha2_seq"][IMGT_C_DOMAIN_SLOTS.index("23")] == "C"
     assert f1["alpha3_beta2_seq"][IMGT_C_DOMAIN_SLOTS.index("104")] == "C"
@@ -419,7 +421,7 @@ def test_simplified_ectodomain_and_full_catalog_alignment_api(tmp_path):
     rec = catalog.resolve_ectodomain("HLA-A*02:01")
     aln_from_rec = rec.align()
     assert aln_from_rec.pan_class_fixed_seq == mhcseqs.align_ectodomain(rec).pan_class_fixed_seq
-    assert len(aln_from_rec.pan_class_fixed_seq) == 393
+    assert len(aln_from_rec.pan_class_fixed_seq) == 387
     with pytest.raises(ValueError, match="already-resolved EctodomainRecord"):
         mhcseqs.align_ectodomain(rec, mutations=["K66A"])
 
@@ -427,8 +429,8 @@ def test_simplified_ectodomain_and_full_catalog_alignment_api(tmp_path):
     df_chain = catalog.align_all(mode="chain")
     assert len(df_chain) == 4
     by_allele = {row["allele"]: row for row in df_chain.to_dict("records")}
-    assert len(by_allele["HLA-A*02:01"]["groove1_aligned"]) == 99
-    assert len(by_allele["HLA-A*02:01"]["groove2_aligned"]) == 94
+    assert len(by_allele["HLA-A*02:01"]["groove1_aligned"]) == 94
+    assert len(by_allele["HLA-A*02:01"]["groove2_aligned"]) == 93
     assert len(by_allele["HLA-A*02:01"]["alpha3_beta2_aligned"]) == 100
     assert by_allele["HLA-A*02:01"]["b2m_alpha2_aligned"] == ""
     assert len(by_allele["HLA-DRA*01:01"]["b2m_alpha2_aligned"]) == 100
@@ -440,16 +442,20 @@ def test_simplified_ectodomain_and_full_catalog_alignment_api(tmp_path):
     df_chain_with_b2m = catalog.align_all(mode="chain", include_b2m=True, species="Homo sapiens")
     assert list(df_chain_with_b2m["allele"]).count("B2M_human") == 1
 
-    # 3b. Full-catalog groove-mode alignment (paired 193-slot full & 97-slot binding grooves without stalks/B2M)
+    # 3b. Full-catalog groove-mode alignment (all 5 nested pan-class tiers without stalks/B2M)
     df_groove = catalog.align_all(mode="groove")
     assert set(df_groove["allele"]) == {"HLA-A*02:01", "HLA-DRA*01:01/HLA-DRB1*01:01"}
     groove_by_allele = {row["allele"]: row for row in df_groove.to_dict("records")}
-    assert len(groove_by_allele["HLA-A*02:01"]["groove_aligned"]) == 193
-    assert len(groove_by_allele["HLA-A*02:01"]["binding_groove_aligned"]) == 97
-    assert len(groove_by_allele["HLA-DRA*01:01/HLA-DRB1*01:01"]["groove_aligned"]) == 193
-    assert len(groove_by_allele["HLA-DRA*01:01/HLA-DRB1*01:01"]["binding_groove_aligned"]) == 97
+    for al_key in ("HLA-A*02:01", "HLA-DRA*01:01/HLA-DRB1*01:01"):
+        assert len(groove_by_allele[al_key]["pocket_aligned"]) == 46
+        assert len(groove_by_allele[al_key]["groove_core_aligned"]) == 61
+        assert len(groove_by_allele[al_key]["binding_groove_aligned"]) == 76
+        assert len(groove_by_allele[al_key]["groove_surface_aligned"]) == 89
+        assert len(groove_by_allele[al_key]["groove_aligned"]) == 187
     assert groove_by_allele["HLA-A*02:01"]["groove_aligned"] == aln_from_rec.groove.pan_class_fixed_seq
     assert groove_by_allele["HLA-A*02:01"]["binding_groove_aligned"] == aln_from_rec.groove.extract_binding_groove_seq()
+    assert groove_by_allele["HLA-A*02:01"]["groove_core_aligned"] == aln_from_rec.groove.extract_groove_core_seq()
+    assert groove_by_allele["HLA-A*02:01"]["groove_surface_aligned"] == aln_from_rec.groove.extract_groove_surface_seq()
 
     # 4. Full-catalog ectodomain-mode alignment matches catalog.align_ectodomain() bit-for-bit
     df_ecto = catalog.align_all(mode="ectodomain")
@@ -470,11 +476,11 @@ def test_simplified_ectodomain_and_full_catalog_alignment_api(tmp_path):
     assert top_aln.pan_class_fixed_seq == aln_from_rec.pan_class_fixed_seq
     top_df = mhcseqs.align_catalog(mode="ectodomain", search_dir=str(tmp_path))
     assert len(top_df) == 2
-    assert all(len(s) == 393 for s in top_df["ectodomain_aligned"])
+    assert all(len(s) == 387 for s in top_df["ectodomain_aligned"])
     top_groove_df = mhcseqs.align_catalog(mode="groove", search_dir=str(tmp_path))
     assert len(top_groove_df) == 2
-    assert all(len(s) == 193 for s in top_groove_df["groove_aligned"])
-    assert all(len(s) == 97 for s in top_groove_df["binding_groove_aligned"])
+    assert all(len(s) == 187 for s in top_groove_df["groove_aligned"])
+    assert all(len(s) == 76 for s in top_groove_df["binding_groove_aligned"])
 
 
 def test_iter_aligned_include_b2m_preserves_species_category_and_filters():

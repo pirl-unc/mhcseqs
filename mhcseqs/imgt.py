@@ -493,43 +493,42 @@ IMGT_CLASS_II_GROOVE_SLOTS: tuple[tuple[str, str], ...] = tuple(("G-ALPHA", s) f
     ("G-BETA", s) for s in IMGT_G_BETA_SLOTS
 )
 
-#: Shared 3D-homologous peptide-presenting Pan-Class Half 1 slot schema (99 slots,
+#: Shared 3D-homologous peptide-presenting Pan-Class Half 1 slot schema (94 slots,
 #: shared by G-ALPHA1 and G-ALPHA). Covers every canonical G-ALPHA1/G-ALPHA
-#: position plus recurrent peptide-presenting insertions: Class II alpha N-term
-#: (1.2, 1.1), DQalpha/I-Aalpha A-strand bulge (7A), bat alpha1 3_10-loop
-#: (51A-51E), and avian/non-mammal 3_10-loop (54A). Excludes non-peptide-binding
-#: MHC-like bloat (MICA, HLA-DMA) and dead columns.
+#: position plus broad multi-clade peptide-presenting slots: Class II alpha N-term
+#: (1.2, 1.1; 91-103 species), DQalpha/I-Aalpha A-strand bulge (7A; 81 species),
+#: and ancestral gnathostome 3_10-loop (54A; 142 species across sharks, bony fish,
+#: amphibians, chicken BF2, and Class II alpha). Every column is occupied across
+#: >= 81 vertebrate species; rare clade-specific indels (bat 51A-51E) and
+#: non-peptide-binders (MICA, HLA-DMA) stay losslessly in ``insertions`` / ``a3m_seq``.
 IMGT_PAN_CLASS_HALF1_SLOTS: tuple[str, ...] = (
     ("1.2", "1.1")
     + tuple(str(i) for i in range(1, 8))
     + ("7A",)
-    + tuple(str(i) for i in range(8, 52))
-    + ("51A", "51B", "51C", "51D", "51E")
-    + ("52", "53", "54", "54A")
+    + tuple(str(i) for i in range(8, 55))
+    + ("54A",)
     + tuple(str(i) for i in range(55, 91))
 )
 
-#: Shared 3D-homologous peptide-presenting Pan-Class Half 2 slot schema (94 slots,
+#: Shared 3D-homologous peptide-presenting Pan-Class Half 2 slot schema (93 slots,
 #: shared by G-ALPHA2 and G-BETA). Covers every canonical G-ALPHA2/G-BETA
-#: position (including universal 61A/72A, Class II beta / avian alpha2-kink 61B,
-#: and canine DLA-88*508:01 alpha2-helix L155 bulge 65A). Excludes non-peptide-
-#: binding MHC-like bloat (CD1/MR1/DMB CD-turn 40/41/40A-40C, DMB 15A/27A/62A)
-#: and scattered loop columns.
+#: position including universal 61A/72A and Class II beta / non-mammal Class I
+#: helix-kink 61B (499 species). Every column is occupied across >= 175 species;
+#: rare clade-specific indels (canine DLA-88 L155 at 65A) and non-peptide-binder
+#: bloat (CD1/MR1/DMB CD-turn 40/41/40A-40C) stay losslessly in ``insertions`` / ``a3m_seq``.
 IMGT_PAN_CLASS_HALF2_SLOTS: tuple[str, ...] = (
     tuple(str(i) for i in range(1, 40))
     + tuple(str(i) for i in range(42, 62))
     + ("61A", "61B")
-    + ("62", "63", "64", "65", "65A")
-    + tuple(str(i) for i in range(66, 73))
+    + tuple(str(i) for i in range(62, 73))
     + ("72A",)
     + tuple(str(i) for i in range(73, 93))
 )
 
-#: Unified peptide-presenting Pan-Class fixed-index IMGT groove frame (193 slots:
-#: 99 HALF1 + 94 HALF2). Strict superset of IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS
-#: (97 slots), NetMHCpan-34, MHCflurry-37 groove, MHCflurry-39, NetMHCIIpan-34,
-#: pocket-46, all canonical beta-floor/turn/helix residues, and recurrent
-#: peptide-presenting vertebrate insertions (7A, 51A-51E, 54A, 61B, 65A).
+#: Unified peptide-presenting Pan-Class fixed-index IMGT groove frame (187 slots:
+#: 94 HALF1 + 93 HALF2). Top tier of the 5-level pan-class hierarchy
+#: (pocket 46 < groove_core 61 < binding_groove 76 < groove_surface 89 < groove 187),
+#: with >= 13 aa separation between every consecutive tier and >= 81 species per column.
 IMGT_PAN_CLASS_GROOVE_SLOTS: tuple[tuple[str, str], ...] = tuple(("HALF1", s) for s in IMGT_PAN_CLASS_HALF1_SLOTS) + tuple(
     ("HALF2", s) for s in IMGT_PAN_CLASS_HALF2_SLOTS
 )
@@ -644,128 +643,266 @@ IMGT_PAN_CLASS_POCKET_SLOTS: tuple[tuple[str, str], ...] = tuple(
     slot for slot in IMGT_PAN_CLASS_GROOVE_SLOTS if slot in (set(IMGT_PAN_CLASS_NETMHCPAN_SLOTS) | set(IMGT_PAN_CLASS_NETMHCIIPAN_SLOTS))
 )
 
-#: 97-slot compact peptide-presenting binding-groove representation (50 HALF1 + 47 HALF2),
-#: ordered along ``IMGT_PAN_CLASS_GROOVE_SLOTS``. Strict superset of NetMHCpan-34,
-#: MHCflurry-37 groove (36), MHCflurry-39, NetMHCIIpan-34, pocket-46, and Class II
-#: P9/P1 floor and flanking networks (HALF2:33, 34, 55-58, 77, 82), plus every
-#: remaining upward-facing beta-sheet floor residue, inward/rim alpha-helix wall
-#: residue (A/F-pocket caps, backbone H-bonds, TCR/KIR contacts, conserved Cys11/Cys74),
-#: and recurrent peptide-presenting groove indels (7A, 51A-51E, 54A, 61B, 65A).
-#: Omits downward-facing beta-strand undersides, distal turns, and C-terminal linkers.
-IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS: tuple[tuple[str, str], ...] = tuple(
+#: 8 Class II P9/P1 pocket-floor and flanking network slots (mature DRB1
+#: beta37, beta38, beta57, beta58, beta59, beta60, beta82, beta87).
+_CLASS_II_P9_P1_NETWORK_SLOTS: frozenset[tuple[str, str]] = frozenset({("HALF2", pos) for pos in ("33", "34", "55", "56", "57", "58", "77", "82")})
+
+#: 61-slot compact pan-class groove-core representation (27 HALF1 + 34 HALF2,
+#: +15 aa vs pocket-46). Strict superset of NetMHCpan-34 (34), MHCflurry-37
+#: groove (36), MHCflurry-39 (39), NetMHCIIpan-34 (34), pocket-46, all 8 Class II
+#: P9/P1 floor and flanking slots (HALF2:33, 34, 55-58, 77, 82), plus the 3 broad
+#: multi-clade peptide-presenting slots (HALF1:7A DQalpha/I-Aalpha, HALF1:54A
+#: ancestral gnathostome 3_10-loop, HALF2:61B Class II beta / non-mammal alpha2 kink).
+IMGT_PAN_CLASS_GROOVE_CORE_SLOTS: tuple[tuple[str, str], ...] = tuple(
     slot
     for slot in IMGT_PAN_CLASS_GROOVE_SLOTS
     if slot
     in (
-        {
-            ("HALF1", pos)
-            for pos in (
-                "5",
-                "7",
-                "7A",
-                "9",
-                "11",
-                "16",
-                "19",
-                "21",
-                "22",
-                "24",
-                "26",
-                "28",
-                "33",
-                "35",
-                "43",
-                "45",
-                "47",
-                "51A",
-                "51B",
-                "51C",
-                "51D",
-                "51E",
-                "54",
-                "54A",
-                "55",
-                "56",
-                "57",
-                "58",
-                "59",
-                "60",
-                "61",
-                "62",
-                "63",
-                "65",
-                "66",
-                "67",
-                "69",
-                "70",
-                "71",
-                "72",
-                "73",
-                "74",
-                "76",
-                "77",
-                "79",
-                "80",
-                "81",
-                "82",
-                "83",
-                "84",
-            )
-        }
-        | {
-            ("HALF2", pos)
-            for pos in (
-                "1",
-                "5",
-                "7",
-                "9",
-                "11",
-                "12",
-                "22",
-                "24",
-                "26",
-                "28",
-                "33",
-                "34",
-                "35",
-                "45",
-                "47",
-                "54",
-                "55",
-                "56",
-                "57",
-                "58",
-                "59",
-                "60",
-                "61",
-                "61A",
-                "61B",
-                "62",
-                "63",
-                "65",
-                "65A",
-                "66",
-                "67",
-                "68",
-                "69",
-                "70",
-                "71",
-                "72A",
-                "73",
-                "74",
-                "76",
-                "77",
-                "79",
-                "80",
-                "81",
-                "82",
-                "83",
-                "84",
-                "85",
-            )
-        }
+        set(IMGT_PAN_CLASS_NETMHCPAN_SLOTS)
+        | set(IMGT_PAN_CLASS_MHCFLURRY_37_GROOVE_SLOTS)
+        | set(IMGT_PAN_CLASS_MHCFLURRY_39_SLOTS)
+        | set(IMGT_PAN_CLASS_NETMHCIIPAN_SLOTS)
+        | _CLASS_II_P9_P1_NETWORK_SLOTS
+        | {("HALF1", "7A"), ("HALF1", "54A"), ("HALF2", "61B")}
     )
 )
+
+#: Remaining upward-facing beta-sheet floor (8) + inward helix wall / A-cap /
+#: peptide-backbone H-bond / P9-P1 rim (7) slots completing the groove interior.
+_BINDING_GROOVE_INTERIOR_EXTRA_SLOTS: frozenset[tuple[str, str]] = frozenset(
+    {("HALF1", pos) for pos in ("5", "11", "22", "28", "35", "43", "54", "55", "57", "58", "60")}
+    | {("HALF2", pos) for pos in ("35", "47", "54", "83")}
+)
+
+#: 76-slot complete pan-class peptide-binding groove interior (38 HALF1 + 38 HALF2,
+#: +15 aa vs groove_core-61). Covers groove_core plus every remaining upward-facing
+#: beta-sheet floor residue and inward-facing alpha-helix wall / A-cap / backbone
+#: H-bond residue, while omitting outward-facing TCR/KIR helix backs, invariant
+#: disulfide Cys11/Cys74, and sparse single-clade indels.
+IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS: tuple[tuple[str, str], ...] = tuple(
+    slot for slot in IMGT_PAN_CLASS_GROOVE_SLOTS if slot in (set(IMGT_PAN_CLASS_GROOVE_CORE_SLOTS) | _BINDING_GROOVE_INTERIOR_EXTRA_SLOTS)
+)
+
+#: 13 upward/outward-facing alpha1/alpha2/beta1 helix rim positions contacted by
+#: TCR CDR loops and NK KIR receptors (completing the full groove surface).
+_GROOVE_SURFACE_RIM_EXTRA_SLOTS: frozenset[tuple[str, str]] = frozenset(
+    {("HALF1", pos) for pos in ("65", "71", "72", "79", "82", "83")} | {("HALF2", pos) for pos in ("60", "61", "62", "65", "68", "71", "79")}
+)
+
+#: 89-slot complete pan-class peptide + TCR/KIR-facing groove surface (44 HALF1 +
+#: 45 HALF2, +13 aa vs binding_groove-76). Adds the 13 upward/outward helix rim
+#: positions above binding_groove while keeping zero sparse single-clade gaps.
+IMGT_PAN_CLASS_GROOVE_SURFACE_SLOTS: tuple[tuple[str, str], ...] = tuple(
+    slot for slot in IMGT_PAN_CLASS_GROOVE_SLOTS if slot in (set(IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS) | _GROOVE_SURFACE_RIM_EXTRA_SLOTS)
+)
+
+# -----------------------------------------------------------------------------
+# Class I-only and Class II-only peptide-presenting tiers (>= 10 aa separation)
+# -----------------------------------------------------------------------------
+
+_CLASS_I_PEPTIDE_HALF1_POS: frozenset[str] = frozenset(G_ALPHA1_POSITIONS) | {"54A"}
+_CLASS_I_PEPTIDE_HALF2_POS: frozenset[str] = frozenset(G_ALPHA2_POSITIONS) | {"61B"}
+_CLASS_II_PEPTIDE_HALF1_POS: frozenset[str] = frozenset(G_ALPHA_POSITIONS) | {"7A", "54A"}
+_CLASS_II_PEPTIDE_HALF2_POS: frozenset[str] = frozenset(G_BETA_POSITIONS)
+
+
+def _project_pan_slots_to_class(
+    pan_slots: Sequence[tuple[str, str]],
+    *,
+    half1_domain: str,
+    half2_domain: str,
+    allowed_half1: frozenset[str],
+    allowed_half2: frozenset[str],
+) -> tuple[tuple[str, str], ...]:
+    out: list[tuple[str, str]] = []
+    for half, pos in pan_slots:
+        if half == "HALF1" and pos in allowed_half1:
+            out.append((half1_domain, pos))
+        elif half == "HALF2" and pos in allowed_half2:
+            out.append((half2_domain, pos))
+    return tuple(out)
+
+
+#: 40-slot Class I peptide-binding pocket union (22 G-ALPHA1 + 18 G-ALPHA2):
+#: NetMHCpan-34 | MHCflurry-37 groove | MHCflurry-39.
+IMGT_CLASS_I_POCKET_SLOTS: tuple[tuple[str, str], ...] = _project_pan_slots_to_class(
+    tuple(
+        slot
+        for slot in IMGT_PAN_CLASS_GROOVE_SLOTS
+        if slot in (set(IMGT_PAN_CLASS_NETMHCPAN_SLOTS) | set(IMGT_PAN_CLASS_MHCFLURRY_37_GROOVE_SLOTS) | set(IMGT_PAN_CLASS_MHCFLURRY_39_SLOTS))
+    ),
+    half1_domain="G-ALPHA1",
+    half2_domain="G-ALPHA2",
+    allowed_half1=_CLASS_I_PEPTIDE_HALF1_POS,
+    allowed_half2=_CLASS_I_PEPTIDE_HALF2_POS,
+)
+
+#: 60-slot Class I groove-core projection (+20 aa vs Class I pocket-40; 26 G-ALPHA1 + 34 G-ALPHA2).
+IMGT_CLASS_I_GROOVE_CORE_SLOTS: tuple[tuple[str, str], ...] = _project_pan_slots_to_class(
+    IMGT_PAN_CLASS_GROOVE_CORE_SLOTS,
+    half1_domain="G-ALPHA1",
+    half2_domain="G-ALPHA2",
+    allowed_half1=_CLASS_I_PEPTIDE_HALF1_POS,
+    allowed_half2=_CLASS_I_PEPTIDE_HALF2_POS,
+)
+
+#: 75-slot Class I complete binding-groove interior (+15 aa vs Class I groove_core-60; 37 G-ALPHA1 + 38 G-ALPHA2).
+IMGT_CLASS_I_BINDING_GROOVE_SLOTS: tuple[tuple[str, str], ...] = _project_pan_slots_to_class(
+    IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS,
+    half1_domain="G-ALPHA1",
+    half2_domain="G-ALPHA2",
+    allowed_half1=_CLASS_I_PEPTIDE_HALF1_POS,
+    allowed_half2=_CLASS_I_PEPTIDE_HALF2_POS,
+)
+
+#: 88-slot Class I peptide + TCR/KIR-facing groove surface (+13 aa vs Class I binding_groove-75; 43 G-ALPHA1 + 45 G-ALPHA2).
+IMGT_CLASS_I_GROOVE_SURFACE_SLOTS: tuple[tuple[str, str], ...] = _project_pan_slots_to_class(
+    IMGT_PAN_CLASS_GROOVE_SURFACE_SLOTS,
+    half1_domain="G-ALPHA1",
+    half2_domain="G-ALPHA2",
+    allowed_half1=_CLASS_I_PEPTIDE_HALF1_POS,
+    allowed_half2=_CLASS_I_PEPTIDE_HALF2_POS,
+)
+
+#: 184-slot full peptide-presenting Class I G-DOMAIN (+96 aa vs Class I groove_surface-88;
+#: 91 G-ALPHA1 [1..90 + 54A] + 93 G-ALPHA2 [canonical 92 + 61B], >= 120 species per column).
+IMGT_CLASS_I_PEPTIDE_GROOVE_SLOTS: tuple[tuple[str, str], ...] = _project_pan_slots_to_class(
+    IMGT_PAN_CLASS_GROOVE_SLOTS,
+    half1_domain="G-ALPHA1",
+    half2_domain="G-ALPHA2",
+    allowed_half1=_CLASS_I_PEPTIDE_HALF1_POS,
+    allowed_half2=_CLASS_I_PEPTIDE_HALF2_POS,
+)
+
+#: 41-slot Class II peptide-binding pocket + P9/P1 floor/flank union (15 G-ALPHA + 26 G-BETA):
+#: NetMHCIIpan-34 | {beta37, beta38, beta57, beta58, beta59, beta60, beta82, beta87}.
+IMGT_CLASS_II_POCKET_SLOTS: tuple[tuple[str, str], ...] = _project_pan_slots_to_class(
+    tuple(slot for slot in IMGT_PAN_CLASS_GROOVE_SLOTS if slot in (set(IMGT_PAN_CLASS_NETMHCIIPAN_SLOTS) | _CLASS_II_P9_P1_NETWORK_SLOTS)),
+    half1_domain="G-ALPHA",
+    half2_domain="G-BETA",
+    allowed_half1=_CLASS_II_PEPTIDE_HALF1_POS,
+    allowed_half2=_CLASS_II_PEPTIDE_HALF2_POS,
+)
+
+#: 58-slot Class II groove-core projection (+17 aa vs Class II pocket-41; 24 G-ALPHA + 34 G-BETA).
+IMGT_CLASS_II_GROOVE_CORE_SLOTS: tuple[tuple[str, str], ...] = _project_pan_slots_to_class(
+    IMGT_PAN_CLASS_GROOVE_CORE_SLOTS,
+    half1_domain="G-ALPHA",
+    half2_domain="G-BETA",
+    allowed_half1=_CLASS_II_PEPTIDE_HALF1_POS,
+    allowed_half2=_CLASS_II_PEPTIDE_HALF2_POS,
+)
+
+#: 70-slot Class II complete binding-groove interior (+12 aa vs Class II groove_core-58; 32 G-ALPHA + 38 G-BETA).
+IMGT_CLASS_II_BINDING_GROOVE_SLOTS: tuple[tuple[str, str], ...] = _project_pan_slots_to_class(
+    IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS,
+    half1_domain="G-ALPHA",
+    half2_domain="G-BETA",
+    allowed_half1=_CLASS_II_PEPTIDE_HALF1_POS,
+    allowed_half2=_CLASS_II_PEPTIDE_HALF2_POS,
+)
+
+#: 83-slot Class II peptide + TCR-facing groove surface (+13 aa vs Class II binding_groove-70; 38 G-ALPHA + 45 G-BETA).
+IMGT_CLASS_II_GROOVE_SURFACE_SLOTS: tuple[tuple[str, str], ...] = _project_pan_slots_to_class(
+    IMGT_PAN_CLASS_GROOVE_SURFACE_SLOTS,
+    half1_domain="G-ALPHA",
+    half2_domain="G-BETA",
+    allowed_half1=_CLASS_II_PEPTIDE_HALF1_POS,
+    allowed_half2=_CLASS_II_PEPTIDE_HALF2_POS,
+)
+
+#: 173-slot full peptide-presenting Class II G-DOMAIN (+90 aa vs Class II groove_surface-83;
+#: 84 G-ALPHA [1.2, 1.1, canonical 80 + 7A + 54A] + 89 G-BETA, >= 33 species per column).
+IMGT_CLASS_II_PEPTIDE_GROOVE_SLOTS: tuple[tuple[str, str], ...] = _project_pan_slots_to_class(
+    IMGT_PAN_CLASS_GROOVE_SLOTS,
+    half1_domain="G-ALPHA",
+    half2_domain="G-BETA",
+    allowed_half1=_CLASS_II_PEPTIDE_HALF1_POS,
+    allowed_half2=_CLASS_II_PEPTIDE_HALF2_POS,
+)
+
+#: Ordered structural tier names from tightest peptide contacts to full G-DOMAIN.
+GROOVE_TIERS: tuple[str, ...] = ("pocket", "groove_core", "binding_groove", "groove_surface", "groove")
+
+#: Supported scope names for :func:`groove_tier_slots` and :meth:`GrooveAlignment.extract_tier_seq`.
+GROOVE_SCOPES: tuple[str, ...] = ("pan_class", "class_i", "class_ii")
+
+#: Minimum length separation (in amino-acid columns) guaranteed between consecutive tiers in every scope.
+GROOVE_TIER_MIN_SEPARATION = 10
+
+_GROOVE_TIER_TABLE: dict[str, dict[str, tuple[tuple[str, str], ...]]] = {
+    "pan_class": {
+        "pocket": IMGT_PAN_CLASS_POCKET_SLOTS,
+        "groove_core": IMGT_PAN_CLASS_GROOVE_CORE_SLOTS,
+        "binding_groove": IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS,
+        "groove_surface": IMGT_PAN_CLASS_GROOVE_SURFACE_SLOTS,
+        "groove": IMGT_PAN_CLASS_GROOVE_SLOTS,
+    },
+    "class_i": {
+        "pocket": IMGT_CLASS_I_POCKET_SLOTS,
+        "groove_core": IMGT_CLASS_I_GROOVE_CORE_SLOTS,
+        "binding_groove": IMGT_CLASS_I_BINDING_GROOVE_SLOTS,
+        "groove_surface": IMGT_CLASS_I_GROOVE_SURFACE_SLOTS,
+        "groove": IMGT_CLASS_I_PEPTIDE_GROOVE_SLOTS,
+    },
+    "class_ii": {
+        "pocket": IMGT_CLASS_II_POCKET_SLOTS,
+        "groove_core": IMGT_CLASS_II_GROOVE_CORE_SLOTS,
+        "binding_groove": IMGT_CLASS_II_BINDING_GROOVE_SLOTS,
+        "groove_surface": IMGT_CLASS_II_GROOVE_SURFACE_SLOTS,
+        "groove": IMGT_CLASS_II_PEPTIDE_GROOVE_SLOTS,
+    },
+}
+
+_GROOVE_SCOPE_ALIASES: dict[str, str] = {
+    "pan_class": "pan_class",
+    "pan-class": "pan_class",
+    "pan": "pan_class",
+    "joint": "pan_class",
+    "class_i": "class_i",
+    "class-i": "class_i",
+    "i": "class_i",
+    "class_ii": "class_ii",
+    "class-ii": "class_ii",
+    "ii": "class_ii",
+}
+
+
+def groove_tier_slots(tier: str, *, scope: str = "pan_class") -> tuple[tuple[str, str], ...]:
+    """Return the ordered IMGT slot coordinates for a structural groove *tier* and *scope*.
+
+    Every scope provides 5 strictly nested tiers separated by ``>= 10`` columns:
+
+    - ``"pan_class"`` (joint): ``pocket`` (46) < ``groove_core`` (61) <
+      ``binding_groove`` (76) < ``groove_surface`` (89) < ``groove`` (187).
+    - ``"class_i"`` (Class I only): ``pocket`` (40) < ``groove_core`` (60) <
+      ``binding_groove`` (75) < ``groove_surface`` (88) < ``groove`` (184).
+    - ``"class_ii"`` (Class II only): ``pocket`` (41) < ``groove_core`` (58) <
+      ``binding_groove`` (70) < ``groove_surface`` (83) < ``groove`` (173).
+
+    Parameters
+    ----------
+    tier : str
+        One of ``"pocket"``, ``"groove_core"``, ``"binding_groove"``,
+        ``"groove_surface"``, or ``"groove"``.
+    scope : str, optional
+        One of ``"pan_class"`` (default, aliases ``"pan"``/``"joint"``),
+        ``"class_i"`` (alias ``"I"``), or ``"class_ii"`` (alias ``"II"``).
+
+    Returns
+    -------
+    tuple of (str, str)
+        Ordered ``(domain_or_half, imgt_slot)`` coordinates.
+    """
+    scope_key = _GROOVE_SCOPE_ALIASES.get(str(scope or "").strip().lower())
+    if scope_key is None:
+        raise ValueError(f"Unknown groove scope {scope!r}; expected one of {GROOVE_SCOPES}")
+    tier_key = str(tier or "").strip().lower().replace("-", "_")
+    slots = _GROOVE_TIER_TABLE[scope_key].get(tier_key)
+    if slots is None:
+        raise ValueError(f"Unknown groove tier {tier!r}; expected one of {GROOVE_TIERS}")
+    return slots
+
 
 _PAN_CLASS_GROOVE_SLOT_INDEX: dict[tuple[str, str], int] = {slot: idx for idx, slot in enumerate(IMGT_PAN_CLASS_GROOVE_SLOTS)}
 
@@ -802,14 +939,18 @@ class PanClassGrooveSlot:
     in_netmhciipan_34 : bool
         Whether this slot is in :data:`IMGT_PAN_CLASS_NETMHCIIPAN_SLOTS`.
     in_pocket_46 : bool
-        Whether this slot is in :data:`IMGT_PAN_CLASS_POCKET_SLOTS`.
+        Whether this slot is in :data:`IMGT_PAN_CLASS_POCKET_SLOTS` (46 slots).
+    in_groove_core : bool
+        Whether this slot is in :data:`IMGT_PAN_CLASS_GROOVE_CORE_SLOTS` (61 slots).
     in_binding_groove : bool
-        Whether this slot is in the 97-slot :data:`IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS`
-        compact peptide-presenting binding-groove projection.
+        Whether this slot is in :data:`IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS` (76 slots).
+    in_groove_surface : bool
+        Whether this slot is in :data:`IMGT_PAN_CLASS_GROOVE_SURFACE_SLOTS` (89 slots).
     functional_tags : tuple of str
-        Immunological / structural role tags for this column (e.g. ``"binding_groove"``,
-        ``"conserved_disulfide"``, ``"class_i_a_cap"``, ``"class_ii_backbone_hbond"``,
-        ``"p9_floor_network"``, ``"p1_rim_network"``, ``"kir_contact"``, ``"tcr_contact"``,
+        Immunological / structural role tags for this column (e.g. ``"groove_core"``,
+        ``"binding_groove"``, ``"groove_surface"``, ``"conserved_disulfide"``,
+        ``"class_i_a_cap"``, ``"class_ii_backbone_hbond"``, ``"p9_floor_network"``,
+        ``"p1_rim_network"``, ``"kir_contact"``, ``"tcr_contact"``,
         ``"non_classical_ligand"``, ``"insertion_hotspot"``).
     """
 
@@ -826,7 +967,9 @@ class PanClassGrooveSlot:
     in_mhcflurry_39: bool
     in_netmhciipan_34: bool
     in_pocket_46: bool
+    in_groove_core: bool = False
     in_binding_groove: bool = False
+    in_groove_surface: bool = False
     functional_tags: tuple[str, ...] = ()
 
 
@@ -962,7 +1105,7 @@ def pan_class_groove_slot_specs() -> tuple[PanClassGrooveSlot, ...]:
     Returns
     -------
     tuple of PanClassGrooveSlot
-        193-element tuple aligned 1:1 with ``IMGT_PAN_CLASS_GROOVE_SLOTS`` and
+        187-element tuple aligned 1:1 with ``IMGT_PAN_CLASS_GROOVE_SLOTS`` and
         ``GrooveAlignment.pan_class_fixed_seq``.
     """
     c1_a1_to_mature = {str(i): i for i in range(1, G_ALPHA1_SIZE + 1)}
@@ -974,7 +1117,9 @@ def pan_class_groove_slot_specs() -> tuple[PanClassGrooveSlot, ...]:
     f39_set = frozenset(IMGT_PAN_CLASS_MHCFLURRY_39_SLOTS)
     nmiip_set = frozenset(IMGT_PAN_CLASS_NETMHCIIPAN_SLOTS)
     p46_set = frozenset(IMGT_PAN_CLASS_POCKET_SLOTS)
+    gc_set = frozenset(IMGT_PAN_CLASS_GROOVE_CORE_SLOTS)
     bg_set = frozenset(IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS)
+    gs_set = frozenset(IMGT_PAN_CLASS_GROOVE_SURFACE_SLOTS)
 
     hotspot_slots: set[tuple[str, str]] = set()
     for table in PAN_CLASS_HALF1_INSERTION_HOTSPOTS.values():
@@ -1007,8 +1152,12 @@ def pan_class_groove_slot_specs() -> tuple[PanClassGrooveSlot, ...]:
             tags.append("netmhciipan_34")
         if slot in p46_set:
             tags.append("pocket_46")
+        if slot in gc_set:
+            tags.append("groove_core")
         if slot in bg_set:
             tags.append("binding_groove")
+        if slot in gs_set:
+            tags.append("groove_surface")
         for tag_name, tag_slots in _TAG_GROUPS:
             if slot in tag_slots:
                 tags.append(tag_name)
@@ -1029,7 +1178,9 @@ def pan_class_groove_slot_specs() -> tuple[PanClassGrooveSlot, ...]:
                 in_mhcflurry_39=slot in f39_set,
                 in_netmhciipan_34=slot in nmiip_set,
                 in_pocket_46=slot in p46_set,
+                in_groove_core=slot in gc_set,
                 in_binding_groove=slot in bg_set,
+                in_groove_surface=slot in gs_set,
                 functional_tags=tuple(tags),
             )
         )
@@ -1440,7 +1591,7 @@ class GrooveAlignment:
 
     @property
     def pan_class_overflow_insertions(self) -> tuple[GrooveInsertion, ...]:
-        """Internal insertions that did not fit into the 193-slot pan-class IMGT frame."""
+        """Internal insertions that did not fit into the 187-slot pan-class IMGT frame."""
         parts: list[GrooveInsertion] = []
         if self.alpha1 is not None:
             parts.extend(self.alpha1.pan_class_overflow_insertions)
@@ -1454,7 +1605,7 @@ class GrooveAlignment:
 
     @property
     def pan_class_insertion_counts(self) -> tuple[int, ...]:
-        """193-length tuple giving unrepresented overflow insertion length after each pan-class slot."""
+        """187-length tuple giving unrepresented overflow insertion length after each pan-class slot."""
         c1 = (
             self.alpha1.pan_class_insertion_counts
             if (self.alpha1 is not None and self.alpha1.pan_class_insertion_counts)
@@ -1531,12 +1682,12 @@ class GrooveAlignment:
 
     @property
     def pan_class_fixed_slots(self) -> tuple[tuple[str, str], ...]:
-        """Ordered ``(half, imgt_slot)`` coordinates for :attr:`pan_class_fixed_seq` (193 slots)."""
+        """Ordered ``(half, imgt_slot)`` coordinates for :attr:`pan_class_fixed_seq` (187 slots)."""
         return IMGT_PAN_CLASS_GROOVE_SLOTS
 
     @property
     def pan_class_fixed_seq(self) -> str:
-        """Shared 3D-homologous pan-class IMGT string (193 chars, 22-token alphabet with '-' vs 'X')."""
+        """Shared 3D-homologous pan-class IMGT string (187 chars, 22-token alphabet with '-' vs 'X')."""
         s1 = self.alpha1.pan_class_fixed_seq if self.alpha1 is not None else ("X" * len(IMGT_PAN_CLASS_HALF1_SLOTS))
         s2 = self.alpha2.pan_class_fixed_seq if self.alpha2 is not None else ("X" * len(IMGT_PAN_CLASS_HALF2_SLOTS))
         return s1 + s2
@@ -1708,8 +1859,41 @@ class GrooveAlignment:
         missing: str = "X",
         deleted: str = "-",
     ) -> str:
-        """Extract a fixed-position sequence from the shared 193-slot pan-class IMGT frame."""
+        """Extract a fixed-position sequence from the shared 187-slot pan-class IMGT frame."""
         return self.extract_imgt_slots(slots, missing=missing, deleted=deleted)
+
+    def extract_tier_seq(
+        self,
+        tier: str,
+        *,
+        scope: str = "pan_class",
+        missing: str = "X",
+        deleted: str = "-",
+    ) -> str:
+        """Extract a fixed-position sequence for any structural *tier* and *scope*.
+
+        Parameters
+        ----------
+        tier : str
+            One of ``"pocket"``, ``"groove_core"``, ``"binding_groove"``,
+            ``"groove_surface"``, or ``"groove"``.
+        scope : str, optional
+            ``"pan_class"`` (default), ``"class_i"``, or ``"class_ii"``.
+        missing, deleted : str, optional
+            Placeholder characters for truncated/missing (``"X"``) and
+            structural-gap/deleted (``"-"``) positions.
+        """
+        return self.extract_imgt_slots(groove_tier_slots(tier, scope=scope), missing=missing, deleted=deleted)
+
+    def extract_pocket_seq(
+        self,
+        *,
+        scope: str = "pan_class",
+        missing: str = "X",
+        deleted: str = "-",
+    ) -> str:
+        """Extract the pocket tier (46 pan-class / 40 Class I / 41 Class II)."""
+        return self.extract_tier_seq("pocket", scope=scope, missing=missing, deleted=deleted)
 
     def extract_pan_class_pocket_seq(
         self,
@@ -1720,14 +1904,35 @@ class GrooveAlignment:
         """Extract the 46-slot 3D-aligned union of NetMHCpan-34 and NetMHCIIpan-34 pocket contacts."""
         return self.extract_imgt_slots(IMGT_PAN_CLASS_POCKET_SLOTS, missing=missing, deleted=deleted)
 
-    def extract_binding_groove_seq(
+    def extract_groove_core_seq(
         self,
         *,
+        scope: str = "pan_class",
         missing: str = "X",
         deleted: str = "-",
     ) -> str:
-        """Extract the 97-slot compact peptide-presenting binding-groove sequence."""
-        return self.extract_imgt_slots(IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS, missing=missing, deleted=deleted)
+        """Extract the groove-core tier (61 pan-class / 60 Class I / 58 Class II)."""
+        return self.extract_tier_seq("groove_core", scope=scope, missing=missing, deleted=deleted)
+
+    def extract_binding_groove_seq(
+        self,
+        *,
+        scope: str = "pan_class",
+        missing: str = "X",
+        deleted: str = "-",
+    ) -> str:
+        """Extract the complete binding-groove interior tier (76 pan-class / 75 Class I / 70 Class II)."""
+        return self.extract_tier_seq("binding_groove", scope=scope, missing=missing, deleted=deleted)
+
+    def extract_groove_surface_seq(
+        self,
+        *,
+        scope: str = "pan_class",
+        missing: str = "X",
+        deleted: str = "-",
+    ) -> str:
+        """Extract the peptide + TCR/KIR groove-surface tier (89 pan-class / 88 Class I / 83 Class II)."""
+        return self.extract_tier_seq("groove_surface", scope=scope, missing=missing, deleted=deleted)
 
     def extract_netmhcpan_34_seq(
         self,
@@ -1766,24 +1971,27 @@ class GrooveAlignment:
         return self.extract_imgt_slots(IMGT_PAN_CLASS_NETMHCIIPAN_SLOTS, missing=missing, deleted=deleted)
 
     def to_pan_class_features(self) -> dict[str, Any]:
-        """Export a predictor-ready feature dictionary on the 193-slot peptide-presenting pan-class IMGT grid.
+        """Export a predictor-ready feature dictionary on the 187-slot peptide-presenting pan-class IMGT grid.
 
-        Includes ``seq`` (193 chars, 22-token alphabet with ``'-'`` vs ``'X'``),
-        ``binding_groove_seq`` (97 chars covering all groove-lining floor and helix
-        positions plus peptide-presenting indels), ``pocket_seq`` (46 chars covering
-        100% of NetMHCpan-34 and NetMHCIIpan-34 contacts), ``mhcflurry_39_seq``
-        (39 chars), ``netmhciipan_34_seq`` (34 chars), ``insertion_counts``
-        (193-tuple of per-slot unrepresented overflow insertion lengths),
+        Includes all five nested structural tiers separated by ``>= 13`` columns:
+        ``pocket_seq`` (46), ``groove_core_seq`` (61), ``binding_groove_seq`` (76),
+        ``groove_surface_seq`` (89), and full ``seq`` (187), alongside published
+        pseudosequences (``mhcflurry_39_seq``, ``netmhciipan_34_seq``),
+        ``insertion_counts`` (187-tuple of per-slot overflow insertion lengths),
         ``overflow_insertions``, and terminal overhangs.
         """
         return {
             "mhc_class": self.resolved_mhc_class,
             "slots": IMGT_PAN_CLASS_GROOVE_SLOTS,
             "seq": self.pan_class_fixed_seq,
-            "binding_groove_slots": IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS,
-            "binding_groove_seq": self.extract_binding_groove_seq(),
             "pocket_slots": IMGT_PAN_CLASS_POCKET_SLOTS,
             "pocket_seq": self.extract_pan_class_pocket_seq(),
+            "groove_core_slots": IMGT_PAN_CLASS_GROOVE_CORE_SLOTS,
+            "groove_core_seq": self.extract_groove_core_seq(),
+            "binding_groove_slots": IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS,
+            "binding_groove_seq": self.extract_binding_groove_seq(),
+            "groove_surface_slots": IMGT_PAN_CLASS_GROOVE_SURFACE_SLOTS,
+            "groove_surface_seq": self.extract_groove_surface_seq(),
             "mhcflurry_39_slots": IMGT_PAN_CLASS_MHCFLURRY_39_SLOTS,
             "mhcflurry_39_seq": self.extract_mhcflurry_39_seq(),
             "netmhciipan_34_slots": IMGT_PAN_CLASS_NETMHCIIPAN_SLOTS,
@@ -2298,32 +2506,19 @@ PAN_CLASS_EXTRA_SLOT_FLANKS: dict[str, dict[str, tuple[str, ...]]] = {
         "1.2": ("1",),
         "1.1": ("1",),
         "7A": ("7", "8"),
-        "51A": ("51", "52"),
-        "51B": ("51", "52"),
-        "51C": ("51", "52"),
-        "51D": ("51", "52"),
-        "51E": ("51", "52"),
     },
     "G-ALPHA": {
         "16": ("15", "20"),
         "17": ("15", "20"),
         "18": ("15", "20"),
         "19": ("15", "20"),
-        "51A": ("51", "52"),
-        "51B": ("51", "52"),
-        "51C": ("51", "52"),
-        "51D": ("51", "52"),
-        "51E": ("51", "52"),
         "57": ("56", "61"),
         "58": ("56", "61"),
         "59": ("56", "61"),
         "60": ("56", "61"),
     },
-    "G-ALPHA2": {
-        "65A": ("65", "66"),
-    },
+    "G-ALPHA2": {},
     "G-BETA": {
-        "65A": ("65", "66"),
         "89": ("88",),
         "90": ("88",),
         "91": ("88",),
@@ -2332,19 +2527,6 @@ PAN_CLASS_EXTRA_SLOT_FLANKS: dict[str, dict[str, tuple[str, ...]]] = {
 }
 
 
-_PAN_HALF1_BAT_LOOP_HOTSPOT = InsertionHotspot(
-    name="d_strand_3_10_hinge",
-    structural_element="HELIX",
-    anchor_imgt_pos="51",
-    right_flank_imgt_pos="52",
-    slots=("51A", "51B", "51C", "51D", "51E"),
-    fill_mode="left",
-    lineage=(
-        "Bat MHC-I alpha-1 3_10-loop insertions after W51 (MyotisLucifugus-B*67:01 MQQPW, PDB 8HSM; "
-        "Ptal-N*01:01 MDL, PDB 6J2D) and squamate/reptile Class I (Amblyrhynchus MTE)"
-    ),
-)
-
 _PAN_HALF1_N_HELIX_HINGE_HOTSPOT = InsertionHotspot(
     name="n_helix_hinge",
     structural_element="HELIX",
@@ -2352,10 +2534,10 @@ _PAN_HALF1_N_HELIX_HINGE_HOTSPOT = InsertionHotspot(
     right_flank_imgt_pos="55",
     slots=("54A",),
     fill_mode="left",
-    lineage="Avian (Gaga-BF2*21:01 N) and vertebrate alpha-1 3_10-to-helix hinge insertion after IMGT 54",
+    lineage="Ancestral gnathostome alpha-1 3_10-to-helix hinge insertion after IMGT 54 (sharks, bony fish, amphibians, chicken BF2, Class II alpha)",
 )
 
-#: Pan-class Half 1 (G-ALPHA1 / G-ALPHA) insertion hotspot schemas for the 193-slot
+#: Pan-class Half 1 (G-ALPHA1 / G-ALPHA) insertion hotspot schemas for the 187-slot
 #: peptide-presenting pan-class IMGT frame. Every hotspot is strictly anchored at its exact
 #: monotonic left-flanking IMGT column and uses uniform "left" fill across Class I and Class II.
 PAN_CLASS_HALF1_INSERTION_HOTSPOTS: dict[str, tuple[InsertionHotspot, ...]] = {
@@ -2369,28 +2551,16 @@ PAN_CLASS_HALF1_INSERTION_HOTSPOTS: dict[str, tuple[InsertionHotspot, ...]] = {
             fill_mode="left",
             lineage="Non-mammalian Class I A-strand 1-aa bulge at IMGT 7A (shared pan-class slot with Class II G-ALPHA DQA1/H2-Aa)",
         ),
-        _PAN_HALF1_BAT_LOOP_HOTSPOT,
         _PAN_HALF1_N_HELIX_HINGE_HOTSPOT,
     ),
     "G-ALPHA": (
         G_ALPHA_INSERTION_HOTSPOTS[0],  # 7A (a_strand_bulge)
         G_ALPHA_INSERTION_HOTSPOTS[1],  # 40-41 (cd_turn, reusing canonical Class I HALF1:40-41)
-        _PAN_HALF1_BAT_LOOP_HOTSPOT,
         _PAN_HALF1_N_HELIX_HINGE_HOTSPOT,
     ),
 }
 
-_PAN_HALF2_DLA_HOTSPOT = InsertionHotspot(
-    name="helix_mid_c",
-    structural_element="HELIX",
-    anchor_imgt_pos="65",
-    right_flank_imgt_pos="66",
-    slots=("65A",),
-    fill_mode="left",
-    lineage="Canine DLA-88*508:01 alpha-2 helix L155 insertion (PDB 5F1I) after IMGT 65",
-)
-
-#: Pan-class Half 2 (G-ALPHA2 / G-BETA) insertion hotspot schemas for the 193-slot
+#: Pan-class Half 2 (G-ALPHA2 / G-BETA) insertion hotspot schemas for the 187-slot
 #: peptide-presenting pan-class IMGT frame.
 PAN_CLASS_HALF2_INSERTION_HOTSPOTS: dict[str, tuple[InsertionHotspot, ...]] = {
     "G-ALPHA2": (
@@ -2401,11 +2571,10 @@ PAN_CLASS_HALF2_INSERTION_HOTSPOTS: dict[str, tuple[InsertionHotspot, ...]] = {
             right_flank_imgt_pos="62",
             slots=("61B",),
             fill_mode="left",
-            lineage="Avian and non-mammal Class I G-ALPHA2 helix-kink 1-aa insertion aligned onto shared Class II G-BETA slot 61B",
+            lineage="Non-mammalian Class I G-ALPHA2 helix-kink 1-aa insertion aligned onto shared Class II G-BETA slot 61B (499 species)",
         ),
-        _PAN_HALF2_DLA_HOTSPOT,
     ),
-    "G-BETA": (_PAN_HALF2_DLA_HOTSPOT,),
+    "G-BETA": (),
 }
 
 
@@ -2495,20 +2664,41 @@ def validate_imgt_frame_schemas() -> None:
                 if flank not in canonical_positions_by_domain[dom]:
                     raise ValueError(f"PAN_CLASS_EXTRA_SLOT_FLANKS[{dom!r}][{extra_slot!r}] references non-canonical flank {flank!r}")
 
-    bg_indices = pan_class_slot_indices(IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS)
-    if list(bg_indices) != sorted(bg_indices) or len(set(bg_indices)) != len(bg_indices):
-        raise ValueError("IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS must be strictly ordered without duplicates")
-    bg_set = frozenset(IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS)
+    for scope in GROOVE_SCOPES:
+        prev_slots: tuple[tuple[str, str], ...] | None = None
+        prev_tier = ""
+        for tier in GROOVE_TIERS:
+            slots = groove_tier_slots(tier, scope=scope)
+            if len(slots) != len(set(slots)):
+                raise ValueError(f"Duplicate slots in tier={tier!r}, scope={scope!r}")
+            if scope == "pan_class":
+                indices = pan_class_slot_indices(slots)
+                if list(indices) != sorted(indices):
+                    raise ValueError(f"Pan-class tier {tier!r} must follow IMGT_PAN_CLASS_GROOVE_SLOTS order")
+            if prev_slots is not None:
+                if not set(prev_slots) < set(slots):
+                    raise ValueError(f"Scope {scope!r}: tier {prev_tier!r} must be a strict subset of {tier!r}")
+                diff = len(slots) - len(prev_slots)
+                if diff < GROOVE_TIER_MIN_SEPARATION:
+                    raise ValueError(
+                        f"Scope {scope!r}: consecutive tiers {prev_tier!r} ({len(prev_slots)}) and "
+                        f"{tier!r} ({len(slots)}) differ by {diff} < {GROOVE_TIER_MIN_SEPARATION} aa"
+                    )
+            prev_slots = slots
+            prev_tier = tier
+
+    gc_set = frozenset(IMGT_PAN_CLASS_GROOVE_CORE_SLOTS)
     for name, subset in (
         ("NetMHCpan-34", IMGT_PAN_CLASS_NETMHCPAN_SLOTS),
         ("MHCflurry-37 groove", IMGT_PAN_CLASS_MHCFLURRY_37_GROOVE_SLOTS),
         ("MHCflurry-39", IMGT_PAN_CLASS_MHCFLURRY_39_SLOTS),
         ("NetMHCIIpan-34", IMGT_PAN_CLASS_NETMHCIIPAN_SLOTS),
         ("pocket-46", IMGT_PAN_CLASS_POCKET_SLOTS),
+        ("Class II P9/P1 network", tuple(sorted(_CLASS_II_P9_P1_NETWORK_SLOTS))),
     ):
-        missing = set(subset) - bg_set
+        missing = set(subset) - gc_set
         if missing:
-            raise ValueError(f"IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS omits {name} slots: {sorted(missing)}")
+            raise ValueError(f"IMGT_PAN_CLASS_GROOVE_CORE_SLOTS omits {name} slots: {sorted(missing)}")
 
 
 validate_imgt_frame_schemas()

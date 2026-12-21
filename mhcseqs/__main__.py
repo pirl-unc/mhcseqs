@@ -45,7 +45,10 @@ ALIGN_FORMATS = ("csv", "tsv", "fasta")
 ALIGN_FASTA_COLUMNS = (
     "ectodomain_aligned",
     "groove_aligned",
+    "groove_surface_aligned",
     "binding_groove_aligned",
+    "groove_core_aligned",
+    "pocket_aligned",
     "stalk_aligned",
     "groove1_aligned",
     "groove2_aligned",
@@ -54,7 +57,15 @@ ALIGN_FASTA_COLUMNS = (
 )
 ALIGN_FASTA_COLUMNS_BY_MODE: dict[str, tuple[str, ...]] = {
     "chain": ("groove1_aligned", "groove2_aligned", "b2m_alpha2_aligned", "alpha3_beta2_aligned"),
-    "groove": ("groove_aligned", "binding_groove_aligned", "groove1_aligned", "groove2_aligned"),
+    "groove": (
+        "groove_aligned",
+        "groove_surface_aligned",
+        "binding_groove_aligned",
+        "groove_core_aligned",
+        "pocket_aligned",
+        "groove1_aligned",
+        "groove2_aligned",
+    ),
     "ectodomain": ALIGN_FASTA_COLUMNS,
 }
 STALK_FALLBACK_CHOICES = ("exact", "wt_parent", "gene_consensus", "species_consensus")
@@ -233,7 +244,9 @@ def format_ectodomain_result(rec: Any, fmt: str = "text", *, alignment: Any = No
                 **rec.to_dict(),
                 "pan_class_imgt": {
                     "groove_seq": feats["groove_seq"],
+                    "groove_surface_seq": feats["groove_surface_seq"],
                     "binding_groove_seq": feats["binding_groove_seq"],
+                    "groove_core_seq": feats["groove_core_seq"],
                     "b2m_alpha2_seq": feats["b2m_alpha2_seq"],
                     "alpha3_beta2_seq": feats["alpha3_beta2_seq"],
                     "stalk_seq": feats["stalk_seq"],
@@ -260,7 +273,9 @@ def format_ectodomain_result(rec: Any, fmt: str = "text", *, alignment: Any = No
             base = format_ectodomain_result(rec, fmt="text", alignment=None).rstrip("\n")
             extra = [
                 f"pan_class_groove ({len(feats['groove_seq'])} slots): {feats['groove_seq']}",
+                f"pan_class_groove_surface ({len(feats['groove_surface_seq'])} slots): {feats['groove_surface_seq']}",
                 f"pan_class_binding_groove ({len(feats['binding_groove_seq'])} slots): {feats['binding_groove_seq']}",
+                f"pan_class_groove_core ({len(feats['groove_core_seq'])} slots): {feats['groove_core_seq']}",
                 f"pan_class_b2m_alpha2 ({len(feats['b2m_alpha2_seq'])} slots): {feats['b2m_alpha2_seq']}",
                 f"pan_class_alpha3_beta2 ({len(feats['alpha3_beta2_seq'])} slots): {feats['alpha3_beta2_seq']}",
                 f"pan_class_pocket ({len(feats['pocket_seq'])} slots): {feats['pocket_seq']}",
