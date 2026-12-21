@@ -26,9 +26,9 @@ and coreceptor-docking homology rather than chain order:
   docking patch on the CD-strand (``45.1-45.6``), D-strand (``77-83``), and
   E-strand (``87-95``).
 
-Combining the 193-slot peptide-presenting pan-class groove frame (:data:`~mhcseqs.imgt.IMGT_PAN_CLASS_GROOVE_SLOTS`)
+Combining the 187-slot peptide-presenting pan-class groove frame (:data:`~mhcseqs.imgt.IMGT_PAN_CLASS_GROOVE_SLOTS`)
 with the 200-slot pan-class stalk frame (:data:`IMGT_PAN_CLASS_STALK_SLOTS`) yields a
-unified 393-slot 4-domain MHC ectodomain frame (:data:`IMGT_PAN_CLASS_ECTODOMAIN_SLOTS`).
+unified 387-slot 4-domain MHC ectodomain frame (:data:`IMGT_PAN_CLASS_ECTODOMAIN_SLOTS`).
 """
 
 from __future__ import annotations
@@ -111,8 +111,8 @@ IMGT_PAN_CLASS_ALPHA3_BETA2_SLOTS: tuple[tuple[str, str], ...] = tuple(("ALPHA3_
 #: Unified 200-slot pan-class stalk frame: 100 ``B2M_ALPHA2`` + 100 ``ALPHA3_BETA2``.
 IMGT_PAN_CLASS_STALK_SLOTS: tuple[tuple[str, str], ...] = IMGT_PAN_CLASS_B2M_ALPHA2_SLOTS + IMGT_PAN_CLASS_ALPHA3_BETA2_SLOTS
 
-#: Unified 393-slot 4-domain pan-class MHC ectodomain frame:
-#: 193 groove (``HALF1`` + ``HALF2``) + 200 stalk (``B2M_ALPHA2`` + ``ALPHA3_BETA2``).
+#: Unified 387-slot 4-domain pan-class MHC ectodomain frame:
+#: 187 groove (``HALF1`` + ``HALF2``) + 200 stalk (``B2M_ALPHA2`` + ``ALPHA3_BETA2``).
 IMGT_PAN_CLASS_ECTODOMAIN_SLOTS: tuple[tuple[str, str], ...] = IMGT_PAN_CLASS_GROOVE_SLOTS + IMGT_PAN_CLASS_STALK_SLOTS
 
 #: Atomic contact positions (<4.5 A) between HLA-A*02:01 alpha-3 and CD8aa (PDB 1AKJ).
@@ -490,17 +490,17 @@ class EctodomainAlignment:
 
     @property
     def pan_class_fixed_slots(self) -> tuple[tuple[str, str], ...]:
-        """Ordered 393-slot coordinates for :attr:`pan_class_fixed_seq`."""
+        """Ordered 387-slot coordinates for :attr:`pan_class_fixed_seq`."""
         return IMGT_PAN_CLASS_ECTODOMAIN_SLOTS
 
     @property
     def pan_class_fixed_seq(self) -> str:
-        """393-char pan-class ectodomain string (193 groove + 200 stalk)."""
+        """387-char pan-class ectodomain string (187 groove + 200 stalk)."""
         return self.groove.pan_class_fixed_seq + self.stalk.pan_class_fixed_seq
 
     @property
     def pan_class_insertion_counts(self) -> tuple[int, ...]:
-        """393-int tuple of overflow insertion counts across all four ectodomain halves."""
+        """387-int tuple of overflow insertion counts across all four ectodomain halves."""
         return self.groove.pan_class_insertion_counts + self.stalk.pan_class_insertion_counts
 
     def to_pan_class_features(self) -> dict[str, Any]:
@@ -512,8 +512,12 @@ class EctodomainAlignment:
             "slots": IMGT_PAN_CLASS_ECTODOMAIN_SLOTS,
             "seq": self.pan_class_fixed_seq,
             "groove_seq": g_feats["seq"],
+            "groove_core_slots": g_feats["groove_core_slots"],
+            "groove_core_seq": g_feats["groove_core_seq"],
             "binding_groove_slots": g_feats["binding_groove_slots"],
             "binding_groove_seq": g_feats["binding_groove_seq"],
+            "groove_surface_slots": g_feats["groove_surface_slots"],
+            "groove_surface_seq": g_feats["groove_surface_seq"],
             "stalk_seq": s_feats["seq"],
             "b2m_alpha2_seq": s_feats["b2m_alpha2_seq"],
             "alpha3_beta2_seq": s_feats["alpha3_beta2_seq"],

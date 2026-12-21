@@ -78,46 +78,74 @@ for _a in AA20:
     _tot = sum(_raw.values())
     B62_COND[_a] = {b: v / _tot for b, v in _raw.items()}
 
-GAP_EXT = -1.0
+GAP_EXT = -1.5
 END_GAP = -0.5
+CORE_GAP_OPEN = -18.0
+PSSM_MIN_SCORE = -4.0
+
+# Non-peptide-presenting MHC-like / chaperone / pseudogene gene markers excluded
+# from peptide-presenting IMGT G-DOMAIN PSSM training.
+NON_PEPTIDE_TRAINING_MARKERS = (
+    "MICA",
+    "MICB",
+    "DMA",
+    "DMB",
+    "DOA",
+    "DOB",
+    "CD1",
+    "MR1",
+    "AZGP",
+    "FCGRT",
+    "HFE",
+    "PROCR",
+    "ULBP",
+    "RAET",
+    "MILL",
+    "UT",
+    "ZAG",
+    "EPCR",
+)
+NON_PEPTIDE_TRAINING_EXACT = frozenset({"9", "OA", "DNA", "DNB"})
+
+
+def is_peptide_presenting_training_row(row: dict[str, str]) -> bool:
+    """Return True if *row* belongs to a peptide-presenting MHC family."""
+    gene = (row.get("gene") or "").strip().upper()
+    if gene in NON_PEPTIDE_TRAINING_EXACT:
+        return False
+    return not any(marker in gene for marker in NON_PEPTIDE_TRAINING_MARKERS)
 
 
 def make_position_gap_penalties(domain: str) -> tuple[list[float], list[float]]:
-    """Return (gap_open_del, gap_open_ins) vectors encoding the 6 IMGT G-DOMAIN loop hotspots.
+    """Return (gap_open_del, gap_open_ins) vectors encoding the IMGT G-DOMAIN loop hotspots.
 
-    Rigid beta-strands and core alpha-helices carry strong gap-open penalties (-14.0).
-    The 6 structural loop/hinge hotspots carry lower penalties so indels land cleanly
-    at biologically homologous sites without wobbling into adjacent strands/helices.
+    Rigid beta-strands and core alpha-helices carry strong gap-open penalties (-18.0)
+    paired with BLOSUM62-floored PSSM scores (floor -4.0) so offsetting ins+del zigzags
+    never beat 1-to-1 loop alignment. Loop/hinge hotspots carry lower penalties only at
+    crystallographically verified vertebrate indel sites.
     """
     if domain == "G-ALPHA1":
         n_cols = len(HLA_A0201_G_ALPHA1)  # 90
-        go_del = [-14.0] * n_cols
-        go_ins = [-14.0] * n_cols
+        go_del = [CORE_GAP_OPEN] * n_cols
+        go_ins = [CORE_GAP_OPEN] * n_cols
 
         # Hotspot 1: AB-turn (IMGT 14-19, 0-based 13..18; canonical insertion anchor IMGT 19 = idx 18)
         for idx in range(13, 19):
-            go_del[idx] = -8.5
-            go_ins[idx] = -11.5
-        go_ins[18] = -6.5  # Canonical IMGT 19A-19C AB-turn hotspot
+            go_del[idx] = -9.0
+        go_ins[18] = -8.5
 
-        # Hotspot 2: CD-turn (IMGT 39-42, 0-based 38..41) — major avian/fish/reptile -2aa deletion site
+        # Hotspot 2: CD-turn (IMGT 39-42, 0-based 38..41) — ubiquitous non-mammalian -2aa deletion
         for idx in range(38, 42):
-            go_del[idx] = -7.5
-            go_ins[idx] = -10.5
+            go_del[idx] = -8.5
 
-        # Hotspot 3: N-helix hinge (IMGT 51-57, 0-based 50..56) — insertions flank
-        # the 3_10-helix (after W51 for bat Ptal MDL, or after IMGT 54 for marsupial
-        # Trvu VGE and avian/fish hinge insertions) rather than drifting into 55-56.
-        for idx in range(50, 57):
-            go_ins[idx] = -11.5
-            go_del[idx] = -10.5
-        go_ins[50] = -6.5  # D-strand / 3_10-helix junction (after W51, e.g. Ptal-N*01:01 MDL)
-        go_ins[53] = -6.0  # Canonical IMGT 54A-54C hinge (after IMGT 54, e.g. Trvu-UB*01:01 VGE, avian UAA)
+        # Hotspot 3: 3_10-loop / N-helix hinge (IMGT 51 and 54). Keep deletions rigid across
+        # 51-58 so vertebrate 1-aa insertions never split into +3/-2 zigzags.
+        go_ins[50] = -9.0  # After W51: bat Ptal/Myotis, marsupial Modo-UB, lizard 3-5aa insertions
+        go_ins[53] = -8.5  # After IMGT 54: ancestral gnathostome 54A (shark, fish, chicken BF2, duck)
 
-        # Mild flexibility at the alpha1/alpha2 linker boundary (IMGT 89-90)
+        # Mild deletion flexibility at the alpha1/alpha2 linker boundary (IMGT 89-90)
         for idx in (88, 89):
-            go_del[idx] = -9.5
-            go_ins[idx] = -10.5
+            go_del[idx] = -10.5
         return go_del, go_ins
 
     if domain == "G-ALPHA2":
@@ -129,29 +157,23 @@ def make_position_gap_penalties(domain: str) -> tuple[list[float], list[float]]:
         #   71     -> IMGT 72A
         #   72..91 -> IMGT 73..92 (C164 = idx 73)
         n_cols = len(HLA_A0201_G_ALPHA2)  # 92
-        go_del = [-14.0] * n_cols
-        go_ins = [-14.0] * n_cols
+        go_del = [CORE_GAP_OPEN] * n_cols
+        go_ins = [CORE_GAP_OPEN] * n_cols
 
         # Hotspot 4: AB-turn (IMGT 13-19, 0-based 12..18; canonical insertion anchor IMGT 13 = idx 12)
         for idx in range(12, 19):
-            go_del[idx] = -9.5
-            go_ins[idx] = -11.5
-        go_ins[12] = -6.5  # Canonical IMGT 13A-13C AB-turn hotspot
+            go_del[idx] = -10.0
+        go_ins[12] = -8.5
 
         # Hotspot 5: CD-turn (IMGT 38-44, 0-based 37..41; IMGT 40-41 gap sits after idx 38)
-        # Keep adjacent non-hotspot columns rigid so bird sequences do not open bogus
-        # opposing del@37-38 + ins@44 pairs.
         for idx in range(37, 42):
-            go_del[idx] = -9.0
-            go_ins[idx] = -11.5
-        go_ins[38] = -6.0  # Exact IMGT 40-41 CD-turn gap site
+            go_del[idx] = -10.0
+        go_ins[38] = -8.5
 
-        # Hotspot 6: alpha2 helix kink (IMGT 58-65, 0-based 55..63; canonical anchor 61A = idx 59)
-        for idx in range(55, 64):
-            go_ins[idx] = -11.5
-            go_del[idx] = -10.5
-        go_del[59] = -9.0
-        go_ins[59] = -6.5  # Exact IMGT 61A -> 61B/61C helix kink site
+        # Hotspot 6: alpha2 helix kink (canonical anchor 61A = idx 59). Keep flanking helix
+        # columns 58-61 and 62-65 rigid so avian kinks land cleanly on 61B without 53/58/62 jitter.
+        go_del[59] = -10.0
+        go_ins[59] = -8.5
         return go_del, go_ins
 
     if domain == "G-ALPHA":
@@ -162,35 +184,29 @@ def make_position_gap_penalties(domain: str) -> tuple[list[float], list[float]]:
         #   37..51 -> 42..56 (W47 = idx 42; IMGT 54 = idx 49; IMGT 57-60 gap after idx 51)
         #   52..81 -> 61..90 (N86 = idx 77)
         n_cols = len(HLA_DRA0101_G_ALPHA)  # 82
-        go_del = [-14.0] * n_cols
-        go_ins = [-14.0] * n_cols
+        go_del = [CORE_GAP_OPEN] * n_cols
+        go_ins = [CORE_GAP_OPEN] * n_cols
 
-        # A-strand 7A insertion site (DQA1)
-        go_ins[8] = -7.0
-        go_ins[7] = -11.0
-        go_ins[9] = -11.0
+        # A-strand 7A insertion site (DQA1 / H2-Aa)
+        go_ins[8] = -8.5
 
         # AB-turn (IMGT 14-21, idx 15..18)
         for idx in range(15, 19):
-            go_del[idx] = -8.5
-            go_ins[idx] = -11.0
+            go_del[idx] = -10.0
 
         # CD-turn (IMGT 38-42, idx 35..37; IMGT 40-41 gap after idx 36)
         for idx in range(35, 38):
-            go_del[idx] = -8.5
-            go_ins[idx] = -11.0
-        go_ins[36] = -6.5
+            go_del[idx] = -10.0
+        go_ins[36] = -8.5
 
-        # N-helix hinge (IMGT 51-56, idx 46..51; IMGT 54A-54B after idx 49)
+        # N-helix hinge (IMGT 51-56, idx 46..51; IMGT 54A after idx 49)
         for idx in range(46, 52):
-            go_del[idx] = -9.5
-            go_ins[idx] = -11.5
-        go_ins[49] = -6.0
+            go_del[idx] = -12.5
+        go_ins[49] = -8.5
 
         # Mild C-terminal linker flexibility (IMGT 89-90)
         for idx in (80, 81):
-            go_del[idx] = -9.5
-            go_ins[idx] = -10.5
+            go_del[idx] = -10.5
         return go_del, go_ins
 
     if domain == "G-BETA":
@@ -202,31 +218,25 @@ def make_position_gap_penalties(domain: str) -> tuple[list[float], list[float]]:
         #   72     -> 72A
         #   73..88 -> 73..88 (C74 = idx 74)
         n_cols = len(HLA_DRB1_0101_G_BETA)  # 89
-        go_del = [-14.0] * n_cols
-        go_ins = [-14.0] * n_cols
+        go_del = [CORE_GAP_OPEN] * n_cols
+        go_ins = [CORE_GAP_OPEN] * n_cols
 
-        # AB-turn (IMGT 13-21, idx 12..20 — captures DPB1's -2aa deletion cleanly;
-        # canonical insertion anchor IMGT 13 = idx 12)
-        for idx in range(12, 21):
-            go_del[idx] = -8.5
-            go_ins[idx] = -11.5
-        go_ins[12] = -6.5  # Canonical IMGT 13A-13C AB-turn hotspot
+        # AB-turn: keep 13-17 rigid against deletion so teleost C-X-F-N-S-T N-glyc motifs
+        # stay intact; allow deletions only at turn tip 18-21 (capturing HLA-DPB1 -2 at 19-20)
+        # and clean +1 insertions at canonical IMGT 13 = idx 12.
+        for idx in range(17, 21):
+            go_del[idx] = -12.5
+        go_ins[12] = -8.5
 
         # CD-turn (IMGT 38-43, idx 37..40; IMGT 40-41 gap after idx 38)
         for idx in range(37, 41):
-            go_del[idx] = -8.5
-            go_ins[idx] = -11.5
-        go_ins[38] = -6.0
+            go_del[idx] = -10.0
+        go_ins[38] = -8.5
 
-        # Helix kink (IMGT 58-65, idx 55..64, around 61A/61B at idx 59..60)
-        # Keep downstream helix columns 62..65 rigid so DMB/DAB insertions land
-        # at the kink rather than opening spurious helix gaps.
-        for idx in range(55, 65):
-            go_ins[idx] = -12.0
-            go_del[idx] = -11.0
+        # Helix kink (61A/61B/62 = idx 59..61; canonical insertion anchor 61B = idx 60)
         for idx in (59, 60, 61):
-            go_del[idx] = -8.5
-        go_ins[60] = -6.5  # Canonical IMGT 61B -> 61C helix kink site
+            go_del[idx] = -10.5
+        go_ins[60] = -8.5
         return go_del, go_ins
 
     raise ValueError(f"Unsupported domain: {domain!r}")
@@ -421,7 +431,8 @@ def train_domain_profile(
     domain: str,
     clade_seqs: dict[str, list[str]],
     *,
-    beta: float = 5.0,
+    beta: float = 12.0,
+    pssm_min: float = PSSM_MIN_SCORE,
     iterations: int = 2,
 ) -> dict:
     if domain == "G-ALPHA1":
@@ -481,7 +492,7 @@ def train_domain_profile(
             col: dict[str, float] = {}
             for a in AA20:
                 prob = max((eff * obs[a] + beta * pseudo[a]) / (eff + beta), 1e-6)
-                col[a] = round(2.0 * math.log2(prob / BG_FREQ[a]), 2)
+                col[a] = max(round(2.0 * math.log2(prob / BG_FREQ[a]), 2), pssm_min)
             new_pssm.append(col)
         pssm = new_pssm
 
@@ -563,6 +574,7 @@ def main() -> None:
             if r["mhc_class"] == "I"
             and r["chain"] == "alpha"
             and r["groove_status"] == "ok"
+            and is_peptide_presenting_training_row(r)
             and len(r["sequence"]) <= 560
             and 85 <= len(r["groove1"]) <= 95
             and 88 <= len(r["groove2"]) <= 96
@@ -597,6 +609,7 @@ def main() -> None:
             if r["mhc_class"] == "II"
             and r["chain"] == "alpha"
             and r["groove_status"] == "ok"
+            and is_peptide_presenting_training_row(r)
             and len(r["sequence"]) <= 480
             and 76 <= len(r["groove1"]) <= 92
             and "X" not in r["groove1"]
@@ -607,6 +620,7 @@ def main() -> None:
             if r["mhc_class"] == "II"
             and r["chain"] == "beta"
             and r["groove_status"] == "ok"
+            and is_peptide_presenting_training_row(r)
             and len(r["sequence"]) <= 480
             and 84 <= len(r["groove2"]) <= 98
             and "X" not in r["groove2"]

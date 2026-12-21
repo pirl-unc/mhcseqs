@@ -1649,7 +1649,7 @@ class AlleleCatalog:
         mode : {"chain", "groove", "ectodomain"}, optional
             - ``"chain"`` (default): aligns each matching :class:`CatalogEntry`
               individually onto the unified pan-class slots
-              (``groove1_aligned`` [99], ``groove2_aligned`` [94],
+              (``groove1_aligned`` [94], ``groove2_aligned`` [93],
               ``b2m_alpha2_aligned`` [100], ``alpha3_beta2_aligned`` [100]).
               Pass ``include_b2m=True`` to append curated vertebrate B2M chains
               on the same ``b2m_alpha2_aligned`` frame alongside Class II α2.
@@ -1657,15 +1657,17 @@ class AlleleCatalog:
               (Class I heavy chains, monomorphic-alpha Class II beta chains
               such as ``DRB``/``BLB`` paired with canonical ``DRA``/``BLA``,
               cognate Class II pairs, plus explicit ``class_ii_pairs``) onto
-              both the 193-slot full peptide-presenting ``groove_aligned`` frame
-              (99 ``HALF1`` + 94 ``HALF2``) and the compact 97-slot
-              ``binding_groove_aligned`` projection (50 ``HALF1`` + 47 ``HALF2``)
+              all 5 nested peptide-presenting pan-class tiers
+              (``pocket_aligned`` [46], ``groove_core_aligned`` [61],
+              ``binding_groove_aligned`` [76], ``groove_surface_aligned`` [89],
+              and ``groove_aligned`` [187 = 94 ``HALF1`` + 93 ``HALF2``])
               without requiring B2M or Ig stalks.
             - ``"ectodomain"``: resolves and aligns every matching 4-domain
               complex (Class I heavy chains paired with species B2M, monomorphic-
               alpha Class II beta chains such as ``DRB``/``BLB`` paired with
               canonical ``DRA``/``BLA``, plus any explicit ``class_ii_pairs``)
-              onto the full 393-slot ``ectodomain_aligned`` frame.
+              onto the full 387-slot ``ectodomain_aligned`` frame plus all 5
+              nested groove tiers.
         include_b2m : bool, optional
             In ``mode="chain"``, append curated vertebrate B2M chains matching
             the active ``species`` / ``species_category`` / ``mhc_class`` /
@@ -1691,14 +1693,20 @@ class AlleleCatalog:
 
         from .imgt import (
             IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS,
+            IMGT_PAN_CLASS_GROOVE_CORE_SLOTS,
+            IMGT_PAN_CLASS_GROOVE_SURFACE_SLOTS,
             IMGT_PAN_CLASS_HALF1_SLOTS,
             IMGT_PAN_CLASS_HALF2_SLOTS,
+            IMGT_PAN_CLASS_POCKET_SLOTS,
             align_domain_to_imgt,
             pan_class_slot_indices,
         )
         from .imgt_c_domain import IMGT_C_DOMAIN_SLOTS, align_c_domain_to_imgt
 
+        pocket_indices = pan_class_slot_indices(IMGT_PAN_CLASS_POCKET_SLOTS)
+        groove_core_indices = pan_class_slot_indices(IMGT_PAN_CLASS_GROOVE_CORE_SLOTS)
         binding_groove_indices = pan_class_slot_indices(IMGT_PAN_CLASS_BINDING_GROOVE_SLOTS)
+        groove_surface_indices = pan_class_slot_indices(IMGT_PAN_CLASS_GROOVE_SURFACE_SLOTS)
 
         groove_cache: dict[tuple[str, str], str] = {}
         c_cache: dict[tuple[str, str], str] = {}
@@ -1857,7 +1865,10 @@ class AlleleCatalog:
                     "groove1_aligned": g1_aln,
                     "groove2_aligned": g2_aln,
                     "groove_aligned": groove_aln,
+                    "pocket_aligned": "".join(groove_aln[i] for i in pocket_indices),
+                    "groove_core_aligned": "".join(groove_aln[i] for i in groove_core_indices),
                     "binding_groove_aligned": "".join(groove_aln[i] for i in binding_groove_indices),
+                    "groove_surface_aligned": "".join(groove_aln[i] for i in groove_surface_indices),
                 }
 
             def _groove_row_c2(alpha_entry: CatalogEntry, beta_entry: CatalogEntry) -> dict[str, Any]:
@@ -1878,7 +1889,10 @@ class AlleleCatalog:
                     "groove1_aligned": g1_aln,
                     "groove2_aligned": g2_aln,
                     "groove_aligned": groove_aln,
+                    "pocket_aligned": "".join(groove_aln[i] for i in pocket_indices),
+                    "groove_core_aligned": "".join(groove_aln[i] for i in groove_core_indices),
                     "binding_groove_aligned": "".join(groove_aln[i] for i in binding_groove_indices),
+                    "groove_surface_aligned": "".join(groove_aln[i] for i in groove_surface_indices),
                 }
 
             seen_grooves: set[str] = set()
@@ -1954,7 +1968,10 @@ class AlleleCatalog:
                 "b2m_alpha2_aligned": b2m_a2_aln,
                 "alpha3_beta2_aligned": a3_b2_aln,
                 "groove_aligned": groove_aln,
+                "pocket_aligned": "".join(groove_aln[i] for i in pocket_indices),
+                "groove_core_aligned": "".join(groove_aln[i] for i in groove_core_indices),
                 "binding_groove_aligned": "".join(groove_aln[i] for i in binding_groove_indices),
+                "groove_surface_aligned": "".join(groove_aln[i] for i in groove_surface_indices),
                 "stalk_aligned": stalk_aln,
                 "ectodomain_aligned": groove_aln + stalk_aln,
             }
