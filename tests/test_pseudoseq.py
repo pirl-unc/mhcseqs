@@ -184,9 +184,9 @@ def test_registry_invariants_exact_pan_union_and_roundtrip():
     all_ps = list_pseudoseqs()
     assert len(all_ps) == 19
     assert len(list_pseudoseqs(include_baselines=False)) == 15
-    assert [len(p) for p in list_pseudoseqs(scope="pan_class", include_baselines=False)] == [46, 61, 85, 98, 197]
-    assert [len(p) for p in list_pseudoseqs(scope="class_i", include_baselines=False)] == [34, 60, 82, 95, 192]
-    assert [len(p) for p in list_pseudoseqs(scope="class_ii", include_baselines=False)] == [34, 58, 74, 87, 178]
+    assert [len(p) for p in list_pseudoseqs(scope="pan_class", include_baselines=False)] == [46, 72, 87, 100, 201]
+    assert [len(p) for p in list_pseudoseqs(scope="class_i", include_baselines=False)] == [34, 69, 84, 97, 196]
+    assert [len(p) for p in list_pseudoseqs(scope="class_ii", include_baselines=False)] == [34, 65, 77, 90, 185]
 
     # Every tier satisfies exact pan_class == class_i | class_ii and >= 10 aa separation
     for scope in PSEUDOSEQ_SCOPES:
@@ -216,12 +216,12 @@ def test_registry_invariants_exact_pan_union_and_roundtrip():
 
     # Metadata check on binding_groove
     bg = get_pseudoseq("binding_groove")
-    assert len(bg) == 85
+    assert len(bg) == 87
     assert isinstance(bg.positions[0], PseudoseqPosition)
     assert bg.positions[0].index == 0
     assert IMGT_PAN_CLASS_GROOVE_SLOTS[bg.positions[0].pan_index] == bg.positions[0].slot
     as_dict = bg.to_dict()
-    assert as_dict["id"] == "binding_groove" and as_dict["length"] == 85 and len(as_dict["positions"]) == 85
+    assert as_dict["id"] == "binding_groove" and as_dict["length"] == 87 and len(as_dict["positions"]) == 87
 
     # Invalid names and conflicting scopes fail loudly
     with pytest.raises(ValueError, match="Unknown pseudoseq"):
@@ -244,10 +244,10 @@ def test_pseudoseq_extraction_and_scope_guardrails(tmp_path: Path):
     dr04_auto = mhcseqs.pseudoseq("HLA-DRB1*04:01", "binding_groove", catalog=cat)
     dq_c2 = mhcseqs.pseudoseq("HLA-DQA1*05:01", "class_ii:binding_groove", beta="HLA-DQB1*02:01", catalog=cat)
 
-    assert len(a02_bg) == 85
-    assert len(dr04_bg) == 85
+    assert len(a02_bg) == 87
+    assert len(dr04_bg) == 87
     assert dr04_auto == dr04_bg
-    assert len(dq_c2) == 74
+    assert len(dq_c2) == 77
     assert mhcseqs.pseudoseq("HLA-A*02:01", "netmhcpan", search_dir=tmp_path) == "YFAMYGEKVAHTHVDTLYVRYHYYTWAVLAYTWY"
     assert mhcseqs.pseudoseq("HLA-DRB1*01:01", "netmhciipan", search_dir=tmp_path) == "QEFFIASGAAVDAIMWLFLECYDLQRATYHVGFT"
     assert len(mhcseqs.pseudoseq("HLA-A*02:01", "mhcflurry_39", catalog=cat)) == 39
@@ -283,7 +283,7 @@ def test_pseudoseq_extraction_and_scope_guardrails(tmp_path: Path):
     batch = pseudoseqs(queries, "groove_core", catalog=cat)
     assert list(batch.keys()) == ["HLA-A*02:01", "HLA-DRB1*01:01", "HLA-DRB1*04:01", "HLA-DQA1*05:01/DQB1*02:01"]
     for q, seq in batch.items():
-        assert len(seq) == 61
+        assert len(seq) == 72
         assert seq == cat.pseudoseq(q, "groove_core")
 
 
@@ -294,10 +294,10 @@ def test_catalog_align_all_supports_class_i_and_class_ii_scopes():
     assert list(df_c1["allele"]) == ["HLA-A*02:01"]
     row_c1 = df_c1.iloc[0]
     assert len(row_c1["pocket_aligned"]) == 34
-    assert len(row_c1["groove_core_aligned"]) == 60
-    assert len(row_c1["binding_groove_aligned"]) == 82
-    assert len(row_c1["groove_surface_aligned"]) == 95
-    assert len(row_c1["groove_aligned"]) == 192
+    assert len(row_c1["groove_core_aligned"]) == 69
+    assert len(row_c1["binding_groove_aligned"]) == 84
+    assert len(row_c1["groove_surface_aligned"]) == 97
+    assert len(row_c1["groove_aligned"]) == 196
     assert row_c1["pocket_aligned"] == cat.pseudoseq("HLA-A*02:01", "netmhcpan")
 
     df_c2 = cat.align_all(mode="groove", scope="class_ii", class_ii_pairs=["HLA-DQA1*05:01/DQB1*02:01"])
@@ -305,10 +305,10 @@ def test_catalog_align_all_supports_class_i_and_class_ii_scopes():
     assert "HLA-DQA1*05:01/HLA-DQB1*02:01" in set(df_c2["allele"])
     for row in df_c2.to_dict("records"):
         assert len(row["pocket_aligned"]) == 34
-        assert len(row["groove_core_aligned"]) == 58
-        assert len(row["binding_groove_aligned"]) == 74
-        assert len(row["groove_surface_aligned"]) == 87
-        assert len(row["groove_aligned"]) == 178
+        assert len(row["groove_core_aligned"]) == 65
+        assert len(row["binding_groove_aligned"]) == 77
+        assert len(row["groove_surface_aligned"]) == 90
+        assert len(row["groove_aligned"]) == 185
 
     with pytest.raises(ValueError, match="only supported when mode='groove'"):
         list(cat.iter_aligned(mode="chain", scope="class_i"))
@@ -326,7 +326,7 @@ def test_cli_pseudoseq_and_scoped_align(tmp_path: Path, capsys: pytest.CaptureFi
     main(["pseudoseq", "--list", "--scope", "pan_class", "--format", "json"])
     listed = json.loads(capsys.readouterr().out)
     assert [item["id"] for item in listed] == ["pocket", "groove_core", "binding_groove", "groove_surface", "groove"]
-    assert [item["length"] for item in listed] == [46, 61, 85, 98, 197]
+    assert [item["length"] for item in listed] == [46, 72, 87, 100, 201]
 
     # --info
     main(["pseudoseq", "--info", "class_ii:pocket", "--format", "json"])
@@ -351,9 +351,9 @@ def test_cli_pseudoseq_and_scoped_align(tmp_path: Path, capsys: pytest.CaptureFi
         ]
     )
     out = json.loads(capsys.readouterr().out)
-    assert out["pseudoseq"] == "binding_groove" and out["length"] == 85
-    assert len(out["sequences"]["HLA-A*02:01"]) == 85
-    assert len(out["sequences"]["HLA-DRA*01:01/DRB1*04:01"]) == 85
+    assert out["pseudoseq"] == "binding_groove" and out["length"] == 87
+    assert len(out["sequences"]["HLA-A*02:01"]) == 87
+    assert len(out["sequences"]["HLA-DRA*01:01/DRB1*04:01"]) == 87
 
     # Scoped mhcseqs align --mode groove --scope class_ii
     main(
@@ -373,4 +373,4 @@ def test_cli_pseudoseq_and_scoped_align(tmp_path: Path, capsys: pytest.CaptureFi
     )
     fasta = capsys.readouterr().out
     seq_lines = [line.strip() for line in fasta.splitlines() if line and not line.startswith(">")]
-    assert seq_lines and all(len(s) == 74 for s in seq_lines)
+    assert seq_lines and all(len(s) == 77 for s in seq_lines)

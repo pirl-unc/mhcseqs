@@ -13,10 +13,10 @@ any MHC groove representation by name:
   | Tier             | ``class_i``|``class_ii``|``pan_class``|
   +==================+===========+==========+===========+
   | ``pocket``       | 34        | 34       | 46        |
-  | ``groove_core``  | 60 (+26)  | 58 (+24) | 61 (+15)  |
-  | ``binding_groove``| 82 (+22) | 74 (+16) | 85 (+24)  |
-  | ``groove_surface``| 95 (+13) | 87 (+13) | 98 (+13)  |
-  | ``groove``       | 192 (+97) | 178 (+91)| 197 (+99) |
+  | ``groove_core``  | 69 (+35)  | 65 (+31) | 72 (+26)  |
+  | ``binding_groove``| 84 (+15) | 77 (+12) | 87 (+15)  |
+  | ``groove_surface``| 97 (+13) | 90 (+13) | 100 (+13) |
+  | ``groove``       | 196 (+99) | 185 (+95)| 201 (+101)|
   +------------------+-----------+----------+-----------+
 
 - **Four published baseline presets** for apples-to-apples comparisons:
@@ -29,8 +29,8 @@ Quick start::
 
     # Inspect what exists
     mhcseqs.list_pseudoseqs()
-    ps = mhcseqs.get_pseudoseq("binding_groove")            # 85 aa, pan_class
-    ps = mhcseqs.get_pseudoseq("class_ii:binding_groove")   # 74 aa, class_ii
+    ps = mhcseqs.get_pseudoseq("binding_groove")            # 87 aa, pan_class
+    ps = mhcseqs.get_pseudoseq("class_ii:binding_groove")   # 77 aa, class_ii
     ps = mhcseqs.get_pseudoseq("mhcflurry_39")              # 39 aa, class_i
 
     # Extract for one allele / Class II pair / alignment
@@ -112,15 +112,21 @@ _MHCFLURRY_39_PAN_SLOTS: tuple[tuple[str, str], ...] = tuple(
 # beta57, beta58, beta59, beta60, beta82, beta87).
 _CLASS_II_P9_P1_NETWORK_SLOTS: frozenset[tuple[str, str]] = frozenset({("HALF2", pos) for pos in ("33", "34", "55", "56", "57", "58", "77", "82")})
 
-# Broad multi-clade peptide-presenting indel slots (DQalpha/I-Aalpha 7A,
-# ancestral gnathostome 3_10-loop 54A, Class II beta / non-mammal alpha2 kink 61B).
-_ANCESTRAL_INDEL_SLOTS: frozenset[tuple[str, str]] = frozenset({("HALF1", "7A"), ("HALF1", "54A"), ("HALF2", "61B")})
+# All 14 groove-facing vertebrate and MS-hitlist indel slots included starting at groove_core:
+# A-strand bulge 7A-7C (DQalpha/I-Aalpha, fish DAA, tuatara, frog), W51 A-pocket hinge
+# 51A-51E (bats Ptal MDL / Myotis MQQPW / Rhinolophus MEGPW, lizards, duck), 3_10-to-alpha1
+# hinge 54A-54C (Tasmanian devil Saha-UA VKD, pig SLA-3*07 EGQ, teleost DAA/DDA/UBA, birds,
+# sharks), helix kink 61B-61C (Class II beta, passerines, Xenopus Xela-UAA EV, fish), and
+# canine DLA-88 L155 helix crest 65A (PDB 5F1I).
+_VERTEBRATE_GROOVE_INDEL_SLOTS: frozenset[tuple[str, str]] = frozenset(
+    {("HALF1", pos) for pos in ("7A", "7B", "7C", "51A", "51B", "51C", "51D", "51E", "54A", "54B", "54C")}
+    | {("HALF2", pos) for pos in ("61B", "61C", "65A")}
+)
 
-# Remaining upward-facing beta-sheet floor + inward helix wall / A-cap / backbone H-bond
-# + major vertebrate and MS-hitlist groove-remodeling indels (7B-7C, 51A-51C, 54B-54C, 61C, 65A).
+# Remaining 15 upward-facing beta-sheet floor + inward helix wall / Class I A-cap / P1-rim slots.
 _BINDING_GROOVE_EXTRA_SLOTS: frozenset[tuple[str, str]] = frozenset(
-    {("HALF1", pos) for pos in ("5", "7B", "7C", "11", "22", "28", "35", "43", "51A", "51B", "51C", "54", "54B", "54C", "55", "57", "58", "60")}
-    | {("HALF2", pos) for pos in ("35", "47", "54", "61C", "65A", "83")}
+    {("HALF1", pos) for pos in ("5", "11", "22", "28", "35", "43", "54", "55", "57", "58", "60")}
+    | {("HALF2", pos) for pos in ("35", "47", "54", "83")}
 )
 
 # Outward/upward-facing helix rim positions contacted by TCR CDR loops and NK KIR receptors.
@@ -129,15 +135,19 @@ _GROOVE_SURFACE_EXTRA_SLOTS: frozenset[tuple[str, str]] = frozenset(
 )
 
 # Class-specific allowed positions on the all-species peptide-presenting groove grid.
-_CLASS_I_HALF1_POS: frozenset[str] = frozenset(G_ALPHA1_POSITIONS) | {"51A", "51B", "51C", "54A", "54B", "54C"}
-_CLASS_I_HALF2_POS: frozenset[str] = frozenset(G_ALPHA2_POSITIONS) | {"13A", "61B", "61C", "65A"}
-_CLASS_II_HALF1_POS: frozenset[str] = frozenset(G_ALPHA_POSITIONS) | {"7A", "7B", "7C", "54A", "54B", "54C"}
-_CLASS_II_HALF2_POS: frozenset[str] = frozenset(G_BETA_POSITIONS) | {"13A"}
+_CLASS_I_HALF1_POS: frozenset[str] = frozenset(G_ALPHA1_POSITIONS) | {"51A", "51B", "51C", "51D", "51E", "54A", "54B", "54C"}
+_CLASS_I_HALF2_POS: frozenset[str] = frozenset(G_ALPHA2_POSITIONS) | {"13A", "13B", "13C", "61B", "61C", "65A"}
+_CLASS_II_HALF1_POS: frozenset[str] = frozenset(G_ALPHA_POSITIONS) | {"7A", "7B", "7C", "16", "17", "18", "19", "54A", "54B", "54C"}
+_CLASS_II_HALF2_POS: frozenset[str] = frozenset(G_BETA_POSITIONS) | {"13A", "13B", "13C", "61C"}
 
 # Pan-class nested tier slot sets.
 _PAN_POCKET_SET: frozenset[tuple[str, str]] = frozenset(IMGT_PAN_CLASS_POCKET_SLOTS)
 _PAN_GROOVE_CORE_SET: frozenset[tuple[str, str]] = frozenset(
-    _PAN_POCKET_SET | set(_MHCFLURRY_37_GROOVE_PAN_SLOTS) | set(_MHCFLURRY_39_PAN_SLOTS) | _CLASS_II_P9_P1_NETWORK_SLOTS | _ANCESTRAL_INDEL_SLOTS
+    _PAN_POCKET_SET
+    | set(_MHCFLURRY_37_GROOVE_PAN_SLOTS)
+    | set(_MHCFLURRY_39_PAN_SLOTS)
+    | _CLASS_II_P9_P1_NETWORK_SLOTS
+    | _VERTEBRATE_GROOVE_INDEL_SLOTS
 )
 _PAN_BINDING_GROOVE_SET: frozenset[tuple[str, str]] = _PAN_GROOVE_CORE_SET | _BINDING_GROOVE_EXTRA_SLOTS
 _PAN_GROOVE_SURFACE_SET: frozenset[tuple[str, str]] = _PAN_BINDING_GROOVE_SET | _GROOVE_SURFACE_EXTRA_SLOTS
@@ -175,7 +185,7 @@ class PseudoseqPosition:
     index : int
         0-based column index within this pseudosequence (``0 .. len(ps) - 1``).
     pan_index : int
-        0-based column index within the 197-slot pan-class groove frame.
+        0-based column index within the 201-slot pan-class groove frame.
     domain : str
         IMGT domain or pan-class half: ``"HALF1"``/``"HALF2"`` (``pan_class``),
         ``"G-ALPHA1"``/``"G-ALPHA2"`` (``class_i``), or
@@ -263,7 +273,7 @@ class Pseudoseq:
 
     @property
     def pan_indices(self) -> tuple[int, ...]:
-        """0-based indices into the 197-slot pan-class aligned groove string."""
+        """0-based indices into the 201-slot pan-class aligned groove string."""
         return tuple(p.pan_index for p in self.positions)
 
     def check_mhc_class(self, mhc_class: str | None) -> None:
@@ -283,7 +293,7 @@ class Pseudoseq:
             )
 
     def slice_groove(self, pan_class_groove_seq: str, *, mhc_class: str | None = None) -> str:
-        """Slice this pseudosequence directly from a 197-aa pan-class aligned groove string."""
+        """Slice this pseudosequence directly from a 201-aa pan-class aligned groove string."""
         self.check_mhc_class(mhc_class)
         expected = len(IMGT_PAN_CLASS_GROOVE_SLOTS)
         if len(pan_class_groove_seq) != expected:
@@ -509,8 +519,8 @@ def _build_registry() -> tuple[tuple[Pseudoseq, ...], dict[str, Pseudoseq], dict
             name="groove_core",
             scope="pan_class",
             description=(
-                "Compact pan-class superset of NetMHCpan, MHCflurry, NetMHCIIpan, "
-                "Class II P9/P1 floor/flank, and ancestral indels 7A/54A/61B (61 aa)."
+                "All-species pan-class superset of NetMHCpan, MHCflurry, NetMHCIIpan, "
+                "Class II P9/P1 floor/flank, and all 14 groove indels 7A-7C/51A-51E/54A-54C/61B-61C/65A (72 aa)."
             ),
             pan_slots=_project_pan_set(_PAN_GROOVE_CORE_SET, "pan_class"),
             meta_table=meta,
@@ -522,7 +532,7 @@ def _build_registry() -> tuple[tuple[Pseudoseq, ...], dict[str, Pseudoseq], dict
             scope="pan_class",
             description=(
                 "Complete all-species peptide-contacting beta-floor, inner helix wall, "
-                "A-cap, H-bond rim, and vertebrate groove indels 7A-7C/51A-51C/54A-54C/61B-61C/65A (85 aa)."
+                "A-cap, H-bond rim, and all 14 vertebrate/hitlist groove indels (87 aa)."
             ),
             pan_slots=_project_pan_set(_PAN_BINDING_GROOVE_SET, "pan_class"),
             meta_table=meta,
@@ -532,7 +542,7 @@ def _build_registry() -> tuple[tuple[Pseudoseq, ...], dict[str, Pseudoseq], dict
             ps_id="groove_surface",
             name="groove_surface",
             scope="pan_class",
-            description="Complete all-species peptide-binding groove plus outward/upward TCR and KIR-contacting helix surface (98 aa).",
+            description="Complete all-species peptide-binding groove plus outward/upward TCR and KIR-contacting helix surface (100 aa).",
             pan_slots=_project_pan_set(_PAN_GROOVE_SURFACE_SET, "pan_class"),
             meta_table=meta,
             is_tier=True,
@@ -541,7 +551,7 @@ def _build_registry() -> tuple[tuple[Pseudoseq, ...], dict[str, Pseudoseq], dict
             ps_id="groove",
             name="groove",
             scope="pan_class",
-            description="Full all-species peptide-presenting pan-class G-DOMAIN alignment (197 aa).",
+            description="Full all-species peptide-presenting pan-class G-DOMAIN alignment (201 aa).",
             pan_slots=_project_pan_set(_PAN_GROOVE_SET, "pan_class"),
             meta_table=meta,
             is_tier=True,
@@ -560,7 +570,7 @@ def _build_registry() -> tuple[tuple[Pseudoseq, ...], dict[str, Pseudoseq], dict
             ps_id="class_i:groove_core",
             name="groove_core",
             scope="class_i",
-            description="Class I projection of groove_core (NetMHCpan + MHCflurry + P9/P1 + 54A/61B; 60 aa).",
+            description="Class I all-species groove_core (NetMHCpan + MHCflurry + P9/P1 + indels 51A-51E/54A-54C/61B-61C/65A; 69 aa).",
             pan_slots=_project_pan_set(_PAN_GROOVE_CORE_SET, "class_i"),
             meta_table=meta,
             is_tier=True,
@@ -569,7 +579,7 @@ def _build_registry() -> tuple[tuple[Pseudoseq, ...], dict[str, Pseudoseq], dict
             ps_id="class_i:binding_groove",
             name="binding_groove",
             scope="class_i",
-            description="Class I all-species peptide-contacting floor, inner helix wall, and indels 51A-51C/54A-54C/61B-61C/65A (82 aa).",
+            description="Class I all-species peptide-contacting floor, inner helix wall, and indels 51A-51E/54A-54C/61B-61C/65A (84 aa).",
             pan_slots=_project_pan_set(_PAN_BINDING_GROOVE_SET, "class_i"),
             meta_table=meta,
             is_tier=True,
@@ -578,7 +588,7 @@ def _build_registry() -> tuple[tuple[Pseudoseq, ...], dict[str, Pseudoseq], dict
             ps_id="class_i:groove_surface",
             name="groove_surface",
             scope="class_i",
-            description="Class I binding_groove plus TCR/KIR-contacting helix surface (95 aa).",
+            description="Class I binding_groove plus TCR/KIR-contacting helix surface (97 aa).",
             pan_slots=_project_pan_set(_PAN_GROOVE_SURFACE_SET, "class_i"),
             meta_table=meta,
             is_tier=True,
@@ -587,7 +597,7 @@ def _build_registry() -> tuple[tuple[Pseudoseq, ...], dict[str, Pseudoseq], dict
             ps_id="class_i:groove",
             name="groove",
             scope="class_i",
-            description="Full all-species peptide-presenting Class I G-DOMAIN alignment (192 aa).",
+            description="Full all-species peptide-presenting Class I G-DOMAIN alignment (196 aa).",
             pan_slots=_project_pan_set(_PAN_GROOVE_SET, "class_i"),
             meta_table=meta,
             is_tier=True,
@@ -606,7 +616,7 @@ def _build_registry() -> tuple[tuple[Pseudoseq, ...], dict[str, Pseudoseq], dict
             ps_id="class_ii:groove_core",
             name="groove_core",
             scope="class_ii",
-            description="Class II projection of groove_core (NetMHCIIpan + P9/P1 floor/flank beta37-38/57-60/82/87 + 7A/54A/61B; 58 aa).",
+            description="Class II all-species groove_core (NetMHCIIpan + P9/P1 floor/flank + indels 7A-7C/54A-54C/61B-61C; 65 aa).",
             pan_slots=_project_pan_set(_PAN_GROOVE_CORE_SET, "class_ii"),
             meta_table=meta,
             is_tier=True,
@@ -615,7 +625,7 @@ def _build_registry() -> tuple[tuple[Pseudoseq, ...], dict[str, Pseudoseq], dict
             ps_id="class_ii:binding_groove",
             name="binding_groove",
             scope="class_ii",
-            description="Class II all-species peptide-contacting floor, inner helix wall, and indels 7A-7C/54A-54C (74 aa).",
+            description="Class II all-species peptide-contacting floor, inner helix wall, and indels 7A-7C/54A-54C/61B-61C (77 aa).",
             pan_slots=_project_pan_set(_PAN_BINDING_GROOVE_SET, "class_ii"),
             meta_table=meta,
             is_tier=True,
@@ -624,7 +634,7 @@ def _build_registry() -> tuple[tuple[Pseudoseq, ...], dict[str, Pseudoseq], dict
             ps_id="class_ii:groove_surface",
             name="groove_surface",
             scope="class_ii",
-            description="Class II binding_groove plus TCR-contacting helix surface (87 aa).",
+            description="Class II binding_groove plus TCR-contacting helix surface (90 aa).",
             pan_slots=_project_pan_set(_PAN_GROOVE_SURFACE_SET, "class_ii"),
             meta_table=meta,
             is_tier=True,
@@ -633,7 +643,7 @@ def _build_registry() -> tuple[tuple[Pseudoseq, ...], dict[str, Pseudoseq], dict
             ps_id="class_ii:groove",
             name="groove",
             scope="class_ii",
-            description="Full all-species peptide-presenting Class II G-DOMAIN alignment (178 aa).",
+            description="Full all-species peptide-presenting Class II G-DOMAIN alignment (185 aa).",
             pan_slots=_project_pan_set(_PAN_GROOVE_SET, "class_ii"),
             meta_table=meta,
             is_tier=True,
@@ -795,7 +805,7 @@ def pseudoseq(
         ``"HLA-DRA*01:01/DRB1*04:01"``, ``"HLA-DRB1*04:01"``) resolved via the
         installed catalog, OR an already-loaded alignment/record object.
     name : str or Pseudoseq, optional
-        Pseudosequence name or ID (default ``"binding_groove"``, 85 aa pan-class).
+        Pseudosequence name or ID (default ``"binding_groove"``, 87 aa pan-class).
         See :func:`list_pseudoseqs`.
     scope : {"pan_class", "class_i", "class_ii"}, optional
         Optional scope override for structural tiers.
@@ -901,7 +911,7 @@ def extract_pan_groove_from_domains(
     mhc_class: str,
     cache: dict[tuple[str, str], str],
 ) -> str:
-    """Align *(groove1, groove2)* onto the 197-slot pan-class groove using a shared domain cache."""
+    """Align *(groove1, groove2)* onto the 201-slot pan-class groove using a shared domain cache."""
     cls = str(mhc_class or "").strip().upper()
     d1, d2 = ("G-ALPHA1", "G-ALPHA2") if cls == "I" else ("G-ALPHA", "G-BETA")
 

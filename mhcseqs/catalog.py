@@ -1485,7 +1485,7 @@ class AlleleCatalog:
         mutations: str | Sequence[object] = (),
         allow_default_dra: bool = True,
     ) -> GrooveAlignment:
-        """Align a Class I allele or Class II pair onto the unified 197-slot all-species pan-class IMGT frame."""
+        """Align a Class I allele or Class II pair onto the unified 201-slot all-species pan-class IMGT frame."""
         from .imgt import align_groove_to_imgt
 
         g1, g2, cls = self._resolve_groove_domains(
@@ -1504,7 +1504,7 @@ class AlleleCatalog:
         mutations: str | Sequence[object] = (),
         allow_default_dra: bool = True,
     ) -> dict[str, Any]:
-        """Return predictor-ready pan-class IMGT groove features (197-slot full groove + all 5 nested tiers)."""
+        """Return predictor-ready pan-class IMGT groove features (201-slot full groove + all 5 nested tiers)."""
         return self.align_pan_class(allele, beta, mutations=mutations, allow_default_dra=allow_default_dra).to_pan_class_features()
 
     def pseudoseq(
@@ -1527,7 +1527,7 @@ class AlleleCatalog:
             Class I allele, Class II pair string (``"HLA-DRA*01:01/DRB1*04:01"``),
             or monomorphic-alpha Class II beta allele (``"HLA-DRB1*04:01"``).
         name : str or Pseudoseq, optional
-            Pseudosequence name or ID (default ``"binding_groove"``, 85 aa pan-class).
+            Pseudosequence name or ID (default ``"binding_groove"``, 87 aa pan-class).
             See :func:`mhcseqs.list_pseudoseqs`.
         scope : {"pan_class", "class_i", "class_ii"}, optional
             Optional scope override for structural tiers.
@@ -1760,12 +1760,12 @@ class AlleleCatalog:
               ``binding_groove_aligned``, ``groove_surface_aligned``, and
               ``groove_aligned``) without requiring B2M or Ig stalks.
             - ``"ectodomain"``: resolves and aligns every matching 4-domain
-              complex onto the full 397-slot ``ectodomain_aligned`` frame plus
+              complex onto the full 401-slot ``ectodomain_aligned`` frame plus
               all 5 nested pan-class groove tiers.
         scope : {"pan_class", "class_i", "class_ii"}, optional
             Coordinate scope for ``mode="groove"`` (default ``"pan_class"``).
             Using ``"class_i"`` or ``"class_ii"`` emits class-specific gap-free
-            tier lengths (34/60/82/95/192 for Class I; 34/58/74/87/178 for
+            tier lengths (34/69/84/97/196 for Class I; 34/65/77/90/185 for
             Class II) and filters to that MHC class.
         include_b2m : bool, optional
             In ``mode="chain"``, append curated vertebrate B2M chains matching
@@ -2164,7 +2164,7 @@ class AlleleCatalog:
         B2Ms on the same ``b2m_alpha2_aligned`` column as Class II α2),
         ``mode="groove"`` for paired binding-groove tiers (with
         ``scope="pan_class"``, ``"class_i"``, or ``"class_ii"``), or
-        ``mode="ectodomain"`` for full 397-slot 4-domain complexes.
+        ``mode="ectodomain"`` for full 401-slot 4-domain complexes.
         """
         import pandas as pd
 

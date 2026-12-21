@@ -824,12 +824,12 @@ def align_ectodomain(
     allow_b2m_genus_fallback: bool = True,
     search_dir: str | None = None,
 ) -> EctodomainAlignment:
-    """Resolve and align an MHC Class I allele or Class II pair onto the 397-slot pan-class IMGT frame.
+    """Resolve and align an MHC Class I allele or Class II pair onto the 401-slot pan-class IMGT frame.
 
     Accepts either an allele/pair query string (resolved automatically via the
     installed catalog) or an existing :class:`EctodomainRecord`. Returns an
-    :class:`EctodomainAlignment` containing ``pan_class_fixed_seq`` (397 slots:
-    197 groove + 100 ``B2M_ALPHA2`` + 100 ``ALPHA3_BETA2``), ``groove``,
+    :class:`EctodomainAlignment` containing ``pan_class_fixed_seq`` (401 slots:
+    201 groove + 100 ``B2M_ALPHA2`` + 100 ``ALPHA3_BETA2``), ``groove``,
     ``stalk``, and the resolved ``ectodomain_record``.
     """
     ectodomain_record_cls = _resolve("EctodomainRecord")
@@ -889,7 +889,7 @@ def align_catalog(
     ``mode="chain"`` (default) for every catalog chain (including B2M rows on
     the shared ``b2m_alpha2_aligned`` frame), ``mode="groove"`` for paired
     binding-groove tiers (with ``scope="pan_class"``, ``"class_i"``, or
-    ``"class_ii"``), or ``mode="ectodomain"`` for full 397-slot 4-domain
+    ``"class_ii"``), or ``mode="ectodomain"`` for full 401-slot 4-domain
     complexes.
     """
     p = _resolve("find_csv")(_resolve("FULL_SEQS_CSV"), search_dir=search_dir)
