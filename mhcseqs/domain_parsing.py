@@ -1674,7 +1674,7 @@ def decompose_domains(
             features=features,
             use_early_shortcuts=use_early_shortcuts,
         )
-        if normalized_mutations and result.ok:
+        if normalized_mutations:
             result = apply_mutations(result, normalized_mutations)
         result = _refine_status(result)
         if gene_token in NON_GROOVE_GENES and "non_groove_gene" not in result.flags:
@@ -1704,23 +1704,24 @@ def decompose_domains(
                 pass
         result = _select_best_viable_record(candidates)
         if result is not None:
-            if normalized_mutations and result.ok:
+            if normalized_mutations:
                 result = apply_mutations(result, normalized_mutations)
             result = _refine_status(result)
             return _attach_parse_candidate(result)
-        # All parsers failed — return a structured failure
-        return _attach_parse_candidate(
-            AlleleRecord(
-                allele=allele,
-                gene=gene,
-                mhc_class=mhc_class or "",
-                chain=str(chain or ""),
-                sequence=cleaned_seq,
-                seq_len=len(cleaned_seq),
-                status="missing_groove",
-                flags=("unknown_class_all_parsers_failed",),
-            )
+        # All parsers failed — return a structured failure (or fail loudly if mutations requested)
+        failed = AlleleRecord(
+            allele=allele,
+            gene=gene,
+            mhc_class=mhc_class or "",
+            chain=str(chain or ""),
+            sequence=cleaned_seq,
+            seq_len=len(cleaned_seq),
+            status="missing_groove",
+            flags=("unknown_class_all_parsers_failed",),
         )
+        if normalized_mutations:
+            apply_mutations(failed, normalized_mutations)
+        return _attach_parse_candidate(failed)
 
     chain_token = str(chain or "").strip().lower()
     result: Optional[AlleleRecord] = None
@@ -1839,7 +1840,7 @@ def decompose_domains(
             status="missing_groove",
             flags=("class_ii_all_parsers_failed",),
         )
-    if normalized_mutations and result.ok:
+    if normalized_mutations:
         result = apply_mutations(result, normalized_mutations)
     result = _refine_status(result)
     if gene_token in NON_GROOVE_GENES and "non_groove_gene" not in result.flags:
@@ -1856,7 +1857,10 @@ def is_class_ii_alpha_gene(gene: str) -> bool:
     mhc_class == "II" before using this function.
     """
     token = str(gene or "").strip().upper()
-    return token.startswith(CLASS_II_ALPHA_GENE_PREFIXES) or token.endswith("A")
+    if not token:
+        return False
+    gene_body = token.rsplit("-", 1)[-1]
+    return gene_body.startswith(CLASS_II_ALPHA_GENE_PREFIXES) or gene_body.endswith("A")
 
 
 # Backward compatibility aliases

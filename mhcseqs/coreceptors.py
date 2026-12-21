@@ -522,7 +522,7 @@ def _normalize_receptor_token(token: str) -> str:
 
 
 def _split_category_query(name: str) -> tuple[str | None, str]:
-    """Split a category string such as ``'human_NKG2A_CD94'`` into ``(species_part, receptor_part)``."""
+    """Split a category string such as ``'human_NKG2A_CD94'`` or ``'pig-tailed macaque CD4'`` into ``(species_part, receptor_part)``."""
     raw = str(name or "").strip()
     if not raw:
         return None, ""
@@ -531,7 +531,15 @@ def _split_category_query(name: str) -> tuple[str | None, str]:
         if norm == suffix:
             return None, suffix
         if norm.endswith(f"_{suffix}"):
-            sp_part = norm[: -(len(suffix) + 1)].strip("_")
+            # Slice the original raw text to preserve hyphens/spaces in multi-word
+            # species names (e.g. "pig-tailed macaque CD4" -> "pig-tailed macaque").
+            suffix_parts = suffix.split("_")
+            pattern = r"[\s_/+\\-]+" + r"[\s_/+\\-]+".join(re.escape(part) for part in suffix_parts) + r"$"
+            m = re.search(pattern, raw, flags=re.IGNORECASE)
+            if m is not None:
+                sp_part = raw[: m.start()].strip(" _/-+")
+            else:
+                sp_part = norm[: -(len(suffix) + 1)].strip("_")
             if sp_part:
                 return sp_part, suffix
     return None, norm
@@ -775,14 +783,16 @@ def resolve_coreceptor(
     chains = tuple(pair[0] for pair in resolved_pairs)
     chain_sources = tuple(pair[1] for pair in resolved_pairs)
     combined_source = max(chain_sources, key=lambda s: _MATCH_SOURCE_RANK.get(s, 0))
-    first = chains[0]
-    queried_sp = sp_label or first.species
+    # For mixed-fallback heterodimers (e.g., chain 0 fell back while chain 1 matched exact),
+    # prefer the most specific (lowest fallback-rank) chain for complex-level species metadata.
+    primary = min(resolved_pairs, key=lambda pair: _MATCH_SOURCE_RANK.get(pair[1], 0))[0]
+    queried_sp = sp_label or primary.species
     return CoreceptorComplex(
         query=raw,
-        name=f"{first.species_key}_{complex_label}",
-        species_key=first.species_key,
-        species=first.species,
-        species_category=first.species_category,
+        name=f"{primary.species_key}_{complex_label}",
+        species_key=primary.species_key,
+        species=primary.species,
+        species_category=primary.species_category,
         chains=chains,
         chain_names=tuple(c.receptor_alias or c.receptor for c in chains),
         sequences=tuple(c.ectodomain_sequence for c in chains),

@@ -940,6 +940,13 @@ def infer_structural_domains(record: AlleleRecord) -> tuple[StructuralDomain, ..
 _MUTATION_RE = re.compile(r"^([A-Y])(\d+)([A-Y])$", re.IGNORECASE)
 
 
+def _validate_single_aa(aa: str, *, role: str, spec: object) -> str:
+    cleaned = str(aa or "").strip().upper()
+    if len(cleaned) != 1 or not cleaned.isalpha() or cleaned > "Y":
+        raise ValueError(f"Invalid {role} amino acid {aa!r} in mutation {spec!r} (expected a single A-Y letter)")
+    return cleaned
+
+
 def _parse_mutation(mut: object) -> tuple[int, str, str]:
     """Parse a mutation spec into (mature_pos, original_aa, mutant_aa).
 
@@ -958,19 +965,22 @@ def _parse_mutation(mut: object) -> tuple[int, str, str]:
 
     # mhcgnomes Mutation object or similar duck-typed object
     if hasattr(mut, "pos") and hasattr(mut, "aa_mutant"):
-        return (
-            int(getattr(mut, "pos")),
-            str(getattr(mut, "aa_original", "") or "").upper(),
-            str(getattr(mut, "aa_mutant")).upper(),
-        )
+        raw_orig = str(getattr(mut, "aa_original", "") or "").strip().upper()
+        orig = _validate_single_aa(raw_orig, role="original", spec=mut) if raw_orig else ""
+        mutant = _validate_single_aa(str(getattr(mut, "aa_mutant")), role="mutant", spec=mut)
+        return (int(getattr(mut, "pos")), orig, mutant)
 
     if isinstance(mut, (tuple, list)):
         if len(mut) == 3:
-            pos, orig, mutant = mut
-            return (int(pos), str(orig).upper(), str(mutant).upper())
+            pos, orig_raw, mutant_raw = mut
+            raw_orig = str(orig_raw or "").strip().upper()
+            orig = _validate_single_aa(raw_orig, role="original", spec=mut) if raw_orig else ""
+            mutant = _validate_single_aa(str(mutant_raw), role="mutant", spec=mut)
+            return (int(pos), orig, mutant)
         if len(mut) == 2:
-            pos, mutant = mut
-            return (int(pos), "", str(mutant).upper())
+            pos, mutant_raw = mut
+            mutant = _validate_single_aa(str(mutant_raw), role="mutant", spec=mut)
+            return (int(pos), "", mutant)
         raise ValueError(f"Mutation tuple must have 2-3 elements, got {len(mut)}: {mut!r}")
 
     raise TypeError(f"Unsupported mutation type: {type(mut).__name__}")
@@ -995,9 +1005,9 @@ def _normalize_mutations(mutations: str | Sequence[object] | None) -> tuple[obje
 
 
 def _apply_requested_mutations(result: AlleleRecord, mutations: str | Sequence[object]) -> AlleleRecord:
-    """Apply mutations after a successful parse, including fragment and salvage results."""
+    """Apply mutations after parsing, raising ValueError if the parse failed."""
     normalized = _normalize_mutations(mutations)
-    if normalized and result.ok:
+    if normalized:
         return apply_mutations(result, normalized)
     return result
 
@@ -1113,8 +1123,15 @@ def apply_mutations(result: AlleleRecord, mutations: str | Sequence[object] | No
         t = mutated[g2_len + ig_len :]
 
     updated_sequence = result.sequence
-    if result.sequence and result.sequence[result.mature_start :] == mature:
-        updated_sequence = result.sequence[: result.mature_start] + mutated
+    if result.sequence:
+        if result.sequence[result.mature_start :] == mature:
+            updated_sequence = result.sequence[: result.mature_start] + mutated
+        elif mature and mature in result.sequence:
+            pos_in_seq = result.sequence.find(mature, max(0, result.mature_start))
+            if pos_in_seq < 0:
+                pos_in_seq = result.sequence.find(mature)
+            if pos_in_seq >= 0:
+                updated_sequence = result.sequence[:pos_in_seq] + mutated + result.sequence[pos_in_seq + len(mature) :]
 
     return replace(
         result,
@@ -1125,5 +1142,5 @@ def apply_mutations(result: AlleleRecord, mutations: str | Sequence[object] | No
         ig_domain=ig,
         tail=t,
         tail_len=len(t),
-        mutations=tuple(mutation_strs),
+        mutations=tuple((*result.mutations, *mutation_strs)),
     )

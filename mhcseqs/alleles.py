@@ -26,10 +26,17 @@ _MHC_CLASS_I_ALIASES = {
     "IA",  # mhcgnomes subclass "Ia" (class I alpha), NOT mouse I-A
     "IB",  # mhcgnomes subclass "Ib" (class I beta / non-classical)
     "IC",
+    "ID",
     "CLASSI",
     "CLASS-I",
+    "CLASSIA",
+    "CLASSIB",
+    "CLASSIC",
     "MHCI",
     "MHC-I",
+    "MHCIA",
+    "MHCIB",
+    "MHCIC",
 }
 _MHC_CLASS_II_ALIASES = {
     "II",
@@ -37,9 +44,14 @@ _MHC_CLASS_II_ALIASES = {
     "IIB",
     "CLASSII",
     "CLASS-II",
+    "CLASSIIA",
+    "CLASSIIB",
     "MHCII",
     "MHC-II",
+    "MHCIIA",
+    "MHCIIB",
 }
+_NON_CLASS_LOCUS_TOKENS = frozenset({"I-A", "I-E", "III", "CLASSIII", "CLASS-III", "MHCIII", "MHC-III"})
 
 MOLECULE_RESULT_TYPES = (
     mhcgnomes.Allele,
@@ -55,11 +67,17 @@ def normalize_mhc_class(value: Optional[str], default: Optional[str] = None) -> 
     """Normalize MHC class labels to canonical "I" / "II"."""
     if value is None:
         return default
-    normalized = str(value).strip().upper().replace("_", "").replace(" ", "")
-    normalized = normalized.replace("/", "").replace("*", "")
-    if normalized in _MHC_CLASS_I_ALIASES or (normalized.startswith("I") and not normalized.startswith("II")):
+    raw_upper = str(value).strip().upper()
+    if not raw_upper:
+        return default
+    if raw_upper in _NON_CLASS_LOCUS_TOKENS:
+        return default
+    normalized = raw_upper.replace("_", "").replace(" ", "").replace("/", "").replace("*", "")
+    if normalized in _NON_CLASS_LOCUS_TOKENS:
+        return default
+    if normalized in _MHC_CLASS_I_ALIASES:
         return "I"
-    if normalized in _MHC_CLASS_II_ALIASES or normalized.startswith("II"):
+    if normalized in _MHC_CLASS_II_ALIASES:
         return "II"
     return default
 
@@ -72,20 +90,21 @@ def normalize_mhc_class(value: Optional[str], default: Optional[str] = None) -> 
 def is_generated_short_prefix(candidate: str, parsed: Any) -> bool:
     """Return whether *candidate* uses a mechanically truncated mhcgnomes prefix.
 
-    Full scientific-name aliases (``HomoSapiens``, ``CyanistesCaeruleus``) and
-    source-attested MHC prefixes (``HLA``, ``Mamu``, ``Acsi``) return ``False``.
-    Mechanically truncated derived prefixes such as 4+4 shorthands
-    (``CyanCaer``, ``HomoSapi``) return ``True``.
+    Full scientific-name aliases (``HomoSapiens``, ``CyanistesCaeruleus``,
+    ``CanisLupusFamiliaris``) and source-attested MHC prefixes (``HLA``,
+    ``Mamu``, ``Acsi``) return ``False``. Mechanically truncated derived
+    prefixes such as 4+4 shorthands (``CyanCaer``, ``HomoSapi``) return ``True``.
     """
     species = getattr(parsed, "species", None)
     species_name = getattr(species, "name", None)
-    sep_positions = [pos for pos in (candidate.find("-"), candidate.find("*")) if pos > 0]
+    sep_positions = [pos for pos in (candidate.find("-"), candidate.find("*"), candidate.find(" ")) if pos > 0]
     if not species_name or not sep_positions:
         return False
 
     prefix = candidate[: min(sep_positions)]
     normalized_prefix = re.sub(r"[^A-Za-z0-9]+", "", prefix).casefold()
-    if normalized_prefix == full_species_name_alias(species_name).casefold():
+    full_species_compact = re.sub(r"[^A-Za-z0-9]+", "", species_name).casefold()
+    if normalized_prefix in (full_species_name_alias(species_name).casefold(), full_species_compact):
         return False
 
     return bool(mhcgnomes.species.prefix_is_derived_for(prefix, species_name))

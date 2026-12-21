@@ -1219,3 +1219,59 @@ def test_local_build_clears_stale_release_manifest(tmp_path, monkeypatch):
     cli_paths = validate_catalog(search_dir=cli_dir)
     assert cli_paths.sequences == (cli_dir / "mhc-full-seqs.csv").resolve()
     assert cli_paths.manifest is None
+
+
+def test_cli_lookup_catalog_parity_and_homodimer_fasta_headers(capsys, tmp_path):
+    """Issue #283: CLI lookup resolves H2-Ab*b and inline mutants via AlleleCatalog; homodimer FASTA headers are unique."""
+    _write_full_seqs_csv(
+        tmp_path / "mhc-full-seqs.csv",
+        [
+            {
+                "two_field_allele": "HLA-A*02:01",
+                "representative_allele": "HLA-A*02:01:01:01",
+                "gene": "A",
+                "mhc_class": "I",
+                "chain": "alpha",
+                "species": "Homo sapiens",
+                "species_category": "human",
+                "sequence": _A0201_SEQ,
+                "mature_start": "24",
+                "mature_sequence": _A0201_SEQ[24:],
+                "groove1": _A0201_SEQ[24:114],
+                "groove2": _A0201_SEQ[114:206],
+                "groove_seq": _A0201_SEQ[24:206],
+                "groove1_len": "90",
+                "groove2_len": "92",
+                "ig_domain": _A0201_SEQ[206:298],
+                "ig_domain_len": "92",
+                "tail": _A0201_SEQ[298:],
+                "tail_len": str(len(_A0201_SEQ[298:])),
+                "groove_status": "ok",
+            },
+            {
+                "two_field_allele": "H2-Ab1*b",
+                "representative_allele": "H2-Ab1*b",
+                "gene": "Ab1",
+                "mhc_class": "II",
+                "chain": "beta",
+                "species": "Mus musculus",
+                "species_category": "murine",
+                "sequence": "M" * 260,
+                "groove_status": "ok",
+            },
+        ],
+    )
+    main(["lookup", "H2-Ab*b", "--output-dir", str(tmp_path), "--format", "json"])
+    h2_payload = json.loads(capsys.readouterr().out)
+    assert len(h2_payload) == 1 and h2_payload[0]["two_field_allele"] == "H2-Ab1*b"
+
+    main(["lookup", "HLA-A*02:01 K66A mutant", "--output-dir", str(tmp_path), "--format", "json"])
+    mut_payload = json.loads(capsys.readouterr().out)
+    assert len(mut_payload) == 1 and mut_payload[0]["groove1"][65] == "A"
+
+    # Homodimer CD8aa FASTA emits distinct headers for chain 1 and chain 2
+    main(["coreceptor", "human_CD8aa", "--format", "fasta"])
+    cd8aa_fasta = capsys.readouterr().out
+    headers = [line.split()[0] for line in cd8aa_fasta.splitlines() if line.startswith(">")]
+    assert len(headers) == 2 and len(set(headers)) == 2
+    assert headers == [">human|CD8A_1|P01732", ">human|CD8A_2|P01732"]

@@ -432,3 +432,27 @@ def test_build_accessioned_allele_handles_gene_and_placeholder_fallbacks():
     assert isinstance(empty_gene, mhcgnomes.AccessionedAllele)
     assert canonical_allele_name(empty_gene) == "CricetulusGriseus-classI*uniprot:A0A061HWC8"
     assert empty_gene.is_class1
+
+
+def test_normalize_mhc_class_rejects_invalid_and_locus_tokens_and_trinomial_prefix():
+    """Issue #283: normalize_mhc_class rejects III/I-A/I-E/INVALID; trinomial full prefixes are not derived."""
+    from mhcseqs.alleles import is_generated_short_prefix
+
+    assert normalize_mhc_class("III") is None
+    assert normalize_mhc_class("III", default="other") == "other"
+    assert normalize_mhc_class("I-A") is None
+    assert normalize_mhc_class("I-E") is None
+    assert normalize_mhc_class("INVALID") is None
+    assert normalize_mhc_class("INVALID", default="unknown") == "unknown"
+    assert normalize_mhc_class("Ia") == "I"
+    assert normalize_mhc_class("IIb") == "II"
+
+    # Full trinomial CamelCase prefix (CanisLupusFamiliaris) is not a mechanically truncated short prefix
+    dog_parsed = mhcgnomes.parse("CanisLupusFamiliaris-DLA88*001:01", raise_on_error=False)
+    if dog_parsed is not None:
+        assert not is_generated_short_prefix("CanisLupusFamiliaris-DLA88*001:01", dog_parsed)
+
+    # Whitespace-separated mechanically derived short prefix is detected as derived
+    tit_parsed = mhcgnomes.parse("CyanistesCaeruleus-DAB1", raise_on_error=False)
+    if tit_parsed is not None:
+        assert is_generated_short_prefix("CyanCaer DAB1", tit_parsed)

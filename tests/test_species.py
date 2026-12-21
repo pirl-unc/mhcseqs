@@ -156,3 +156,21 @@ def test_build_imgt_profile_classify_clade_uses_mhcgnomes():
     assert classify_clade({"species": "Ornithorhynchus anatinus", "species_category": "other_mammal"}) == "monotreme"
     assert classify_clade({"species": "Pteropus alecto", "species_category": "other_mammal"}) == "bat"
     assert classify_clade({"species": "Bubulcus ibis (Cattle egret)", "species_category": "bird"}) == "bird"
+
+
+def test_species_latin_names_and_pattern_disambiguations():
+    """Issue #283: capitalized common names map to Latin; bat/shark/cetacean/ostrich/guinea-pig/mole-rat normalize cleanly."""
+    assert get_latin_name("Rhesus macaque") == "Macaca mulatta"
+    assert get_latin_name("House mouse") == "Mus musculus"
+    assert get_latin_name("Macaca fascicularis") == "Macaca fascicularis"
+
+    assert normalize_species("bat") == "bat"
+    assert normalize_species("shark") == "shark"
+    assert normalize_species("Carcharhinus plumbeus") == "shark"
+    assert normalize_species("Rostroraja eglanteria") == "shark"
+    assert normalize_species("Tursiops truncatus") == "cetacean"
+    assert normalize_mhc_species("Tursiops truncatus") == "other_mammal"
+
+    assert normalize_species("Struthio camelus") == "other_bird"
+    assert normalize_species("guinea pig") == "other_mammal"
+    assert normalize_species("naked mole-rat") == "other_mammal"

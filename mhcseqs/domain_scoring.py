@@ -1295,13 +1295,22 @@ def _class_i_fragment_result(
         best_groove = max(groove_pairs, key=lambda a: a.groove_score)
         jpos, jscore = find_junction(cleaned, best_groove.c1)
         if 5 <= jpos <= 120 and jscore >= 6.0:
-            alpha2_end = min(len(cleaned), best_groove.c2 + 20)
+            alpha2_end = min(len(cleaned), best_groove.c2 + CLASS_I_ALPHA2_END_AFTER_CYS2)
             half_1 = _slice_or_empty(cleaned, 0, jpos)
             half_2 = _slice_or_empty(cleaned, jpos, alpha2_end)
-            ig = cleaned[alpha2_end:]
-            flags = ["truncated_alpha1"]
-            if not ig:
-                flags.append("missing_support_anchor")
+            downstream_ig_j = [ig_pair for ig_pair in ig_pairs if ig_pair.c1 >= best_groove.c2 + 15]
+            if downstream_ig_j:
+                best_ig_j = min(downstream_ig_j, key=lambda a: a.c1)
+                ig_end_j = min(len(cleaned), best_ig_j.c2 + IG_DOMAIN_END_AFTER_CYS2)
+                ig = _slice_or_empty(cleaned, alpha2_end, ig_end_j)
+                tail = cleaned[ig_end_j:]
+                flags = ["truncated_alpha1"]
+            else:
+                ig = cleaned[alpha2_end:]
+                tail = ""
+                flags = ["truncated_alpha1"]
+                if not ig:
+                    flags.append("missing_support_anchor")
             return _refine_status(
                 _attach_parse_candidate(
                     AlleleRecord(
@@ -1319,6 +1328,8 @@ def _class_i_fragment_result(
                         groove2_len=len(half_2),
                         ig_domain=ig,
                         ig_domain_len=len(ig),
+                        tail=tail,
+                        tail_len=len(tail),
                         parse_score=best_groove.groove_score + jscore,
                         status="ok",
                         anchor_type="alpha2_cys",
@@ -1954,7 +1965,7 @@ def _score_primary_contradictions(
     score += delta
     evidence.extend(ev)
 
-    if grammar.mhc_class == "I" and scaffold.secondary_c_topology > 0.0:
+    if grammar.mhc_class == "I" and (scaffold.secondary_c_topology != 0.0 or scaffold.secondary_g_topology != 0.0):
         delta, ev = _scaled_contradiction_penalty(
             scaffold.secondary_c_topology,
             scaffold.secondary_g_topology,
@@ -1964,7 +1975,7 @@ def _score_primary_contradictions(
         )
         score += delta
         evidence.extend(ev)
-    elif grammar.chain == "beta" and scaffold.secondary_g_topology > 0.0:
+    elif grammar.chain == "beta" and (scaffold.secondary_g_topology != 0.0 or scaffold.secondary_c_topology != 0.0):
         delta, ev = _scaled_contradiction_penalty(
             scaffold.secondary_g_topology,
             scaffold.secondary_c_topology,

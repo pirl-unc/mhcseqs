@@ -40,6 +40,7 @@ from .datafiles import (
     RAW_CSV,
     VALIDATION_REPORT,
     build_query_candidates,
+    build_ranked_query_candidates,
     find_csv,
     resolve_data_dir,
     validate_csv_header,
@@ -1013,16 +1014,21 @@ class AlleleCatalog:
         token = (query or "").strip()
         if not token:
             return []
-        candidates = build_query_candidates(token)
-        if not candidates:
-            return []
-        matched: set[int] = set()
+        exact_candidates, fallback_candidates = build_ranked_query_candidates(token)
         key_index = self._key_index
-        for cand in candidates:
+        exact_matched: set[int] = set()
+        for cand in exact_candidates:
             hits = key_index.get(cand)
             if hits:
-                matched.update(hits)
-        return sorted(matched)
+                exact_matched.update(hits)
+        if exact_matched:
+            return sorted(exact_matched)
+        fallback_matched: set[int] = set()
+        for cand in fallback_candidates:
+            hits = key_index.get(cand)
+            if hits:
+                fallback_matched.update(hits)
+        return sorted(fallback_matched)
 
     def get(self, allele: str) -> CatalogEntry | None:
         """Return the first matching :class:`CatalogEntry` in O(1) time, or ``None``.

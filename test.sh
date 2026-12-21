@@ -16,7 +16,15 @@ set -eo pipefail
 PER_WORKER_GB="${PER_WORKER_GB:-1.5}"
 TEST_SH_MIN="${TEST_SH_MIN:-1}"
 TEST_SH_MAX="${TEST_SH_MAX:-0}"
-MHCSEQS_PYTHON="${MHCSEQS_PYTHON:-python}"
+if [[ -z "${MHCSEQS_PYTHON:-}" ]]; then
+    if [[ -x ".venv/bin/python" ]]; then
+        MHCSEQS_PYTHON=".venv/bin/python"
+    elif command -v python >/dev/null 2>&1; then
+        MHCSEQS_PYTHON="python"
+    else
+        MHCSEQS_PYTHON="python3"
+    fi
+fi
 
 log() { printf '[test.sh] %s\n' "$*" >&2; }
 

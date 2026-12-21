@@ -116,6 +116,10 @@ _SPECIES_PATTERNS: list[Tuple[Tuple[str, ...], str]] = [
         ),
         "other_nhp",
     ),
+    # Specific rodent/bird disambiguations BEFORE generic rat/pig/camel patterns
+    (("guinea pig", "cavia porcellus", "cavia "), "other_mammal"),
+    (("naked mole-rat", "naked mole rat", "heterocephalus"), "other_mammal"),
+    (("struthio", "ostrich"), "other_bird"),
     # Rodents
     (("mus musculus", "mouse", "c57bl", "balb/c"), "mouse"),
     (("rattus", "rat"), "rat"),
@@ -123,6 +127,7 @@ _SPECIES_PATTERNS: list[Tuple[Tuple[str, ...], str]] = [
     # Bats — BEFORE horse/dog to avoid "horseshoe bat" → horse, "dogfish" → dog
     (
         (
+            "bat",
             "chiroptera",
             "rhinolophus",
             "pteropus",
@@ -173,8 +178,10 @@ _SPECIES_PATTERNS: list[Tuple[Tuple[str, ...], str]] = [
     # Sharks and rays — BEFORE dog/fish to avoid "dogfish" → dog
     (
         (
+            "shark",
             "chondrichthyes",
             "squalus",
+            "carcharhinus",
             "carcharodon",
             "rhincodon",
             "triakis",
@@ -183,6 +190,7 @@ _SPECIES_PATTERNS: list[Tuple[Tuple[str, ...], str]] = [
             "scyliorhinus",
             "chiloscyllium",
             "leucoraja",
+            "rostroraja",
             "raja",
             "pristis",
             "callorhinchus",
@@ -262,7 +270,7 @@ _SPECIES_PATTERNS: list[Tuple[Tuple[str, ...], str]] = [
             "phocoena",
             "pontoporia",
         ),
-        "other_mammal",
+        "cetacean",
     ),
     (("mammal",), "other_mammal"),
     # Birds
@@ -706,15 +714,82 @@ def normalize_mhc_species(raw: Optional[str]) -> Optional[str]:
     return FINE_TO_MHC_SPECIES.get(fine)
 
 
+_COMMON_ENGLISH_ANIMAL_WORDS = frozenset(
+    {
+        "macaque",
+        "monkey",
+        "mouse",
+        "rat",
+        "pig",
+        "dog",
+        "cat",
+        "cow",
+        "cattle",
+        "horse",
+        "sheep",
+        "goat",
+        "chicken",
+        "duck",
+        "turkey",
+        "quail",
+        "bird",
+        "fish",
+        "shark",
+        "ray",
+        "bat",
+        "whale",
+        "dolphin",
+        "porpoise",
+        "seal",
+        "bear",
+        "fox",
+        "wolf",
+        "deer",
+        "frog",
+        "toad",
+        "newt",
+        "salamander",
+        "lizard",
+        "snake",
+        "turtle",
+        "crocodile",
+        "alligator",
+        "devil",
+        "opossum",
+        "wallaby",
+        "kangaroo",
+        "koala",
+        "wombat",
+        "platypus",
+        "echidna",
+        "rabbit",
+        "ferret",
+        "mink",
+        "baboon",
+        "chimp",
+        "chimpanzee",
+        "gorilla",
+        "orangutan",
+        "gibbon",
+        "marmoset",
+        "tamarin",
+        "ostrich",
+    }
+)
+
+
 def get_latin_name(raw: Optional[str]) -> str:
     """Return the canonical Latin name for a species, or the raw string if unknown."""
     # Preserve an explicit scientific name before applying broad category
     # matching. Otherwise, for example, Macaca fascicularis would collapse to
-    # the category default Macaca mulatta.
+    # the category default Macaca mulatta. Avoid treating capitalized English
+    # common names like "Rhesus macaque" or "House mouse" as Latin binomials.
     if raw:
         explicit = str(raw).split("(", 1)[0].strip()
         if re.match(r"^[A-Z][A-Za-z-]+\s+[a-z][A-Za-z.-]+(?:\s|$)", explicit):
-            return explicit
+            words = [w.strip(".,").lower() for w in explicit.split()]
+            if not any(w in _COMMON_ENGLISH_ANIMAL_WORDS for w in words):
+                return explicit
     fine = normalize_species(raw)
     if fine and fine in LATIN_NAMES:
         return LATIN_NAMES[fine]
