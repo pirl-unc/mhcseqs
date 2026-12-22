@@ -1,7 +1,7 @@
 # mhcseqs Technical Report
 
-**Package version:** `2.62.0`
-**Last updated:** `2026-12-21`
+**Package version:** `2.63.0`
+**Last updated:** `2026-12-22`
 **Repository:** [pirl-unc/mhcseqs](https://github.com/pirl-unc/mhcseqs)
 
 > This document is the living technical report for `mhcseqs`. It tracks the
@@ -142,8 +142,10 @@ representations:
    strictly nested structural tiers separated by `>= 12` columns across three
    scopes (`pan_class`, `class_i`, `class_ii`), with exact
    `pan_class == class_i ∪ class_ii` at every tier, accessed via
-   `list_pseudoseqs()`, `get_pseudoseq()`, `pseudoseq()`, `pseudoseqs()`, and
-   `mhcseqs pseudoseq`:
+   `list_pseudoseqs()`, `get_pseudoseq()`, `pseudoseq()`, `pseudoseqs()`,
+   `pseudoseqs_dataframe()` (single-pass DataFrame with full allele metadata,
+   semicolon-delimited `aliases` from `allele_aliases()`, all five tiers, and
+   applicable baselines), and `mhcseqs pseudoseq` (including `--table`):
    - `pocket`: **46** pan-class (`NetMHCpan-34` ∪ `NetMHCIIpan-34`), **34** Class I (`NetMHCpan-34`), **34** Class II (`NetMHCIIpan-34`).
    - `groove_core`: **72** pan-class / **69** Class I / **65** Class II (all-species strict superset of NetMHCpan, MHCflurry-37g/39, NetMHCIIpan, Class II P9/P1 floor/flank `β37/38/57–60/82/87`, conserved H-bond rim, and all 14 groove-facing vertebrate/hitlist indels `7A–7C`, `51A–51E`, `54A–54C`, `61B–61C`, `65A`).
    - `binding_groove`: **87** pan-class / **84** Class I / **77** Class II (complete all-species peptide-binding groove interior: full upward β-sheet floor + inner α-helix walls, A/F-caps, and all 14 groove-facing indels).

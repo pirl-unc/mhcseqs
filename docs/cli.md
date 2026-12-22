@@ -115,6 +115,10 @@ mhcseqs pseudoseq --info binding_groove
 mhcseqs pseudoseq "HLA-A*02:01" "HLA-DRA*01:01/DRB1*04:01" --name binding_groove
 mhcseqs pseudoseq "HLA-DRB1*04:01" --name class_ii:binding_groove --format json
 mhcseqs pseudoseq "HLA-A*02:01" --name mhcflurry_39
+
+# Export a full metadata + aliases + all-tiers (+ baselines) table in one pass
+mhcseqs pseudoseq "HLA-A*02:01" "Mamu-A*01" "HLA-DQ2.5" --table --format csv
+mhcseqs pseudoseq --table --species "Sarcophilus harrisii" --functional-only --format tsv -o devil-pseudoseqs.tsv
 ```
 
 ## Align the allele catalog

@@ -905,6 +905,288 @@ def pseudoseqs(
     )
 
 
+def resolve_pseudoseq_specs(
+    names: Sequence[str | Pseudoseq] | None = None,
+    *,
+    scope: str = "pan_class",
+    include_baselines: bool = True,
+) -> tuple[tuple[str, Pseudoseq], ...]:
+    """Resolve an ordered list of ``(column_name, Pseudoseq)`` specs for DataFrame export.
+
+    When *names* is ``None``, returns all 5 nested structural tiers for *scope*
+    (``pocket``, ``groove_core``, ``binding_groove``, ``groove_surface``,
+    ``groove``) followed by applicable published baselines when
+    *include_baselines* is True.
+    """
+    scope_norm = normalize_pseudoseq_scope(scope)
+    if names is None:
+        specs: list[Pseudoseq] = [get_pseudoseq(t, scope=scope_norm) for t in PSEUDOSEQ_TIERS]
+        if include_baselines:
+            if scope_norm in ("pan_class", "class_i"):
+                specs.append(get_pseudoseq("netmhcpan"))
+            if scope_norm in ("pan_class", "class_ii"):
+                specs.append(get_pseudoseq("netmhciipan"))
+            if scope_norm in ("pan_class", "class_i"):
+                specs.extend((get_pseudoseq("mhcflurry_37_groove"), get_pseudoseq("mhcflurry_39")))
+    else:
+        specs = []
+        for item in names:
+            if isinstance(item, Pseudoseq):
+                specs.append(item)
+                continue
+            token = str(item).strip()
+            if ":" in token:
+                specs.append(get_pseudoseq(token))
+            else:
+                try:
+                    specs.append(get_pseudoseq(token, scope=scope_norm))
+                except ValueError:
+                    # Allow baseline names (e.g. "mhcflurry_39") alongside scope="pan_class"
+                    specs.append(get_pseudoseq(token))
+
+    name_counts: dict[str, int] = {}
+    for spec in specs:
+        name_counts[spec.name] = name_counts.get(spec.name, 0) + 1
+
+    seen_cols: set[str] = set()
+    resolved: list[tuple[str, Pseudoseq]] = []
+    for spec in specs:
+        col = spec.name if name_counts[spec.name] == 1 else spec.id
+        if col in seen_cols:
+            continue
+        seen_cols.add(col)
+        resolved.append((col, spec))
+    return tuple(resolved)
+
+
+def _slice_spec_from_pan_groove(
+    spec: Pseudoseq,
+    pan_groove: str,
+    mhc_class: str,
+    *,
+    strict_scope: bool,
+    missing: str = "X",
+    deleted: str = "-",
+) -> str:
+    """Slice *spec* from a 201-aa pan-class groove string, returning ``""`` for opposite-class baselines."""
+    cls = str(mhc_class or "").strip().upper()
+    if (spec.scope == "class_i" and cls != "I") or (spec.scope == "class_ii" and cls != "II"):
+        if strict_scope:
+            spec.check_mhc_class(cls)
+        return ""
+    seq = spec.slice_groove(pan_groove, mhc_class=cls)
+    if missing != "X" or deleted != "-":
+        seq = "".join(missing if ch == "X" else (deleted if ch == "-" else ch) for ch in seq)
+    return seq
+
+
+def pseudoseqs_dataframe(
+    alleles: Iterable[str | tuple[str, str]] | None = None,
+    *,
+    names: Sequence[str | Pseudoseq] | None = None,
+    scope: str = "pan_class",
+    include_baselines: bool = True,
+    mhc_class: str | None = None,
+    species: str | None = None,
+    species_category: str | None = None,
+    source: str | None = None,
+    gene: str | None = None,
+    functional_only: bool = False,
+    complete_only: bool = False,
+    class_ii_pairs: Sequence[str | tuple[str, str]] = (),
+    allow_default_dra: bool = True,
+    missing: str = "X",
+    deleted: str = "-",
+    catalog: AlleleCatalog | None = None,
+    search_dir: str | Path | None = None,
+):
+    """Build a :class:`pandas.DataFrame` of pseudosequences with allele metadata and ``aliases``.
+
+    Aligns each unique groove domain once and slices every requested
+    pseudosequence column in a single pass—no repeated ``pseudoseq()`` calls
+    required.
+
+    Parameters
+    ----------
+    alleles : iterable of str or (str, str), optional
+        Specific allele names, Class II pairs (``"HLA-DQA1*05:01/DQB1*02:01"``
+        or ``("HLA-DQA1*05:01", "HLA-DQB1*02:01")``), or inline mutants
+        (``"HLA-B*08:01 E76C"``) to query. When ``None`` (default), exports the
+        full (optionally filtered) installed catalog.
+    names : sequence of str or Pseudoseq, optional
+        Specific pseudosequence columns to include (e.g.
+        ``["pocket", "binding_groove", "mhcflurry_39"]``). Defaults to all 5
+        nested structural tiers for *scope* plus applicable published baselines
+        when *include_baselines* is True.
+    scope : {"pan_class", "class_i", "class_ii"}, optional
+        Coordinate scope for default structural tiers (default ``"pan_class"``).
+    include_baselines : bool, optional
+        When *names* is ``None``, include applicable published baseline columns
+        (``netmhcpan``, ``netmhciipan``, ``mhcflurry_37_groove``,
+        ``mhcflurry_39``). Opposite-class cells in pan-class tables are ``""``.
+    mhc_class, species, species_category, source, gene : str, optional
+        Catalog filters used when ``alleles is None``.
+    functional_only, complete_only : bool, optional
+        Catalog quality filters used when ``alleles is None``.
+    class_ii_pairs : sequence of str or (str, str), optional
+        Additional explicit Class II heterodimers (e.g. DQ/DP pairs) appended
+        when ``alleles is None``.
+    allow_default_dra : bool, optional
+        Auto-pair monomorphic-alpha Class II beta chains (DRB->DRA, BLB->BLA)
+        when resolving explicit *alleles* (default True).
+    missing, deleted : str, optional
+        Placeholder characters for unaligned/missing (``"X"``) and structural
+        gap (``"-"``) positions.
+    catalog : AlleleCatalog, optional
+        Preloaded catalog instance.
+    search_dir : str or Path, optional
+        Directory searched first for ``mhc-full-seqs.csv`` when *catalog* is omitted.
+
+    Returns
+    -------
+    pandas.DataFrame
+        DataFrame containing ``query`` (when *alleles* is passed), ``allele``,
+        ``representative_allele``, ``gene``, ``mhc_class``, ``species``,
+        ``species_category``, ``species_prefix``, ``source``, ``source_id``,
+        ``is_functional``, ``groove_status``, ``aliases``, and one column per
+        requested pseudosequence.
+    """
+    import pandas as pd
+
+    scope_norm = normalize_pseudoseq_scope(scope)
+    col_specs = resolve_pseudoseq_specs(names, scope=scope_norm, include_baselines=include_baselines)
+    meta_cols = [
+        "allele",
+        "representative_allele",
+        "gene",
+        "mhc_class",
+        "species",
+        "species_category",
+        "species_prefix",
+        "source",
+        "source_id",
+        "is_functional",
+        "groove_status",
+        "aliases",
+    ]
+    spec_cols = [col for col, _ in col_specs]
+
+    cat = catalog
+    if cat is None:
+        from .catalog import load_catalog
+
+        cat = load_catalog(search_dir=search_dir)
+
+    if alleles is None:
+        effective_mhc_class = mhc_class
+        if scope_norm == "class_i":
+            if mhc_class is not None and mhc_class.strip().upper() != "I":
+                raise ValueError(f"scope='class_i' conflicts with mhc_class={mhc_class!r}.")
+            if class_ii_pairs:
+                raise ValueError("scope='class_i' cannot be combined with explicit class_ii_pairs.")
+            effective_mhc_class = "I"
+        elif scope_norm == "class_ii":
+            if mhc_class is not None and mhc_class.strip().upper() != "II":
+                raise ValueError(f"scope='class_ii' conflicts with mhc_class={mhc_class!r}.")
+            effective_mhc_class = "II"
+
+        rows: list[dict[str, Any]] = []
+        for base_row in cat.iter_aligned(
+            mode="groove",
+            scope="pan_class",
+            mhc_class=effective_mhc_class,
+            species=species,
+            species_category=species_category,
+            source=source,
+            gene=gene,
+            functional_only=functional_only,
+            complete_only=complete_only,
+            class_ii_pairs=class_ii_pairs,
+        ):
+            pan_groove = base_row["groove_aligned"]
+            cls = base_row["mhc_class"]
+            row: dict[str, Any] = {k: base_row[k] for k in meta_cols}
+            for col, spec in col_specs:
+                row[col] = _slice_spec_from_pan_groove(
+                    spec,
+                    pan_groove,
+                    cls,
+                    strict_scope=False,
+                    missing=missing,
+                    deleted=deleted,
+                )
+            rows.append(row)
+        return pd.DataFrame(rows, columns=[*meta_cols, *spec_cols])
+
+    if any(
+        val is not None and val is not False and val != ()
+        for val in (mhc_class, species, species_category, source, gene, functional_only, complete_only, class_ii_pairs)
+    ):
+        raise ValueError("Catalog filter parameters cannot be combined with an explicit alleles list.")
+
+    domain_cache: dict[tuple[str, str], str] = {}
+    seen_queries: set[str] = set()
+    rows = []
+    use_fast_slice = missing == "X" and deleted == "-"
+    # Fail loudly only if every requested spec targets one class and an opposite-class allele is supplied.
+    strict_single_scope = scope_norm in ("class_i", "class_ii")
+
+    for raw_item in alleles:
+        if isinstance(raw_item, tuple):
+            alpha_q, beta_q = raw_item
+            query_label = f"{alpha_q}/{beta_q}"
+            if query_label in seen_queries:
+                continue
+            seen_queries.add(query_label)
+            primary, beta_entry, cls, mono = cat.resolve_groove_entries(
+                alpha_q,
+                beta_q,
+                allow_default_dra=allow_default_dra,
+            )
+        else:
+            query_label = str(raw_item)
+            if query_label in seen_queries:
+                continue
+            seen_queries.add(query_label)
+            primary, beta_entry, cls, mono = cat.resolve_groove_entries(
+                query_label,
+                allow_default_dra=allow_default_dra,
+            )
+
+        if strict_single_scope:
+            if scope_norm == "class_i" and cls != "I":
+                raise ValueError(f"Allele {query_label!r} is MHC Class {cls}, incompatible with scope='class_i'.")
+            if scope_norm == "class_ii" and cls != "II":
+                raise ValueError(f"Allele {query_label!r} is MHC Class {cls}, incompatible with scope='class_ii'.")
+
+        g1 = primary.groove1
+        g2 = beta_entry.groove2 if beta_entry is not None else primary.groove2
+        meta = cat.build_entry_metadata(primary, beta_entry, monomorphic_alpha=mono)
+        row = {"query": query_label, **meta}
+
+        if use_fast_slice:
+            pan_groove = extract_pan_groove_from_domains(g1, g2, cls, domain_cache)
+            for col, spec in col_specs:
+                row[col] = _slice_spec_from_pan_groove(
+                    spec,
+                    pan_groove,
+                    cls,
+                    strict_scope=False,
+                    missing=missing,
+                    deleted=deleted,
+                )
+        else:
+            aln = align_groove_to_imgt(g1, g2, mhc_class=cls)
+            for col, spec in col_specs:
+                if (spec.scope == "class_i" and cls != "I") or (spec.scope == "class_ii" and cls != "II"):
+                    row[col] = ""
+                else:
+                    row[col] = spec.extract(aln, missing=missing, deleted=deleted)
+        rows.append(row)
+
+    return pd.DataFrame(rows, columns=["query", *meta_cols, *spec_cols])
+
+
 def extract_pan_groove_from_domains(
     groove1: str,
     groove2: str,

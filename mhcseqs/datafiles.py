@@ -241,12 +241,24 @@ ALLELE_LOOKUP_FIELDS = (
 def _cached_ranked_query_candidates(token: str) -> tuple[frozenset[str], frozenset[str]]:
     import mhcgnomes
 
-    from .alleles import canonical_allele_name, parse_allele_name
+    from .alleles import MOLECULE_RESULT_TYPES, canonical_allele_name, is_generated_short_prefix, parse_allele_name
     from .species import full_species_name_alias
 
     exact_candidates = {token.casefold()}
     fallback_candidates: set[str] = set()
     parsed = parse_allele_name(token)
+    aliased = mhcgnomes.parse(
+        token,
+        required_result_types=MOLECULE_RESULT_TYPES,
+        use_allele_aliases=True,
+        raise_on_error=False,
+    )
+    if aliased is not None and not is_generated_short_prefix(token, aliased) and aliased != parsed:
+        aliased_restricted = aliased.restrict_allele_fields(2)
+        for obj in (aliased, aliased_restricted):
+            for cand in (canonical_allele_name(obj).casefold(), str(obj.to_string()).casefold()):
+                if cand not in exact_candidates:
+                    fallback_candidates.add(cand)
     if parsed is not None:
         restricted = parsed.restrict_allele_fields(2)
         obj_variants = [parsed, restricted]

@@ -1427,22 +1427,32 @@ class AlleleCatalog:
             beta_entry = beta_entry.with_mutations(beta_muts)
         return alpha_entry, beta_entry
 
-    def _resolve_groove_domains(
+    def resolve_groove_entries(
         self,
         allele: str,
         beta: str | None = None,
         *,
         mutations: str | Sequence[object] = (),
         allow_default_dra: bool = True,
-    ) -> tuple[str, str, str]:
-        """Resolve *allele* (and optional *beta* / *mutations*) into ``(groove1, groove2, mhc_class)``."""
+    ) -> tuple[CatalogEntry, CatalogEntry | None, str, bool]:
+        """Resolve *allele* (and optional *beta* / *mutations*) into catalog entry objects.
+
+        Returns
+        -------
+        tuple of (CatalogEntry, CatalogEntry or None, str, bool)
+            ``(primary_entry, beta_entry, mhc_class, monomorphic_alpha)``. For
+            Class I alleles *beta_entry* is ``None``; for paired Class II
+            complexes *primary_entry* is the alpha chain and *beta_entry* is the
+            beta chain.
+        """
         explicit_muts: tuple[object, ...] = (mutations,) if isinstance(mutations, str) else tuple(mutations or ())
 
         if beta is not None:
             alpha_entry, beta_entry = self.resolve_pair(allele, beta, allow_default_dra=allow_default_dra)
             if explicit_muts:
                 beta_entry = beta_entry.with_mutations(explicit_muts)
-            return alpha_entry.groove1, beta_entry.groove2, "II"
+            mono = self._default_monomorphic_alpha_gene(beta_entry) is not None
+            return alpha_entry, beta_entry, "II", mono
 
         raw = str(allele or "").strip()
         if not raw:
@@ -1452,7 +1462,8 @@ class AlleleCatalog:
             alpha_entry, beta_entry = self.resolve_pair(raw, allow_default_dra=allow_default_dra)
             if explicit_muts:
                 beta_entry = beta_entry.with_mutations(explicit_muts)
-            return alpha_entry.groove1, beta_entry.groove2, "II"
+            mono = self._default_monomorphic_alpha_gene(beta_entry) is not None
+            return alpha_entry, beta_entry, "II", mono
 
         base_raw, single_muts = self._split_inline_mutations(raw)
         entry = self.get(base_raw)
@@ -1465,17 +1476,110 @@ class AlleleCatalog:
             entry = entry.with_mutations(combined_muts)
 
         if entry.mhc_class == "I":
-            return entry.groove1, entry.groove2, "I"
+            return entry, None, "I", False
         if entry.mhc_class == "II" and allow_default_dra:
             cognate = self._find_cognate_class_ii_partner(entry)
             if cognate is not None:
                 a_e, b_e = (entry, cognate) if entry.chain == "alpha" else (cognate, entry)
-                return a_e.groove1, b_e.groove2, "II"
+                mono = self._default_monomorphic_alpha_gene(b_e) is not None
+                return a_e, b_e, "II", mono
             if entry.chain == "beta" and self._default_monomorphic_alpha_gene(entry) is not None:
                 default_alpha = self._find_default_monomorphic_alpha(entry)
                 if default_alpha is not None:
-                    return default_alpha.groove1, entry.groove2, "II"
-        return entry.groove1, entry.groove2, (entry.mhc_class or "II")
+                    return default_alpha, entry, "II", True
+        return entry, None, (entry.mhc_class or "II"), False
+
+    def _resolve_groove_domains(
+        self,
+        allele: str,
+        beta: str | None = None,
+        *,
+        mutations: str | Sequence[object] = (),
+        allow_default_dra: bool = True,
+    ) -> tuple[str, str, str]:
+        """Resolve *allele* (and optional *beta* / *mutations*) into ``(groove1, groove2, mhc_class)``."""
+        primary, beta_entry, cls, _ = self.resolve_groove_entries(
+            allele,
+            beta,
+            mutations=mutations,
+            allow_default_dra=allow_default_dra,
+        )
+        if beta_entry is not None:
+            return primary.groove1, beta_entry.groove2, cls
+        return primary.groove1, primary.groove2, cls
+
+    @staticmethod
+    def build_entry_metadata(
+        entry: CatalogEntry,
+        beta_entry: CatalogEntry | None = None,
+        *,
+        monomorphic_alpha: bool = False,
+    ) -> dict[str, Any]:
+        """Build uniform allele metadata (including ``aliases``) for a single chain or Class II pair."""
+        from .alleles import allele_aliases
+
+        if beta_entry is None:
+            cls = entry.mhc_class.strip().upper()
+            aliases = allele_aliases(
+                entry.allele,
+                species=entry.species,
+                species_prefix=entry.species_prefix,
+                representative_allele=entry.representative_allele,
+                source_id=entry.source_id,
+                allele_raw=entry.allele_raw,
+                allele_normalized=entry.allele_normalized,
+            )
+            return {
+                "allele": entry.allele,
+                "representative_allele": entry.representative_allele,
+                "gene": entry.gene,
+                "mhc_class": cls,
+                "species": entry.species,
+                "species_category": entry.species_category,
+                "species_prefix": entry.species_prefix,
+                "source": entry.source,
+                "source_id": entry.source_id,
+                "is_functional": entry.is_functional,
+                "groove_status": entry.groove_status,
+                "aliases": ";".join(aliases),
+            }
+
+        sp = beta_entry.species or entry.species
+        sp_cat = beta_entry.species_category or entry.species_category
+        sp_pref = beta_entry.species_prefix or entry.species_prefix
+        rep_a = entry.representative_allele or entry.allele
+        rep_b = beta_entry.representative_allele or beta_entry.allele
+        gene = f"{entry.gene}/{beta_entry.gene}" if entry.gene and beta_entry.gene else (entry.gene or beta_entry.gene)
+        src = entry.source if entry.source == beta_entry.source else f"{entry.source}/{beta_entry.source}".strip("/")
+        src_id = (
+            f"{entry.source_id}/{beta_entry.source_id}" if entry.source_id and beta_entry.source_id else (entry.source_id or beta_entry.source_id)
+        )
+        status = "ok" if entry.groove_status == "ok" and beta_entry.groove_status == "ok" else f"{entry.groove_status}/{beta_entry.groove_status}"
+        aliases = allele_aliases(
+            entry.allele,
+            species=sp,
+            species_prefix=sp_pref,
+            representative_allele=entry.representative_allele,
+            source_id=entry.source_id,
+            beta_allele=beta_entry.allele,
+            beta_representative_allele=beta_entry.representative_allele,
+            beta_source_id=beta_entry.source_id,
+            monomorphic_alpha=monomorphic_alpha,
+        )
+        return {
+            "allele": f"{entry.allele}/{beta_entry.allele}",
+            "representative_allele": f"{rep_a}/{rep_b}" if rep_a and rep_b else "",
+            "gene": gene,
+            "mhc_class": "II",
+            "species": sp,
+            "species_category": sp_cat,
+            "species_prefix": sp_pref,
+            "source": src,
+            "source_id": src_id,
+            "is_functional": bool(entry.is_functional and beta_entry.is_functional),
+            "groove_status": status,
+            "aliases": ";".join(aliases),
+        }
 
     def align_pan_class(
         self,
@@ -1578,6 +1682,54 @@ class AlleleCatalog:
                 out[query] = spec.extract(g1, g2, mhc_class=cls, missing=missing, deleted=deleted)
         return out
 
+    def pseudoseqs_dataframe(
+        self,
+        alleles: Sequence[str | tuple[str, str]] | Any = None,
+        *,
+        names: Sequence[Any] | None = None,
+        scope: str = "pan_class",
+        include_baselines: bool = True,
+        mhc_class: str | None = None,
+        species: str | None = None,
+        species_category: str | None = None,
+        source: str | None = None,
+        gene: str | None = None,
+        functional_only: bool = False,
+        complete_only: bool = False,
+        class_ii_pairs: Sequence[str | tuple[str, str]] = (),
+        allow_default_dra: bool = True,
+        missing: str = "X",
+        deleted: str = "-",
+    ):
+        """Return a :class:`pandas.DataFrame` of pseudosequences with full allele metadata and ``aliases``.
+
+        Aligns each unique groove domain once and slices all requested
+        pseudosequence tiers and baselines in a single pass. Pass *alleles* to
+        query a specific list of allele names, Class II pairs, or inline
+        mutants, or leave ``alleles=None`` to export the entire (optionally
+        filtered) catalog.
+        """
+        from .pseudosequences import pseudoseqs_dataframe as _build_pseudoseqs_dataframe
+
+        return _build_pseudoseqs_dataframe(
+            alleles,
+            names=names,
+            scope=scope,
+            include_baselines=include_baselines,
+            mhc_class=mhc_class,
+            species=species,
+            species_category=species_category,
+            source=source,
+            gene=gene,
+            functional_only=functional_only,
+            complete_only=complete_only,
+            class_ii_pairs=class_ii_pairs,
+            allow_default_dra=allow_default_dra,
+            missing=missing,
+            deleted=deleted,
+            catalog=self,
+        )
+
     def _get_stalk_consensus_index(
         self,
     ) -> tuple[dict[tuple[str, str, str, str], str], dict[tuple[str, str, str], str]]:
@@ -1674,9 +1826,9 @@ class AlleleCatalog:
         b2m_species: str | None = None,
         allow_b2m_genus_fallback: bool = True,
     ) -> EctodomainAlignment:
-        """Resolve and align all four MHC ectodomain domains onto the 393-slot pan-class IMGT frame.
+        """Resolve and align all four MHC ectodomain domains onto the 401-slot pan-class IMGT frame.
 
-        Combines the 193-slot peptide-presenting pan-class IMGT G-DOMAIN groove alignment
+        Combines the 201-slot peptide-presenting pan-class IMGT G-DOMAIN groove alignment
         (``HALF1`` + ``HALF2``) with the 200-slot pan-class IMGT C-DOMAIN stalk
         alignment (``B2M_ALPHA2`` aligning B2M <-> MHC-II alpha2, and
         ``ALPHA3_BETA2`` aligning MHC-I alpha3 <-> MHC-II beta2).
@@ -1709,7 +1861,7 @@ class AlleleCatalog:
         b2m_species: str | None = None,
         allow_b2m_genus_fallback: bool = True,
     ) -> dict[str, Any]:
-        """Return predictor-ready 393-slot pan-class IMGT ectodomain features."""
+        """Return predictor-ready 401-slot pan-class IMGT ectodomain features."""
         return self.align_ectodomain(
             allele,
             beta,
@@ -1747,7 +1899,7 @@ class AlleleCatalog:
         mode : {"chain", "groove", "ectodomain"}, optional
             - ``"chain"`` (default): aligns each matching :class:`CatalogEntry`
               individually onto the unified pan-class slots
-              (``groove1_aligned`` [101], ``groove2_aligned`` [96],
+              (``groove1_aligned`` [103], ``groove2_aligned`` [98],
               ``b2m_alpha2_aligned`` [100], ``alpha3_beta2_aligned`` [100]).
               Pass ``include_b2m=True`` to append curated vertebrate B2M chains
               on the same ``b2m_alpha2_aligned`` frame alongside Class II α2.
@@ -1887,18 +2039,21 @@ class AlleleCatalog:
                         c_dom = "C-BETA2"
                         a3_b2_aln = _align_c(entry.ig_domain, "C-BETA2")
 
+                meta = self.build_entry_metadata(entry)
                 yield {
-                    "allele": entry.allele,
-                    "representative_allele": entry.representative_allele,
-                    "gene": entry.gene,
-                    "mhc_class": cls,
+                    "allele": meta["allele"],
+                    "representative_allele": meta["representative_allele"],
+                    "gene": meta["gene"],
+                    "mhc_class": meta["mhc_class"],
                     "chain": ch,
-                    "species": entry.species,
-                    "species_category": entry.species_category,
-                    "source": entry.source,
-                    "source_id": entry.source_id,
-                    "is_functional": entry.is_functional,
-                    "groove_status": entry.groove_status,
+                    "species": meta["species"],
+                    "species_category": meta["species_category"],
+                    "species_prefix": meta["species_prefix"],
+                    "source": meta["source"],
+                    "source_id": meta["source_id"],
+                    "is_functional": meta["is_functional"],
+                    "groove_status": meta["groove_status"],
+                    "aliases": meta["aliases"],
                     "c_domain": c_dom,
                     "groove1_aligned": g1_aln,
                     "groove2_aligned": g2_aln,
@@ -1941,10 +2096,12 @@ class AlleleCatalog:
                             "chain": "b2m",
                             "species": b2m_rec.species,
                             "species_category": b2m_cat,
+                            "species_prefix": "",
                             "source": "uniprot",
                             "source_id": b2m_rec.uniprot_accession,
                             "is_functional": True,
                             "groove_status": "b2m",
+                            "aliases": b2m_rec.uniprot_accession,
                             "c_domain": "B2M",
                             "groove1_aligned": "",
                             "groove2_aligned": "",
@@ -1965,42 +2122,30 @@ class AlleleCatalog:
                 g2_aln = _align_g(entry.groove2, "G-ALPHA2")
                 pan_groove = (g1_aln or missing_g1) + (g2_aln or missing_g2)
                 return {
-                    "allele": entry.allele,
-                    "mhc_class": "I",
-                    "species": entry.species,
-                    "species_category": entry.species_category,
-                    "groove_status": entry.groove_status,
+                    **self.build_entry_metadata(entry),
                     "groove1_aligned": g1_aln,
                     "groove2_aligned": g2_aln,
-                    "groove_aligned": groove_spec.slice_groove(pan_groove, mhc_class="I"),
                     "pocket_aligned": pocket_spec.slice_groove(pan_groove, mhc_class="I"),
                     "groove_core_aligned": groove_core_spec.slice_groove(pan_groove, mhc_class="I"),
                     "binding_groove_aligned": binding_groove_spec.slice_groove(pan_groove, mhc_class="I"),
                     "groove_surface_aligned": groove_surface_spec.slice_groove(pan_groove, mhc_class="I"),
+                    "groove_aligned": groove_spec.slice_groove(pan_groove, mhc_class="I"),
                 }
 
             def _groove_row_c2(alpha_entry: CatalogEntry, beta_entry: CatalogEntry) -> dict[str, Any]:
                 g1_aln = _align_g(alpha_entry.groove1, "G-ALPHA")
                 g2_aln = _align_g(beta_entry.groove2, "G-BETA")
                 pan_groove = (g1_aln or missing_g1) + (g2_aln or missing_g2)
-                status = (
-                    "ok"
-                    if alpha_entry.groove_status == "ok" and beta_entry.groove_status == "ok"
-                    else f"{alpha_entry.groove_status}/{beta_entry.groove_status}"
-                )
+                mono = self._default_monomorphic_alpha_gene(beta_entry) is not None
                 return {
-                    "allele": f"{alpha_entry.allele}/{beta_entry.allele}",
-                    "mhc_class": "II",
-                    "species": beta_entry.species or alpha_entry.species,
-                    "species_category": beta_entry.species_category or alpha_entry.species_category,
-                    "groove_status": status,
+                    **self.build_entry_metadata(alpha_entry, beta_entry, monomorphic_alpha=mono),
                     "groove1_aligned": g1_aln,
                     "groove2_aligned": g2_aln,
-                    "groove_aligned": groove_spec.slice_groove(pan_groove, mhc_class="II"),
                     "pocket_aligned": pocket_spec.slice_groove(pan_groove, mhc_class="II"),
                     "groove_core_aligned": groove_core_spec.slice_groove(pan_groove, mhc_class="II"),
                     "binding_groove_aligned": binding_groove_spec.slice_groove(pan_groove, mhc_class="II"),
                     "groove_surface_aligned": groove_surface_spec.slice_groove(pan_groove, mhc_class="II"),
+                    "groove_aligned": groove_spec.slice_groove(pan_groove, mhc_class="II"),
                 }
 
             seen_grooves: set[str] = set()
@@ -2048,7 +2193,13 @@ class AlleleCatalog:
                 yield _groove_row_c2(a_entry, b_entry)
             return
 
-        def _ectodomain_row(rec: EctodomainRecord) -> dict[str, Any]:
+        def _ectodomain_row(
+            rec: EctodomainRecord,
+            primary_entry: CatalogEntry | None = None,
+            beta_entry: CatalogEntry | None = None,
+            *,
+            monomorphic_alpha: bool = False,
+        ) -> dict[str, Any]:
             if rec.mhc_class == "I":
                 g1_aln = _align_g(rec.groove1, "G-ALPHA1")
                 g2_aln = _align_g(rec.groove2, "G-ALPHA2")
@@ -2062,11 +2213,37 @@ class AlleleCatalog:
 
             groove_aln = (g1_aln or missing_g1) + (g2_aln or missing_g2)
             stalk_aln = (b2m_a2_aln or missing_c) + (a3_b2_aln or missing_c)
+            if primary_entry is not None:
+                meta = self.build_entry_metadata(primary_entry, beta_entry, monomorphic_alpha=monomorphic_alpha)
+                meta_out = {
+                    "allele": rec.allele,
+                    "representative_allele": meta["representative_allele"],
+                    "gene": meta["gene"],
+                    "mhc_class": rec.mhc_class,
+                    "species": rec.species,
+                    "species_category": rec.species_category,
+                    "species_prefix": meta["species_prefix"],
+                    "source": meta["source"],
+                    "source_id": meta["source_id"],
+                    "is_functional": meta["is_functional"],
+                    "aliases": meta["aliases"],
+                }
+            else:
+                meta_out = {
+                    "allele": rec.allele,
+                    "representative_allele": "",
+                    "gene": "",
+                    "mhc_class": rec.mhc_class,
+                    "species": rec.species,
+                    "species_category": rec.species_category,
+                    "species_prefix": "",
+                    "source": "",
+                    "source_id": "",
+                    "is_functional": True,
+                    "aliases": "",
+                }
             return {
-                "allele": rec.allele,
-                "mhc_class": rec.mhc_class,
-                "species": rec.species,
-                "species_category": rec.species_category,
+                **meta_out,
                 "stalk_source": rec.stalk_source,
                 "stalk1_source": rec.stalk1_source,
                 "stalk2_source": rec.stalk2_source,
@@ -2075,11 +2252,11 @@ class AlleleCatalog:
                 "groove2_aligned": g2_aln,
                 "b2m_alpha2_aligned": b2m_a2_aln,
                 "alpha3_beta2_aligned": a3_b2_aln,
-                "groove_aligned": groove_aln,
                 "pocket_aligned": pocket_spec.slice_groove(groove_aln),
                 "groove_core_aligned": groove_core_spec.slice_groove(groove_aln),
                 "binding_groove_aligned": binding_groove_spec.slice_groove(groove_aln),
                 "groove_surface_aligned": groove_surface_spec.slice_groove(groove_aln),
+                "groove_aligned": groove_aln,
                 "stalk_aligned": stalk_aln,
                 "ectodomain_aligned": groove_aln + stalk_aln,
             }
@@ -2091,19 +2268,25 @@ class AlleleCatalog:
             gene_up = entry.gene.strip().upper()
             if ch == "b2m" or gene_up in ("B2M", "BETA-2-MICROGLOBULIN"):
                 continue
+            primary_e: CatalogEntry = entry
+            beta_e: CatalogEntry | None = None
+            mono_a = False
             if cls == "I" and (entry.groove1 or entry.groove2):
                 query = entry.allele
-            elif (
-                cls == "II"
-                and ch in ("alpha", "beta")
-                and (entry.groove1 if ch == "alpha" else entry.groove2)
-                and self._find_cognate_class_ii_partner(entry) is not None
-            ):
-                query = entry.allele
-            elif cls == "II" and ch == "beta" and entry.groove2 and self._default_monomorphic_alpha_gene(entry) is not None:
-                if self._find_default_monomorphic_alpha(entry) is None:
+            elif cls == "II" and ch in ("alpha", "beta") and (entry.groove1 if ch == "alpha" else entry.groove2):
+                cognate = self._find_cognate_class_ii_partner(entry)
+                if cognate is not None:
+                    primary_e, beta_e = (entry, cognate) if ch == "alpha" else (cognate, entry)
+                    mono_a = self._default_monomorphic_alpha_gene(beta_e) is not None
+                    query = entry.allele
+                elif ch == "beta" and self._default_monomorphic_alpha_gene(entry) is not None:
+                    default_alpha = self._find_default_monomorphic_alpha(entry)
+                    if default_alpha is None:
+                        continue
+                    primary_e, beta_e, mono_a = default_alpha, entry, True
+                    query = entry.allele
+                else:
                     continue
-                query = entry.allele
             else:
                 continue
 
@@ -2117,10 +2300,11 @@ class AlleleCatalog:
             if rec.allele in seen_alleles:
                 continue
             seen_alleles.add(rec.allele)
-            yield _ectodomain_row(rec)
+            yield _ectodomain_row(rec, primary_e, beta_e, monomorphic_alpha=mono_a)
 
         for pair_spec in class_ii_pairs:
             if isinstance(pair_spec, str):
+                a_e, b_e = self.resolve_pair(pair_spec)
                 rec = self.resolve_ectodomain(
                     pair_spec,
                     stalk_fallback=stalk_fallback,
@@ -2128,6 +2312,7 @@ class AlleleCatalog:
                 )
             else:
                 alpha_name, beta_name = pair_spec
+                a_e, b_e = self.resolve_pair(alpha_name, beta_name)
                 rec = self.resolve_ectodomain(
                     alpha_name,
                     beta_name,
@@ -2137,7 +2322,8 @@ class AlleleCatalog:
             if rec.allele in seen_alleles:
                 continue
             seen_alleles.add(rec.allele)
-            yield _ectodomain_row(rec)
+            mono_a = self._default_monomorphic_alpha_gene(b_e) is not None
+            yield _ectodomain_row(rec, a_e, b_e, monomorphic_alpha=mono_a)
 
     def align_all(
         self,

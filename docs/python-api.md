@@ -59,12 +59,16 @@ dr_alpha, dr_beta = catalog.resolve_pair("HLA-DRB1*01:01")  # pairs with HLA-DRA
 bl_alpha, bl_beta = catalog.resolve_pair("Gaga-BLB1*02:01")  # pairs with Gaga-BLA
 mut_a, mut_b = catalog.resolve_pair("HLA-DRA*01:01/DRB1*01:01 C30S mutant")
 
-# Dirt-simple pseudosequence lookup (single allele, Class II pair, or deduplicated batch)
+# Dirt-simple pseudosequence lookup (single allele, Class II pair, deduplicated batch, or full DataFrame)
 mhcseqs.list_pseudoseqs(scope="pan_class")                  # pocket (46), groove_core (72), binding_groove (87), groove_surface (100), groove (201)
 catalog.pseudoseq("HLA-A*02:01", "binding_groove")          # 87-aa pan-class binding groove
 catalog.pseudoseq("HLA-DRB1*04:01", "class_ii:binding_groove")  # 77-aa Class II binding groove
 catalog.pseudoseq("HLA-A*02:01", "mhcflurry_39")            # 39-aa MHCflurry Class I baseline
 catalog.pseudoseqs(["HLA-A*02:01", "HLA-DRA*01:01/DRB1*04:01"], "groove_core")  # 72 aa each
+
+# One-call DataFrame: aligns each unique groove once and emits metadata, aliases, all 5 tiers, and baselines
+df_ps = catalog.pseudoseqs_dataframe(["HLA-A*02:01", "Mamu-A*01", "HLA-DQ2.5", "HLA-B*08:01 E76C"])
+df_catalog_ps = mhcseqs.pseudoseqs_dataframe(functional_only=True)  # full catalog, or filter by species/gene/mhc_class
 
 # As a DataFrame or list of dicts
 df = mhcseqs.load_sequences_dataframe()
@@ -244,6 +248,7 @@ Unified pseudosequence registry and one-call extractor (re-exported at top level
 - `get_pseudoseq(name, *, scope=None)` — resolve any `Pseudoseq` by tier name (`"binding_groove"`), scoped ID (`"class_ii:binding_groove"`), or baseline name (`"mhcflurry_39"`)
 - `pseudoseq(allele_or_source, name="binding_groove", *, scope=None, beta=None, mutations=(), ...)` — extract an aligned pseudosequence for one allele, Class II pair, `AlleleRecord`, `CatalogEntry`, or `GrooveAlignment`
 - `pseudoseqs(alleles, name="binding_groove", *, scope=None, ...)` — deduplicated batch extraction returning `{allele: seq}`
+- `pseudoseqs_dataframe(alleles=None, *, names=None, scope="pan_class", include_baselines=True, ...)` — align each unique groove once and return a `pandas.DataFrame` with full allele metadata (`allele`, `representative_allele`, `gene`, `mhc_class`, `species`, `species_category`, `species_prefix`, `source`, `source_id`, `is_functional`, `groove_status`, semicolon-delimited `aliases`), all 5 nested structural tiers, and applicable baselines (for either an explicit allele list or the full/filtered catalog)
 - `Pseudoseq` / `PseudoseqPosition` — immutable metadata objects exposing `len(ps)`, `ps.slots`, `ps.pan_indices`, `ps.positions`, `ps.slice_groove(...)`, and `ps.extract(...)`
 - `align_domain_to_imgt(seq, domain="G-ALPHA1")` — align a single groove half (`G-ALPHA1`, `G-ALPHA2`, `G-ALPHA`, or `G-BETA`) to IMGT coordinates (`DomainAlignment`)
 - `map_groove_positions(groove1, groove2, *, mhc_class="I")` / `map_class_ii_groove_positions(alpha_groove, beta_groove)` — align groove strings onto canonical IMGT coordinates
@@ -290,10 +295,11 @@ Curated 450-entry, 155-species vertebrate MHC-docking coreceptor and innate-rece
 
 ### `mhcseqs.alleles`
 
-Allele name parsing via mhcgnomes.
+Allele name parsing and alias resolution via mhcgnomes.
 
 - `parse_allele_name(name)` — parse with mhcgnomes
 - `normalize_allele_name(name)` — canonical two-field form
+- `allele_aliases(allele, *, species="", species_prefix="", ...)` — attested historic, four-field, accession, and Class II heterodimer aliases (e.g. `Mamu-A*01`, `HLA-DQ2.5`, `H2-IAb`, `Saha-I*27:01`)
 - `infer_gene(allele)` — extract gene (e.g. `"A"`, `"DRB1"`)
 - `infer_mhc_class(allele)` — `"I"` or `"II"`
 

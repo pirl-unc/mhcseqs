@@ -104,7 +104,7 @@ eval "$(register-python-argcomplete mhcseqs)"
 Full documentation: [pirl-unc.github.io/mhcseqs](https://pirl-unc.github.io/mhcseqs/).
 
 - [Command line](https://pirl-unc.github.io/mhcseqs/cli/): `build`, `lookup`, `ectodomain`, `pseudoseq`, `align`, `b2m`, `coreceptor`, and the `data` subcommands
-- [Python API](https://pirl-unc.github.io/mhcseqs/python-api/): `AlleleRecord`, `AlleleCatalog`, `pseudoseq`/`pseudoseqs`, 4-domain `EctodomainRecord`, `B2MRecord`, `CoreceptorComplex`, pan-class IMGT helpers, and module reference
+- [Python API](https://pirl-unc.github.io/mhcseqs/python-api/): `AlleleRecord`, `AlleleCatalog`, `pseudoseq`/`pseudoseqs`/`pseudoseqs_dataframe`, `allele_aliases`, 4-domain `EctodomainRecord`, `B2MRecord`, `CoreceptorComplex`, pan-class IMGT helpers, and module reference
 - [Structural decomposition](https://pirl-unc.github.io/mhcseqs/parsing/): the domain grammar, how the alignment-free parser scores a decomposition, groove status codes, literature basis
 - [Pan-class IMGT alignment](https://pirl-unc.github.io/mhcseqs/pan-class-alignment/): unified `pseudoseq` registry across five nested structural tiers (`46/72/87/100/201` pan-class, `34/69/84/97/196` Class I, `34/65/77/90/185` Class II), NetMHCpan/NetMHCIIpan/MHCflurry baselines, per-column metadata, and 401-slot ectodomain alignment
 - [Datasets and columns](https://pirl-unc.github.io/mhcseqs/data/): catalog columns, curated B2M and coreceptor tables, and the versioned `mhc-proteins` record layer

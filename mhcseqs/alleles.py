@@ -465,3 +465,254 @@ def allele_suffix_flags(allele: Any) -> dict[str, bool]:
         "is_questionable": bool(getattr(parsed, "annotation_questionable", False)),
         "is_pseudogene": is_pseudogene,
     }
+
+
+# ---------------------------------------------------------------------------
+# Allele alias lookup (mhcgnomes reverse alias/heterodimer tables + provenance)
+# ---------------------------------------------------------------------------
+
+_NUMERIC_FIELDS_RE = re.compile(r"^([0-9]+:[0-9]+)(?::[0-9]+)*([NLSQCA]?)$")
+_COLONLESS_LONG_DIGITS_RE = re.compile(r"\*[0-9]{5,}[A-Za-z]?$")
+_MOUSE_COMPACT_CLASS_I_GENES = frozenset({"K", "D", "L", "Q", "M", "T"})
+
+
+def _two_field_target_key(prefix: str, target_body: str) -> str:
+    """Reduce a multi-field numeric target to its two-field key while preserving expression suffixes."""
+    if "*" not in target_body:
+        return ""
+    gene_part, rest = target_body.split("*", 1)
+    m = _NUMERIC_FIELDS_RE.match(rest)
+    if not m:
+        return ""
+    two_field, suffix = m.group(1), m.group(2)
+    reduced = f"{gene_part}*{two_field}{suffix}"
+    return f"{prefix}-{reduced}" if prefix and "-" not in reduced else reduced
+
+
+@lru_cache(maxsize=2048)
+def species_alias_tables(
+    species_key: str,
+) -> tuple[dict[str, tuple[str, ...]], dict[tuple[str, str], tuple[str, ...]]]:
+    """Build cached reverse ``(allele_aliases, heterodimer_aliases)`` tables for *species_key*.
+
+    Uses ``mhcgnomes.Species`` authoritative ``allele_aliases`` and
+    ``heterodimers`` maps so bulk DataFrame exports can resolve historic and
+    shorthand aliases in O(1) per allele without re-parsing every row.
+    """
+    key = str(species_key or "").strip()
+    if not key:
+        return {}, {}
+    sp = mhcgnomes.Species.get(key)
+    if sp is None:
+        return {}, {}
+
+    pref = canonical_species_prefix(sp) or (str(sp.mhc_prefix) if getattr(sp, "mhc_prefix", None) else "")
+    rev_alleles_mut: dict[str, list[str]] = {}
+    rev_alleles_seen: dict[str, set[str]] = {}
+
+    def _add_allele_alias(target_key: str, alias_val: str) -> None:
+        tk = target_key.casefold()
+        ak = alias_val.casefold()
+        if not tk or not ak or tk == ak:
+            return
+        seen = rev_alleles_seen.setdefault(tk, set())
+        if ak in seen:
+            return
+        seen.add(ak)
+        rev_alleles_mut.setdefault(tk, []).append(alias_val)
+
+    for raw_alias, raw_target in (getattr(sp, "allele_aliases", None) or {}).items():
+        alias_s = str(raw_alias).strip()
+        target_s = str(raw_target).strip()
+        if not alias_s or not target_s:
+            continue
+        if _COLONLESS_LONG_DIGITS_RE.search(alias_s):
+            continue
+        alias_full = f"{pref}-{alias_s}" if pref and "-" not in alias_s else alias_s
+        target_full = f"{pref}-{target_s}" if pref and "-" not in target_s else target_s
+        _add_allele_alias(target_full, alias_full)
+        target_body = target_s.split("-", 1)[1] if "-" in target_s else target_s
+        two_field_full = _two_field_target_key(pref, target_body)
+        # Only project short/two-field aliases (<= 1 colon, matching expression suffix) onto the
+        # two-field allele key so 3/4-field synonymous or questionable names (e.g. A*02:01:14Q)
+        # stay strictly bound to their full-resolution target.
+        if two_field_full and alias_s.count(":") <= 1:
+            t_suffix = target_body[-1] if target_body and target_body[-1] in "NLSQCA" and ":" in target_body else ""
+            a_suffix = alias_s[-1] if alias_s and alias_s[-1] in "NLSQCA" and ":" in alias_s else ""
+            if a_suffix == t_suffix:
+                _add_allele_alias(two_field_full, alias_full)
+
+    rev_pairs_mut: dict[tuple[str, str], list[str]] = {}
+    rev_pairs_seen: dict[tuple[str, str], set[str]] = {}
+    for hd_name, chains in (getattr(sp, "heterodimers", None) or {}).items():
+        if not isinstance(chains, dict) and not hasattr(chains, "get"):
+            continue
+        a_ch = str(chains.get("alpha", "") or "").strip()
+        b_ch = str(chains.get("beta", "") or "").strip()
+        if not a_ch or not b_ch:
+            continue
+        a_full = f"{pref}-{a_ch}" if pref and "-" not in a_ch else a_ch
+        b_full = f"{pref}-{b_ch}" if pref and "-" not in b_ch else b_ch
+        hd_s = str(hd_name).strip()
+        hd_full = f"{pref}-{hd_s}" if pref and "-" not in hd_s else hd_s
+        pair_key = (a_full.casefold(), b_full.casefold())
+        seen_p = rev_pairs_seen.setdefault(pair_key, set())
+        for cand in (hd_full, hd_s):
+            ck = cand.casefold()
+            if cand and ck not in seen_p:
+                seen_p.add(ck)
+                rev_pairs_mut.setdefault(pair_key, []).append(cand)
+
+    return (
+        {k: tuple(v) for k, v in rev_alleles_mut.items()},
+        {k: tuple(v) for k, v in rev_pairs_mut.items()},
+    )
+
+
+def _strip_species_prefix(allele: str, species_prefix: str) -> str:
+    """Return *allele* without a leading ``f'{species_prefix}-'`` prefix when present."""
+    if species_prefix and allele.casefold().startswith(f"{species_prefix.casefold()}-"):
+        return allele[len(species_prefix) + 1 :]
+    return allele
+
+
+def allele_aliases(
+    allele: str,
+    *,
+    species: str = "",
+    species_prefix: str = "",
+    representative_allele: str = "",
+    source_id: str = "",
+    allele_raw: str = "",
+    allele_normalized: str = "",
+    beta_allele: str = "",
+    beta_representative_allele: str = "",
+    beta_source_id: str = "",
+    monomorphic_alpha: bool = False,
+) -> tuple[str, ...]:
+    """Return attested aliases for an MHC allele or Class II heterodimer pair.
+
+    Combines catalog provenance (representative four-field allele, raw/normalized
+    source labels, database accession) with cached ``mhcgnomes`` reverse
+    ``allele_aliases`` / ``heterodimers`` lookups and standard Class II / murine
+    shorthand forms (for example ``Mamu-A*01``, ``HLA-DQ2.5``, ``HLA-DRB1*04:01``,
+    ``H2-Kb``, ``H2-IAb``, ``Gaga-BF2*21:01``, ``Saha-I*27:01``).
+
+    Parameters
+    ----------
+    allele : str
+        Primary canonical two-field allele (or Class II alpha allele when
+        *beta_allele* is provided).
+    species : str, optional
+        Full Latin species name (e.g. ``"Homo sapiens"``, ``"Macaca mulatta"``).
+    species_prefix : str, optional
+        Canonical MHC species prefix (e.g. ``"HLA"``, ``"Mamu"``, ``"H2"``).
+    representative_allele : str, optional
+        Full-resolution representative allele from the catalog.
+    source_id : str, optional
+        Upstream accession (IMGT/HLA, IPD-MHC, UniProt, GenBank).
+    allele_raw, allele_normalized : str, optional
+        Optional raw/normalized provenance strings from the catalog.
+    beta_allele : str, optional
+        Canonical Class II beta allele when collecting aliases for a heterodimer.
+    beta_representative_allele, beta_source_id : str, optional
+        Provenance fields for the Class II beta chain.
+    monomorphic_alpha : bool, optional
+        When True for a Class II pair (e.g. ``DRA/DRB`` or ``BLA/BLB``), include
+        the bare beta allele (e.g. ``"HLA-DRB1*04:01"``) as an alias.
+
+    Returns
+    -------
+    tuple of str
+        Deduplicated aliases in display order, excluding the primary allele label.
+    """
+    primary = f"{allele}/{beta_allele}" if beta_allele else str(allele or "").strip()
+    if not primary:
+        return ()
+
+    out: list[str] = []
+    seen: set[str] = {primary.casefold()}
+
+    def _add(tok: str) -> None:
+        s = str(tok or "").strip()
+        if not s:
+            return
+        k = s.casefold()
+        if k not in seen:
+            seen.add(k)
+            out.append(s)
+
+    sp_key = species_prefix.strip() or species.strip()
+    rev_alleles, rev_pairs = species_alias_tables(sp_key)
+    if not rev_alleles and not rev_pairs and species.strip() and species.strip() != sp_key:
+        rev_alleles, rev_pairs = species_alias_tables(species.strip())
+
+    if beta_allele:
+        alpha_s = str(allele or "").strip()
+        beta_s = str(beta_allele or "").strip()
+        pref = species_prefix.strip()
+        # Compact Class II pair notation without repeating the species prefix on beta
+        beta_short = _strip_species_prefix(beta_s, pref)
+        if pref and beta_short != beta_s:
+            _add(f"{alpha_s}/{beta_short}")
+        # Monomorphic-alpha Class II pairs (DRB->DRA, BLB->BLA) are routinely queried by beta alone
+        if monomorphic_alpha:
+            _add(beta_s)
+        # mhcgnomes heterodimer names (e.g. HLA-DQ2.5, DQ2.5, HLA-DQ8.1)
+        for hd in rev_pairs.get((alpha_s.casefold(), beta_s.casefold()), ()):
+            _add(hd)
+        # Mouse H2 / rat RT1 standard Class II haplotype shorthands (H2-IAb, H2-IEk, RT1-B*l, RT1-D*l)
+        if pref.upper() == "H2" and "*" in alpha_s and "*" in beta_s:
+            a_gene, a_hap = _strip_species_prefix(alpha_s, pref).split("*", 1)
+            b_gene, b_hap = _strip_species_prefix(beta_s, pref).split("*", 1)
+            if a_hap and a_hap == b_hap:
+                ag, bg = a_gene.upper(), b_gene.upper()
+                if ag in ("AA", "IA-A", "H2-AA") and bg in ("AB", "AB1"):
+                    _add(f"H2-IA{a_hap}")
+                    _add(f"H2-I-A{a_hap}")
+                elif ag == "EA" and bg in ("EB", "EB1"):
+                    _add(f"H2-IE{a_hap}")
+                    _add(f"H2-I-E{a_hap}")
+        elif pref.upper() == "RT1" and "*" in alpha_s and "*" in beta_s:
+            a_gene, a_hap = _strip_species_prefix(alpha_s, pref).split("*", 1)
+            b_gene, b_hap = _strip_species_prefix(beta_s, pref).split("*", 1)
+            if a_hap and a_hap == b_hap:
+                ag, bg = a_gene.upper(), b_gene.upper()
+                if ag == "BA" and bg in ("BB", "BB1"):
+                    _add(f"RT1-B*{a_hap}")
+                elif ag == "DA" and bg in ("DB", "DB1"):
+                    _add(f"RT1-D*{a_hap}")
+        # Pair provenance (representative alleles & accessions)
+        rep_a = representative_allele.strip() or alpha_s
+        rep_b = beta_representative_allele.strip() or beta_s
+        if rep_a and rep_b:
+            _add(f"{rep_a}/{rep_b}")
+        if source_id and beta_source_id:
+            _add(f"{source_id}/{beta_source_id}")
+        return tuple(out)
+
+    # Single-allele aliases
+    if representative_allele:
+        _add(representative_allele)
+    if allele_normalized:
+        _add(allele_normalized)
+    if allele_raw:
+        _add(allele_raw)
+    if source_id and f":{source_id.casefold()}" not in primary.casefold():
+        _add(source_id)
+
+    for lookup_key in (primary.casefold(), representative_allele.strip().casefold()):
+        if not lookup_key:
+            continue
+        for hist in rev_alleles.get(lookup_key, ()):
+            _add(hist)
+
+    # Standard compact mouse Class I haplotype forms (H2-K*b -> H2-Kb, H2-D*d -> H2-Dd, H2-L*d -> H2-Ld)
+    pref = species_prefix.strip()
+    if pref.upper() == "H2" and "*" in primary and ":" not in primary:
+        body = _strip_species_prefix(primary, pref)
+        gene_part, hap_part = body.split("*", 1)
+        if gene_part.upper() in _MOUSE_COMPACT_CLASS_I_GENES and hap_part.isalnum():
+            _add(f"H2-{gene_part}{hap_part}")
+
+    return tuple(out)
