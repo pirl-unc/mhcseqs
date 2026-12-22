@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import csv
+import io
 import json
 from pathlib import Path
 
 import pytest
 
 import mhcseqs
+from mhcseqs.alleles import allele_aliases
 from mhcseqs.catalog import AlleleCatalog, CatalogEntry
 from mhcseqs.imgt import (
     HLA_A0201_G_ALPHA1,
@@ -29,6 +31,7 @@ from mhcseqs.pseudosequences import (
     list_pseudoseqs,
     pseudoseq,
     pseudoseqs,
+    pseudoseqs_dataframe,
     validate_pseudoseqs,
 )
 
@@ -374,3 +377,331 @@ def test_cli_pseudoseq_and_scoped_align(tmp_path: Path, capsys: pytest.CaptureFi
     fasta = capsys.readouterr().out
     seq_lines = [line.strip() for line in fasta.splitlines() if line and not line.startswith(">")]
     assert seq_lines and all(len(s) == 77 for s in seq_lines)
+
+
+def _mini_catalog_with_nonhuman() -> AlleleCatalog:
+    base = list(_mini_catalog().entries)
+    base.extend(
+        [
+            CatalogEntry(
+                two_field_allele="Mamu-A1*001:01",
+                representative_allele="Mamu-A1*001:01:01:01",
+                gene="A1",
+                mhc_class="I",
+                chain="alpha",
+                species="Macaca mulatta",
+                species_category="nhp",
+                species_prefix="Mamu",
+                source="ipd_mhc",
+                source_id="NHP00001",
+                is_functional=True,
+                groove_status="ok",
+                groove1=HLA_A0201_G_ALPHA1,
+                groove2=HLA_A0201_G_ALPHA2,
+                ig_domain=HLA_A0201_C_ALPHA3,
+                mature_sequence=HLA_A0201_MATURE,
+                sequence=HLA_A0201_MATURE,
+            ),
+            CatalogEntry(
+                two_field_allele="Saha-UC*27:01",
+                representative_allele="Saha-UC*27:01",
+                gene="UC",
+                mhc_class="I",
+                chain="alpha",
+                species="Sarcophilus harrisii",
+                species_category="other_mammal",
+                species_prefix="Saha",
+                source="curated_genbank",
+                source_id="XP_031819388.1",
+                is_functional=True,
+                groove_status="ok",
+                groove1=HLA_A0201_G_ALPHA1,
+                groove2=HLA_A0201_G_ALPHA2,
+                ig_domain=HLA_A0201_C_ALPHA3,
+                mature_sequence=HLA_A0201_MATURE,
+                sequence=HLA_A0201_MATURE,
+            ),
+        ]
+    )
+    return AlleleCatalog(base)
+
+
+def test_allele_aliases_historic_heterodimers_and_guardrails():
+    hla_a01 = allele_aliases(
+        "HLA-A*01:01",
+        species="Homo sapiens",
+        species_prefix="HLA",
+        representative_allele="HLA-A*01:01:01:01",
+        source_id="HLA00001",
+    )
+    assert "HLA-A*01:01:01:01" in hla_a01
+    assert "HLA00001" in hla_a01
+    # Null/low/questionable and 3-field subtype aliases must never leak onto functional 2-field alleles
+    assert not any(tok.endswith(("N", "L", "S", "Q")) for tok in hla_a01)
+    assert not any(tok != "HLA-A*01:01:01:01" and tok.count(":") >= 2 for tok in hla_a01)
+
+    mamu = allele_aliases(
+        "Mamu-A1*001:01",
+        species="Macaca mulatta",
+        species_prefix="Mamu",
+        representative_allele="Mamu-A1*001:01:01:01",
+        source_id="NHP00001",
+    )
+    assert "Mamu-A*01" in mamu
+
+    gaga = allele_aliases("Gaga-BF2*021:01", species="Gallus gallus", species_prefix="Gaga")
+    assert "Gaga-BF2*21:01" in gaga
+
+    saha = allele_aliases("Saha-UC*27:01", species="Sarcophilus harrisii", species_prefix="Saha")
+    assert "Saha-I*27:01" in saha
+
+    h2_kb = allele_aliases("H2-K*b", species="Mus musculus", species_prefix="H2")
+    assert "H2-Kb" in h2_kb
+
+    dq25 = allele_aliases(
+        "HLA-DQA1*05:01",
+        species="Homo sapiens",
+        species_prefix="HLA",
+        representative_allele="HLA-DQA1*05:01:01",
+        source_id="HLA00613",
+        beta_allele="HLA-DQB1*02:01",
+        beta_representative_allele="HLA-DQB1*02:01:01",
+        beta_source_id="HLA00622",
+    )
+    assert "HLA-DQA1*05:01/DQB1*02:01" in dq25
+    assert "HLA-DQ2.5" in dq25
+    assert "DQ2.5" in dq25
+    assert "HLA00613/HLA00622" in dq25
+
+    dr04 = allele_aliases(
+        "HLA-DRA*01:01",
+        species="Homo sapiens",
+        species_prefix="HLA",
+        beta_allele="HLA-DRB1*04:01",
+        monomorphic_alpha=True,
+    )
+    assert "HLA-DRB1*04:01" in dr04
+    assert "HLA-DRA*01:01/DRB1*04:01" in dr04
+
+    iab = allele_aliases("H2-Aa*b", species="Mus musculus", species_prefix="H2", beta_allele="H2-Ab1*b")
+    assert "H2-IAb" in iab and "H2-I-Ab" in iab
+
+    iek = allele_aliases("H2-Ea*k", species="Mus musculus", species_prefix="H2", beta_allele="H2-Eb1*k")
+    assert "H2-IEk" in iek and "H2-I-Ek" in iek
+
+
+def test_historic_alias_roundtrip_and_enriched_align_all_metadata():
+    cat = _mini_catalog_with_nonhuman()
+
+    # Historic aliases round-trip cleanly through get() without shadowing canonical entries
+    mamu_hit = cat.get("Mamu-A*01")
+    assert mamu_hit is not None and mamu_hit.allele == "Mamu-A1*001:01"
+    saha_hit = cat.get("Saha-I*27:01")
+    assert saha_hit is not None and saha_hit.allele == "Saha-UC*27:01"
+
+    expected_meta = {
+        "allele",
+        "representative_allele",
+        "gene",
+        "mhc_class",
+        "species",
+        "species_category",
+        "species_prefix",
+        "source",
+        "source_id",
+        "is_functional",
+        "aliases",
+    }
+    for mode in ("chain", "groove", "ectodomain"):
+        kwargs = {"class_ii_pairs": ["HLA-DQA1*05:01/DQB1*02:01"]} if mode != "chain" else {}
+        df = cat.align_all(mode=mode, **kwargs)
+        assert expected_meta.issubset(df.columns)
+        if mode != "ectodomain":
+            assert "groove_status" in df.columns
+
+    df_groove = cat.align_all(mode="groove", class_ii_pairs=["HLA-DQA1*05:01/DQB1*02:01"])
+    by_allele = df_groove.set_index("allele")
+    assert by_allele.loc["Mamu-A1*001:01", "gene"] == "A1"
+    assert by_allele.loc["Mamu-A1*001:01", "species_prefix"] == "Mamu"
+    assert "Mamu-A*01" in by_allele.loc["Mamu-A1*001:01", "aliases"].split(";")
+    assert by_allele.loc["HLA-DQA1*05:01/HLA-DQB1*02:01", "gene"] == "DQA1/DQB1"
+    assert "HLA-DQ2.5" in by_allele.loc["HLA-DQA1*05:01/HLA-DQB1*02:01", "aliases"].split(";")
+    assert "HLA-DRB1*04:01" in by_allele.loc["HLA-DRA*01:01/HLA-DRB1*04:01", "aliases"].split(";")
+
+
+def test_pseudoseqs_dataframe_explicit_and_catalog_modes():
+    cat = _mini_catalog_with_nonhuman()
+
+    # 1. Explicit alleles list: Class I, inline mutant, historic aliases, Class II beta, heterodimer alias, tuple pair, duplicate
+    queries = [
+        "HLA-A*02:01",
+        "HLA-A*02:01 K66A",
+        "Mamu-A*01",
+        "Saha-I*27:01",
+        "HLA-DRB1*04:01",
+        "HLA-DQ2.5",
+        ("HLA-DQA1*05:01", "HLA-DQB1*02:01"),
+        "HLA-A*02:01",
+    ]
+    df = mhcseqs.pseudoseqs_dataframe(queries, catalog=cat)
+    expected_cols = [
+        "query",
+        "allele",
+        "representative_allele",
+        "gene",
+        "mhc_class",
+        "species",
+        "species_category",
+        "species_prefix",
+        "source",
+        "source_id",
+        "is_functional",
+        "groove_status",
+        "aliases",
+        "pocket",
+        "groove_core",
+        "binding_groove",
+        "groove_surface",
+        "groove",
+        "netmhcpan",
+        "netmhciipan",
+        "mhcflurry_37_groove",
+        "mhcflurry_39",
+    ]
+    assert list(df.columns) == expected_cols
+    assert list(df["query"]) == [
+        "HLA-A*02:01",
+        "HLA-A*02:01 K66A",
+        "Mamu-A*01",
+        "Saha-I*27:01",
+        "HLA-DRB1*04:01",
+        "HLA-DQ2.5",
+        "HLA-DQA1*05:01/HLA-DQB1*02:01",
+    ]
+
+    by_q = df.set_index("query")
+    # Wild-type vs inline mutant actually applies K66A
+    assert by_q.loc["HLA-A*02:01", "netmhcpan"] == "YFAMYGEKVAHTHVDTLYVRYHYYTWAVLAYTWY"
+    assert by_q.loc["HLA-A*02:01 K66A", "netmhcpan"] == cat.pseudoseq("HLA-A*02:01", "netmhcpan", mutations=["K66A"])
+    assert by_q.loc["HLA-A*02:01 K66A", "netmhcpan"][7] == "A"
+    assert by_q.loc["HLA-A*02:01 K66A", "allele"] == "HLA-A*02:01"
+
+    # Historic aliases resolve to canonical entries and surface aliases
+    assert by_q.loc["Mamu-A*01", "allele"] == "Mamu-A1*001:01"
+    assert by_q.loc["Mamu-A*01", "species"] == "Macaca mulatta"
+    assert "Mamu-A*01" in by_q.loc["Mamu-A*01", "aliases"].split(";")
+    assert by_q.loc["Saha-I*27:01", "allele"] == "Saha-UC*27:01"
+    assert "Saha-I*27:01" in by_q.loc["Saha-I*27:01", "aliases"].split(";")
+
+    # Tier lengths and opposite-class baseline empty-string handling
+    for _, row in df.iterrows():
+        assert len(row["pocket"]) == 46
+        assert len(row["groove_core"]) == 72
+        assert len(row["binding_groove"]) == 87
+        assert len(row["groove_surface"]) == 100
+        assert len(row["groove"]) == 201
+        if row["mhc_class"] == "I":
+            assert len(row["netmhcpan"]) == 34
+            assert row["netmhciipan"] == ""
+            assert len(row["mhcflurry_37_groove"]) == 36
+            assert len(row["mhcflurry_39"]) == 39
+        else:
+            assert row["netmhcpan"] == ""
+            assert len(row["netmhciipan"]) == 34
+            assert row["mhcflurry_37_groove"] == ""
+            assert row["mhcflurry_39"] == ""
+
+    # Custom names, custom gap/missing placeholders, and empty allele list
+    df_custom = cat.pseudoseqs_dataframe(
+        ["HLA-A*02:01", "HLA-DQ2.5"],
+        names=["binding_groove", "mhcflurry_39"],
+        deleted=".",
+    )
+    assert list(df_custom.columns[-2:]) == ["binding_groove", "mhcflurry_39"]
+    assert "." in df_custom.loc[1, "binding_groove"] and "-" not in df_custom.loc[1, "binding_groove"]
+    assert df_custom.loc[1, "mhcflurry_39"] == ""
+
+    df_empty = pseudoseqs_dataframe([], catalog=cat, include_baselines=False)
+    assert df_empty.empty
+    assert list(df_empty.columns) == [*expected_cols[:18]]
+
+    # 2. Full / filtered catalog mode (alleles=None) across all 3 scopes
+    df_cat = cat.pseudoseqs_dataframe(species="Homo sapiens", class_ii_pairs=["HLA-DQA1*05:01/DQB1*02:01"])
+    assert "query" not in df_cat.columns
+    assert set(df_cat["species"]) == {"Homo sapiens"}
+    assert "HLA-A*02:01" in set(df_cat["allele"])
+    assert "HLA-DQA1*05:01/HLA-DQB1*02:01" in set(df_cat["allele"])
+
+    df_c1 = cat.pseudoseqs_dataframe(scope="class_i", include_baselines=False)
+    assert set(df_c1["mhc_class"]) == {"I"}
+    assert list(df_c1.columns[-5:]) == ["pocket", "groove_core", "binding_groove", "groove_surface", "groove"]
+    assert all(len(s) == 34 for s in df_c1["pocket"])
+    assert all(len(s) == 84 for s in df_c1["binding_groove"])
+    assert all(len(s) == 196 for s in df_c1["groove"])
+
+    df_c2 = cat.pseudoseqs_dataframe(scope="class_ii", class_ii_pairs=["HLA-DQA1*05:01/DQB1*02:01"])
+    assert set(df_c2["mhc_class"]) == {"II"}
+    assert "netmhciipan" in df_c2.columns and "netmhcpan" not in df_c2.columns
+    assert all(len(s) == 34 for s in df_c2["pocket"])
+    assert all(len(s) == 77 for s in df_c2["binding_groove"])
+    assert all(len(s) == 185 for s in df_c2["groove"])
+
+    # 3. Guardrails fail early and loudly
+    with pytest.raises(ValueError, match="cannot be combined"):
+        cat.pseudoseqs_dataframe(["HLA-A*02:01"], species="Homo sapiens")
+    with pytest.raises(ValueError, match="incompatible with scope='class_i'"):
+        cat.pseudoseqs_dataframe(["HLA-DRB1*04:01"], scope="class_i")
+    with pytest.raises(ValueError, match="incompatible with scope='class_ii'"):
+        cat.pseudoseqs_dataframe(["HLA-A*02:01"], scope="class_ii")
+    with pytest.raises(ValueError, match="conflicts with mhc_class"):
+        cat.pseudoseqs_dataframe(scope="class_i", mhc_class="II")
+
+
+def test_cli_pseudoseq_table_and_tsv(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    from mhcseqs.__main__ import main
+
+    cat = _mini_catalog_with_nonhuman()
+    _write_mini_catalog_csv(tmp_path, cat)
+
+    # Explicit alleles --table --format csv
+    main(["pseudoseq", "HLA-A*02:01", "Mamu-A*01", "HLA-DQ2.5", "--table", "--format", "csv", "--output-dir", str(tmp_path)])
+    rows = list(csv.DictReader(io.StringIO(capsys.readouterr().out)))
+    assert [r["query"] for r in rows] == ["HLA-A*02:01", "Mamu-A*01", "HLA-DQ2.5"]
+    assert rows[1]["allele"] == "Mamu-A1*001:01"
+    assert "Mamu-A*01" in rows[1]["aliases"].split(";")
+    assert "HLA-DQ2.5" in rows[2]["aliases"].split(";")
+    assert len(rows[0]["binding_groove"]) == 87 and len(rows[0]["netmhcpan"]) == 34 and rows[0]["netmhciipan"] == ""
+    assert len(rows[2]["binding_groove"]) == 87 and rows[2]["netmhcpan"] == "" and len(rows[2]["netmhciipan"]) == 34
+
+    # Filtered catalog --table --tiers-only --format json
+    main(
+        [
+            "pseudoseq",
+            "--table",
+            "--species",
+            "Macaca mulatta",
+            "--tiers-only",
+            "--format",
+            "json",
+            "--output-dir",
+            str(tmp_path),
+        ]
+    )
+    records = json.loads(capsys.readouterr().out)
+    assert len(records) == 1
+    assert records[0]["allele"] == "Mamu-A1*001:01"
+    assert "binding_groove" in records[0] and "netmhcpan" not in records[0]
+
+    # Scoped catalog --table --scope class_ii --format tsv
+    main(["pseudoseq", "--table", "--scope", "class_ii", "--format", "tsv", "--output-dir", str(tmp_path)])
+    tsv_rows = list(csv.DictReader(io.StringIO(capsys.readouterr().out), delimiter="\t"))
+    assert tsv_rows and all(r["mhc_class"] == "II" and len(r["binding_groove"]) == 77 for r in tsv_rows)
+
+    # --list and --info support --format tsv
+    main(["pseudoseq", "--list", "--scope", "pan_class", "--format", "tsv"])
+    list_rows = list(csv.DictReader(io.StringIO(capsys.readouterr().out), delimiter="\t"))
+    assert [r["id"] for r in list_rows] == ["pocket", "groove_core", "binding_groove", "groove_surface", "groove"]
+
+    main(["pseudoseq", "--info", "pocket", "--format", "tsv"])
+    info_rows = list(csv.DictReader(io.StringIO(capsys.readouterr().out), delimiter="\t"))
+    assert len(info_rows) == 46

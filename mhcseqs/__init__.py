@@ -33,6 +33,7 @@ from .version import __version__
 
 if TYPE_CHECKING:
     from .alleles import (
+        allele_aliases,
         infer_gene,
         infer_mhc_class,
         infer_species,
@@ -220,6 +221,7 @@ if TYPE_CHECKING:
         list_pseudoseqs,
         pseudoseq,
         pseudoseqs,
+        pseudoseqs_dataframe,
     )
     from .species import (
         LATIN_NAMES,
@@ -235,6 +237,7 @@ if TYPE_CHECKING:
 
 _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     # alleles
+    "allele_aliases": (".alleles", "allele_aliases"),
     "infer_gene": (".alleles", "infer_gene"),
     "infer_mhc_class": (".alleles", "infer_mhc_class"),
     "infer_species": (".alleles", "infer_species"),
@@ -380,6 +383,7 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "get_pseudoseq": (".pseudosequences", "get_pseudoseq"),
     "pseudoseq": (".pseudosequences", "pseudoseq"),
     "pseudoseqs": (".pseudosequences", "pseudoseqs"),
+    "pseudoseqs_dataframe": (".pseudosequences", "pseudoseqs_dataframe"),
     # imgt_c_domain
     "C_DOMAIN_CONSERVED_CYS_POSITIONS": (".imgt_c_domain", "C_DOMAIN_CONSERVED_CYS_POSITIONS"),
     "C_DOMAIN_LANDMARK_POSITIONS": (".imgt_c_domain", "C_DOMAIN_LANDMARK_POSITIONS"),
@@ -1018,6 +1022,7 @@ __all__ = [
     "NON_GROOVE_GENES",
     "parse_allele_name",
     "normalize_allele_name",
+    "allele_aliases",
     "infer_gene",
     "infer_mhc_class",
     "infer_species",
@@ -1056,6 +1061,7 @@ __all__ = [
     "get_pseudoseq",
     "pseudoseq",
     "pseudoseqs",
+    "pseudoseqs_dataframe",
     "validate_imgt_frame_schemas",
     "FIXED_FRAME_ALPHABET",
     "IMGT_G_ALPHA1_SLOTS",

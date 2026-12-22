@@ -8,7 +8,7 @@ The [groove whitepaper](whitepaper.md#comparing-homologous-groove-positions) rep
 
 ## Unified Pseudosequence Registry (`mhcseqs.pseudosequences`)
 
-All binding-groove representations are exposed through one small API (`list_pseudoseqs`, `get_pseudoseq`, `pseudoseq`, `pseudoseqs`, `Pseudoseq`, `PseudoseqPosition`) and the `mhcseqs pseudoseq` CLI subcommand.
+All binding-groove representations are exposed through one small API (`list_pseudoseqs`, `get_pseudoseq`, `pseudoseq`, `pseudoseqs`, `pseudoseqs_dataframe`, `Pseudoseq`, `PseudoseqPosition`) and the `mhcseqs pseudoseq` CLI subcommand.
 
 Every scope provides five strictly nested structural tiers separated by `>= 12` amino-acid columns, and **every tier satisfies exact `pan_class == class_i ∪ class_ii`**:
 
@@ -98,6 +98,14 @@ seqs = mhcseqs.pseudoseqs(
     ["HLA-A*02:01", "HLA-B*27:05", "HLA-DRA*01:01/DRB1*04:01"],
     "groove_core",
 )
+
+# One-call DataFrame with full metadata, semicolon-delimited aliases, all 5 tiers, and baselines
+# (aligns each unique groove domain once — no repeated pseudoseq() calls)
+df = mhcseqs.pseudoseqs_dataframe(
+    ["HLA-A*02:01", "Mamu-A*01", "HLA-DQ2.5", "HLA-B*08:01 E76C"],
+)
+# Or export the full / filtered catalog (including gene, species, species_prefix, aliases, and all tiers):
+df_all = mhcseqs.pseudoseqs_dataframe(functional_only=True)
 
 # Direct extraction from raw groove sequences without a catalog
 aln = mhcseqs.align_groove_to_imgt(a0201_g1, a0201_g2, mhc_class="I")

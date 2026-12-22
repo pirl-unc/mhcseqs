@@ -44,7 +44,7 @@ RECORD_FORMATS = ("text", "json", "fasta")
 ALIGN_MODES = ("chain", "groove", "ectodomain")
 ALIGN_SCOPES = ("pan_class", "class_i", "class_ii")
 ALIGN_FORMATS = ("csv", "tsv", "fasta")
-PSEUDOSEQ_FORMATS = ("text", "fasta", "csv", "json")
+PSEUDOSEQ_FORMATS = ("text", "fasta", "csv", "tsv", "json")
 ALIGN_FASTA_COLUMNS = (
     "ectodomain_aligned",
     "groove_aligned",
@@ -707,9 +707,9 @@ def cmd_pseudoseq(args):
             ]
             write_cli_output(json.dumps(payload, indent=2) + "\n", args.output)
             return
-        if args.format == "csv":
+        if args.format in ("csv", "tsv"):
             buf = io.StringIO()
-            writer = csv.writer(buf)
+            writer = csv.writer(buf, delimiter="\t" if args.format == "tsv" else ",")
             writer.writerow(["id", "name", "scope", "length", "is_tier", "description"])
             for p in specs:
                 writer.writerow([p.id, p.name, p.scope, len(p), p.is_tier, p.description])
@@ -730,9 +730,9 @@ def cmd_pseudoseq(args):
         if args.format == "json":
             write_cli_output(json.dumps(spec.to_dict(), indent=2) + "\n", args.output)
             return
-        if args.format == "csv":
+        if args.format in ("csv", "tsv"):
             buf = io.StringIO()
-            writer = csv.writer(buf)
+            writer = csv.writer(buf, delimiter="\t" if args.format == "tsv" else ",")
             writer.writerow(
                 [
                     "index",
@@ -777,8 +777,57 @@ def cmd_pseudoseq(args):
         write_cli_output("\n".join(lines) + "\n", args.output)
         return
 
+    if args.table:
+        if args.beta is not None or args.mutations:
+            print("error: --table cannot be combined with --beta or --mutation; pass inline pairs/mutants directly.", file=sys.stderr)
+            sys.exit(2)
+        dd = _cli_data_dir(create=False)
+        try:
+            csv_path = _resolve("find_csv")(
+                _resolve("FULL_SEQS_CSV"),
+                search_dir=args.output_dir,
+                data_dir=dd,
+            )
+        except FileNotFoundError:
+            print(
+                "No built CSVs found. Run 'mhcseqs data install catalog' or 'mhcseqs build' first.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+
+        catalog = _resolve("load_catalog")(csv_path)
+        try:
+            df = catalog.pseudoseqs_dataframe(
+                args.alleles or None,
+                scope=args.scope or "pan_class",
+                include_baselines=not args.tiers_only,
+                mhc_class=args.mhc_class,
+                species=args.species,
+                gene=args.gene,
+                functional_only=args.functional_only,
+                complete_only=args.complete_only,
+                allow_default_dra=not args.no_default_dra,
+            )
+        except (KeyError, ValueError) as exc:
+            msg = exc.args[0] if exc.args else str(exc)
+            print(f"error: {msg}", file=sys.stderr)
+            sys.exit(1)
+
+        fmt = args.format
+        if fmt == "fasta":
+            print("error: --table does not support --format fasta; use csv, tsv, json, or text.", file=sys.stderr)
+            sys.exit(2)
+        if fmt == "json":
+            write_cli_output(json.dumps(df.to_dict(orient="records"), indent=2) + "\n", args.output)
+        elif fmt in ("csv", "tsv"):
+            sep = "\t" if fmt == "tsv" else ","
+            write_cli_output(df.to_csv(index=False, sep=sep), args.output)
+        else:
+            write_cli_output(df.to_csv(index=False, sep="\t"), args.output)
+        return
+
     if not args.alleles:
-        print("error: specify one or more alleles, --list, or --info NAME.", file=sys.stderr)
+        print("error: specify one or more alleles, --table, --list, or --info NAME.", file=sys.stderr)
         sys.exit(2)
 
     try:
@@ -840,9 +889,9 @@ def cmd_pseudoseq(args):
     elif args.format == "fasta":
         lines = [f">{allele.replace(' ', '_')}\n{seq}" for allele, seq in results.items()]
         write_cli_output("\n".join(lines) + "\n", args.output)
-    elif args.format == "csv":
+    elif args.format in ("csv", "tsv"):
         buf = io.StringIO()
-        writer = csv.writer(buf)
+        writer = csv.writer(buf, delimiter="\t" if args.format == "tsv" else ",")
         writer.writerow(["allele", "pseudoseq", "scope", "length", "sequence"])
         for allele, seq in results.items():
             writer.writerow([allele, spec.id, spec.scope, len(spec), seq])
@@ -1717,6 +1766,37 @@ def build_parser() -> tuple[HelpArgumentParser, HelpArgumentParser]:
         help="Disable automatic pairing of monomorphic-alpha Class II beta chains (DRB->DRA, BLB->BLA)",
     )
     ps_parser.add_argument(
+        "--table",
+        action="store_true",
+        help="Emit a full metadata + aliases + all-tiers (+ baselines) table for the given alleles or filtered catalog",
+    )
+    ps_parser.add_argument(
+        "--mhc-class",
+        choices=("I", "II"),
+        default=None,
+        help="With --table (no explicit alleles), filter catalog by MHC class",
+    )
+    ps_parser.add_argument(
+        "--species",
+        default=None,
+        help="With --table (no explicit alleles), filter catalog by species name",
+    )
+    ps_parser.add_argument(
+        "--gene",
+        default=None,
+        help="With --table (no explicit alleles), filter catalog by gene name",
+    )
+    ps_parser.add_argument(
+        "--functional-only",
+        action="store_true",
+        help="With --table (no explicit alleles), include only functional alleles",
+    )
+    ps_parser.add_argument(
+        "--complete-only",
+        action="store_true",
+        help="With --table (no explicit alleles), include only complete grooves",
+    )
+    ps_parser.add_argument(
         "--list",
         action="store_true",
         help="List all available pseudosequence definitions",
@@ -1724,7 +1804,7 @@ def build_parser() -> tuple[HelpArgumentParser, HelpArgumentParser]:
     ps_parser.add_argument(
         "--tiers-only",
         action="store_true",
-        help="With --list, show only the 3x5 structural tiers (omit published baselines)",
+        help="With --list or --table, emit only the structural tiers (omit published baselines)",
     )
     ps_parser.add_argument(
         "--info",
