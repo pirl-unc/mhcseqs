@@ -59,16 +59,18 @@ dr_alpha, dr_beta = catalog.resolve_pair("HLA-DRB1*01:01")  # pairs with HLA-DRA
 bl_alpha, bl_beta = catalog.resolve_pair("Gaga-BLB1*02:01")  # pairs with Gaga-BLA
 mut_a, mut_b = catalog.resolve_pair("HLA-DRA*01:01/DRB1*01:01 C30S mutant")
 
-# Dirt-simple pseudosequence lookup (single allele, Class II pair, deduplicated batch, or full DataFrame)
-mhcseqs.list_pseudoseqs(scope="pan_class")                  # pocket (46), groove_core (72), binding_groove (87), groove_surface (100), groove (201)
-catalog.pseudoseq("HLA-A*02:01", "binding_groove")          # 87-aa pan-class binding groove
-catalog.pseudoseq("HLA-DRB1*04:01", "class_ii:binding_groove")  # 77-aa Class II binding groove
-catalog.pseudoseq("HLA-A*02:01", "mhcflurry_39")            # 39-aa MHCflurry Class I baseline
-catalog.pseudoseqs(["HLA-A*02:01", "HLA-DRA*01:01/DRB1*04:01"], "groove_core")  # 72 aa each
+# Categorical Region + Scope enums for pseudosequence lookup and catalog alignment
+from mhcseqs import PseudoseqBaseline, Region, Scope
 
-# One-call DataFrame: aligns each unique groove once and emits metadata, aliases, all 5 tiers, and baselines
+mhcseqs.list_pseudoseqs(scope=Scope.PAN_CLASS)                            # pocket (46), groove_core (72), binding_groove (87), groove_surface (100), groove (201)
+catalog.pseudoseq("HLA-A*02:01", Region.BINDING_GROOVE)                   # 87-aa pan-class binding groove
+catalog.pseudoseq("HLA-DRB1*04:01", Region.BINDING_GROOVE, scope=Scope.CLASS_II)  # 77-aa Class II binding groove
+catalog.pseudoseq("HLA-A*02:01", PseudoseqBaseline.MHCFLURRY_39)          # 39-aa MHCflurry Class I baseline
+catalog.pseudoseqs(["HLA-A*02:01", "HLA-DRA*01:01/DRB1*04:01"], Region.GROOVE_CORE)  # 72 aa each
+
+# One-call DataFrame: aligns each unique groove once and emits metadata, aliases, all 5 regions, and baselines
 df_ps = catalog.pseudoseqs_dataframe(["HLA-A*02:01", "Mamu-A*01", "HLA-DQ2.5", "HLA-B*08:01 E76C"])
-df_catalog_ps = mhcseqs.pseudoseqs_dataframe(functional_only=True)  # full catalog, or filter by species/gene/mhc_class
+df_catalog_ps = mhcseqs.pseudoseqs_dataframe(scope=Scope.CLASS_II, functional_only=True)
 
 # As a DataFrame or list of dicts
 df = mhcseqs.load_sequences_dataframe()
@@ -111,12 +113,12 @@ aln = mhcseqs.align_ectodomain("HLA-A*02:01")   # or ecto.align(), or catalog.al
 aln.pan_class_fixed_seq  # 401-char unified sequence
 aln.ectodomain_record    # underlying EctodomainRecord with raw domains and stalk provenance
 
-# Full-catalog IMGT alignment as a DataFrame (with domain-sequence deduplication)
-df_chains = catalog.align_all(mode="chain", include_b2m=True)      # every chain + B2M on shared slots
-df_grooves = catalog.align_all(mode="groove")                      # paired pan-class binding-groove tiers (46/72/87/100/201)
-df_c2 = catalog.align_all(mode="groove", scope="class_ii")         # Class II-only tiers (34/65/77/90/185)
-df_ecto = catalog.align_all(mode="ectodomain", stalk_fallback="gene_consensus")
-# Top-level shortcut: mhcseqs.align_catalog(mode="groove", species="Homo sapiens")
+# Full-catalog IMGT alignment as a DataFrame (deduplicated per unique domain, using Region + Scope)
+df_grooves = catalog.align_all(region=Region.GROOVE)                              # all 5 pan-class regions (46/72/87/100/201)
+df_c2_bg = catalog.align_all(region=Region.BINDING_GROOVE, scope=Scope.CLASS_II)  # 77-aa Class II binding_groove column
+df_ecto = catalog.align_all(region=Region.ECTODOMAIN, stalk_fallback="gene_consensus")
+df_chains = catalog.align_all(region=Region.CHAIN, include_b2m=True)              # every chain + B2M on shared slots
+# Top-level shortcut: mhcseqs.align_catalog(region=Region.GROOVE, scope=Scope.CLASS_II, species="Homo sapiens")
 ```
 
 ## Curated vertebrate B2M lookup
@@ -242,13 +244,16 @@ IMGT G-DOMAIN numbering and multi-clade structural profile Class I, Class II, an
 
 ### `mhcseqs.pseudosequences`
 
-Unified pseudosequence registry and one-call extractor (re-exported at top level).
+Unified categorical registry (`Region`, `Scope`, `PseudoseqBaseline`) and one-call extractor (re-exported at top level).
 
-- `list_pseudoseqs(*, scope=None, include_baselines=True)` — return available `Pseudoseq` definitions across `pan_class`, `class_i`, and `class_ii` tiers plus published baselines (`netmhcpan`, `netmhciipan`, `mhcflurry_37_groove`, `mhcflurry_39`)
-- `get_pseudoseq(name, *, scope=None)` — resolve any `Pseudoseq` by tier name (`"binding_groove"`), scoped ID (`"class_ii:binding_groove"`), or baseline name (`"mhcflurry_39"`)
-- `pseudoseq(allele_or_source, name="binding_groove", *, scope=None, beta=None, mutations=(), ...)` — extract an aligned pseudosequence for one allele, Class II pair, `AlleleRecord`, `CatalogEntry`, or `GrooveAlignment`
-- `pseudoseqs(alleles, name="binding_groove", *, scope=None, ...)` — deduplicated batch extraction returning `{allele: seq}`
-- `pseudoseqs_dataframe(alleles=None, *, names=None, scope="pan_class", include_baselines=True, ...)` — align each unique groove once and return a `pandas.DataFrame` with full allele metadata (`allele`, `representative_allele`, `gene`, `mhc_class`, `species`, `species_category`, `species_prefix`, `source`, `source_id`, `is_functional`, `groove_status`, semicolon-delimited `aliases`), all 5 nested structural tiers, and applicable baselines (for either an explicit allele list or the full/filtered catalog)
+- `Region` (`StrEnum`) — `POCKET`, `GROOVE_CORE`, `BINDING_GROOVE`, `GROOVE_SURFACE`, `GROOVE`, `ECTODOMAIN`, `CHAIN`
+- `Scope` (`StrEnum`) — `PAN_CLASS`, `CLASS_I`, `CLASS_II`
+- `PseudoseqBaseline` (`StrEnum`) — `NETMHCPAN`, `NETMHCIIPAN`, `MHCFLURRY_37_GROOVE`, `MHCFLURRY_39`
+- `list_pseudoseqs(*, scope=None, include_baselines=True)` — return available `Pseudoseq` definitions across `Scope` values plus published baselines
+- `get_pseudoseq(region, *, scope=None)` — resolve any `Pseudoseq` by `Region`, scoped ID (`"class_ii:binding_groove"`), or `PseudoseqBaseline`
+- `pseudoseq(allele_or_source, region=Region.BINDING_GROOVE, *, scope=None, beta=None, mutations=(), ...)` — extract an aligned pseudosequence for one allele, Class II pair, `AlleleRecord`, `CatalogEntry`, or `GrooveAlignment`
+- `pseudoseqs(alleles, region=Region.BINDING_GROOVE, *, scope=None, ...)` — deduplicated batch extraction returning `{allele: seq}`
+- `pseudoseqs_dataframe(alleles=None, *, regions=None, scope=Scope.PAN_CLASS, include_baselines=True, ...)` — align each unique groove once and return a `pandas.DataFrame` with full allele metadata (`allele`, `representative_allele`, `gene`, `mhc_class`, `species`, `species_category`, `species_prefix`, `source`, `source_id`, `is_functional`, `groove_status`, semicolon-delimited `aliases`), all 5 nested groove regions, and applicable baselines (for either an explicit allele list or the full/filtered catalog)
 - `Pseudoseq` / `PseudoseqPosition` — immutable metadata objects exposing `len(ps)`, `ps.slots`, `ps.pan_indices`, `ps.positions`, `ps.slice_groove(...)`, and `ps.extract(...)`
 - `align_domain_to_imgt(seq, domain="G-ALPHA1")` — align a single groove half (`G-ALPHA1`, `G-ALPHA2`, `G-ALPHA`, or `G-BETA`) to IMGT coordinates (`DomainAlignment`)
 - `map_groove_positions(groove1, groove2, *, mhc_class="I")` / `map_class_ii_groove_positions(alpha_groove, beta_groove)` — align groove strings onto canonical IMGT coordinates

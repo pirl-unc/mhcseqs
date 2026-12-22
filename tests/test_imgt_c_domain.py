@@ -425,8 +425,8 @@ def test_simplified_ectodomain_and_full_catalog_alignment_api(tmp_path):
     with pytest.raises(ValueError, match="already-resolved EctodomainRecord"):
         mhcseqs.align_ectodomain(rec, mutations=["K66A"])
 
-    # 3. Full-catalog chain-mode alignment (1 row per entry; B2M aligned alongside Class II alpha2)
-    df_chain = catalog.align_all(mode="chain")
+    # 3. Full-catalog chain-region alignment (1 row per entry; B2M aligned alongside Class II alpha2)
+    df_chain = catalog.align_all(region=mhcseqs.Region.CHAIN)
     assert len(df_chain) == 4
     by_allele = {row["allele"]: row for row in df_chain.to_dict("records")}
     assert len(by_allele["HLA-A*02:01"]["groove1_aligned"]) == 103
@@ -439,11 +439,11 @@ def test_simplified_ectodomain_and_full_catalog_alignment_api(tmp_path):
     assert len(by_allele["B2M_human"]["b2m_alpha2_aligned"]) == 100
 
     # include_b2m=True does not duplicate B2M_human already present in catalog
-    df_chain_with_b2m = catalog.align_all(mode="chain", include_b2m=True, species="Homo sapiens")
+    df_chain_with_b2m = catalog.align_all(region=mhcseqs.Region.CHAIN, include_b2m=True, species="Homo sapiens")
     assert list(df_chain_with_b2m["allele"]).count("B2M_human") == 1
 
-    # 3b. Full-catalog groove-mode alignment (all 5 nested pan-class tiers without stalks/B2M)
-    df_groove = catalog.align_all(mode="groove")
+    # 3b. Full-catalog groove alignment (all 5 nested pan-class regions without stalks/B2M)
+    df_groove = catalog.align_all(region=mhcseqs.Region.GROOVE)
     assert set(df_groove["allele"]) == {"HLA-A*02:01", "HLA-DRA*01:01/HLA-DRB1*01:01"}
     groove_by_allele = {row["allele"]: row for row in df_groove.to_dict("records")}
     for al_key in ("HLA-A*02:01", "HLA-DRA*01:01/HLA-DRB1*01:01"):
@@ -453,12 +453,12 @@ def test_simplified_ectodomain_and_full_catalog_alignment_api(tmp_path):
         assert len(groove_by_allele[al_key]["groove_surface_aligned"]) == 100
         assert len(groove_by_allele[al_key]["groove_aligned"]) == 201
     assert groove_by_allele["HLA-A*02:01"]["groove_aligned"] == aln_from_rec.groove.pan_class_fixed_seq
-    assert groove_by_allele["HLA-A*02:01"]["binding_groove_aligned"] == aln_from_rec.pseudoseq("binding_groove")
-    assert groove_by_allele["HLA-A*02:01"]["groove_core_aligned"] == aln_from_rec.pseudoseq("groove_core")
-    assert groove_by_allele["HLA-A*02:01"]["groove_surface_aligned"] == aln_from_rec.pseudoseq("groove_surface")
+    assert groove_by_allele["HLA-A*02:01"]["binding_groove_aligned"] == aln_from_rec.pseudoseq(mhcseqs.Region.BINDING_GROOVE)
+    assert groove_by_allele["HLA-A*02:01"]["groove_core_aligned"] == aln_from_rec.pseudoseq(mhcseqs.Region.GROOVE_CORE)
+    assert groove_by_allele["HLA-A*02:01"]["groove_surface_aligned"] == aln_from_rec.pseudoseq(mhcseqs.Region.GROOVE_SURFACE)
 
-    # 4. Full-catalog ectodomain-mode alignment matches catalog.align_ectodomain() bit-for-bit
-    df_ecto = catalog.align_all(mode="ectodomain")
+    # 4. Full-catalog ectodomain alignment matches catalog.align_ectodomain() bit-for-bit
+    df_ecto = catalog.align_all(region=mhcseqs.Region.ECTODOMAIN)
     assert set(df_ecto["allele"]) == {"HLA-A*02:01", "HLA-DRA*01:01/HLA-DRB1*01:01"}
     ecto_by_allele = {row["allele"]: row for row in df_ecto.to_dict("records")}
     assert ecto_by_allele["HLA-A*02:01"]["ectodomain_aligned"] == aln_from_rec.pan_class_fixed_seq
@@ -474,10 +474,10 @@ def test_simplified_ectodomain_and_full_catalog_alignment_api(tmp_path):
 
     top_aln = mhcseqs.align_ectodomain("HLA-A*02:01", search_dir=str(tmp_path))
     assert top_aln.pan_class_fixed_seq == aln_from_rec.pan_class_fixed_seq
-    top_df = mhcseqs.align_catalog(mode="ectodomain", search_dir=str(tmp_path))
+    top_df = mhcseqs.align_catalog(region=mhcseqs.Region.ECTODOMAIN, search_dir=str(tmp_path))
     assert len(top_df) == 2
     assert all(len(s) == 401 for s in top_df["ectodomain_aligned"])
-    top_groove_df = mhcseqs.align_catalog(mode="groove", search_dir=str(tmp_path))
+    top_groove_df = mhcseqs.align_catalog(region=mhcseqs.Region.GROOVE, search_dir=str(tmp_path))
     assert len(top_groove_df) == 2
     assert all(len(s) == 201 for s in top_groove_df["groove_aligned"])
     assert all(len(s) == 87 for s in top_groove_df["binding_groove_aligned"])
@@ -487,16 +487,16 @@ def test_iter_aligned_include_b2m_preserves_species_category_and_filters():
     from mhcseqs.catalog import AlleleCatalog
 
     catalog = AlleleCatalog.from_rows([])
-    all_b2ms = list(catalog.iter_aligned(mode="chain", include_b2m=True))
+    all_b2ms = list(catalog.iter_aligned(region=mhcseqs.Region.CHAIN, include_b2m=True))
     assert len(all_b2ms) == 288
     assert all(row["species_category"] for row in all_b2ms)
 
-    murine = list(catalog.iter_aligned(mode="chain", include_b2m=True, species_category="murine"))
+    murine = list(catalog.iter_aligned(region=mhcseqs.Region.CHAIN, include_b2m=True, species_category="murine"))
     assert len(murine) >= 1
     assert all(row["species_category"] == "murine" for row in murine)
     assert any(row["allele"] == "B2M_mouse" for row in murine)
 
-    birds = list(catalog.iter_aligned(mode="chain", include_b2m=True, species_category="bird"))
+    birds = list(catalog.iter_aligned(region=mhcseqs.Region.CHAIN, include_b2m=True, species_category="bird"))
     assert len(birds) >= 1
     assert all(row["species_category"] == "bird" for row in birds)
 

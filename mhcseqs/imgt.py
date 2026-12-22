@@ -1356,9 +1356,9 @@ class GrooveAlignment:
 
     def pseudoseq(
         self,
-        name: Any = "binding_groove",
+        region: Any = "binding_groove",
         *,
-        scope: Optional[str] = None,
+        scope: Any = None,
         missing: str = "X",
         deleted: str = "-",
     ) -> str:
@@ -1366,21 +1366,21 @@ class GrooveAlignment:
 
         Parameters
         ----------
-        name : str or Pseudoseq, optional
-            Pseudosequence name or ID (e.g. ``"pocket"``, ``"groove_core"``,
-            ``"binding_groove"``, ``"groove_surface"``, ``"groove"``,
-            ``"class_i:binding_groove"``, ``"class_ii:binding_groove"``,
-            ``"netmhcpan"``, ``"netmhciipan"``, ``"mhcflurry_39"``).
-            Default: ``"binding_groove"`` (87 aa pan-class).
-        scope : {"pan_class", "class_i", "class_ii"}, optional
-            Optional scope override for structural tiers.
+        region : Region, PseudoseqBaseline, str, or Pseudoseq, optional
+            Groove region or baseline (e.g. ``Region.POCKET``,
+            ``Region.GROOVE_CORE``, ``Region.BINDING_GROOVE``,
+            ``Region.GROOVE_SURFACE``, ``Region.GROOVE``,
+            ``"class_ii:binding_groove"``, ``PseudoseqBaseline.NETMHCPAN``).
+            Default: ``Region.BINDING_GROOVE`` (87 aa pan-class).
+        scope : Scope or str, optional
+            Optional :class:`~mhcseqs.Scope` override for groove regions.
         missing, deleted : str, optional
             Placeholder characters for truncated/missing (``"X"``) and
             deleted/structural-gap (``"-"``) positions.
         """
         from .pseudosequences import get_pseudoseq
 
-        return get_pseudoseq(name, scope=scope).extract(self, missing=missing, deleted=deleted)
+        return get_pseudoseq(region, scope=scope).extract(self, missing=missing, deleted=deleted)
 
     def extract_pan_class_pocket_seq(
         self,
