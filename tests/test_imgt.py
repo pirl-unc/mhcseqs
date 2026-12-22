@@ -1181,49 +1181,52 @@ def test_align_groove_mhc_class_auto_separates_class_i_and_ii():
 
 
 def test_pan_class_groove_and_binding_groove_superset_invariants():
-    """Verify the 3x5 structural tier matrix (>= 10 aa separation, exact pan union) and biological supersets."""
+    """Verify the 3x5 groove region x scope matrix (>= 10 aa separation, exact pan union) and biological supersets."""
     from mhcseqs.pseudosequences import (
-        PSEUDOSEQ_SCOPES,
-        PSEUDOSEQ_TIER_MIN_SEPARATION,
-        PSEUDOSEQ_TIERS,
+        GROOVE_REGION_MIN_SEPARATION,
+        GROOVE_REGIONS,
+        SCOPES,
+        PseudoseqBaseline,
         PseudoseqPosition,
+        Region,
+        Scope,
         get_pseudoseq,
         list_pseudoseqs,
     )
 
-    assert len(get_pseudoseq("pocket")) == 46
-    assert len(get_pseudoseq("groove_core")) == 72
-    assert len(get_pseudoseq("binding_groove")) == 87
-    assert len(get_pseudoseq("groove_surface")) == 100
-    assert len(get_pseudoseq("groove")) == 201
+    assert len(get_pseudoseq(Region.POCKET)) == 46
+    assert len(get_pseudoseq(Region.GROOVE_CORE)) == 72
+    assert len(get_pseudoseq(Region.BINDING_GROOVE)) == 87
+    assert len(get_pseudoseq(Region.GROOVE_SURFACE)) == 100
+    assert len(get_pseudoseq(Region.GROOVE)) == 201
 
-    assert len(get_pseudoseq("pocket", scope="class_i")) == 34
-    assert len(get_pseudoseq("groove_core", scope="class_i")) == 69
-    assert len(get_pseudoseq("binding_groove", scope="class_i")) == 84
-    assert len(get_pseudoseq("groove_surface", scope="class_i")) == 97
-    assert len(get_pseudoseq("groove", scope="class_i")) == 196
+    assert len(get_pseudoseq(Region.POCKET, scope=Scope.CLASS_I)) == 34
+    assert len(get_pseudoseq(Region.GROOVE_CORE, scope=Scope.CLASS_I)) == 69
+    assert len(get_pseudoseq(Region.BINDING_GROOVE, scope=Scope.CLASS_I)) == 84
+    assert len(get_pseudoseq(Region.GROOVE_SURFACE, scope=Scope.CLASS_I)) == 97
+    assert len(get_pseudoseq(Region.GROOVE, scope=Scope.CLASS_I)) == 196
 
-    assert len(get_pseudoseq("pocket", scope="class_ii")) == 34
-    assert len(get_pseudoseq("groove_core", scope="class_ii")) == 65
-    assert len(get_pseudoseq("binding_groove", scope="class_ii")) == 77
-    assert len(get_pseudoseq("groove_surface", scope="class_ii")) == 90
-    assert len(get_pseudoseq("groove", scope="class_ii")) == 185
+    assert len(get_pseudoseq(Region.POCKET, scope=Scope.CLASS_II)) == 34
+    assert len(get_pseudoseq(Region.GROOVE_CORE, scope=Scope.CLASS_II)) == 65
+    assert len(get_pseudoseq(Region.BINDING_GROOVE, scope=Scope.CLASS_II)) == 77
+    assert len(get_pseudoseq(Region.GROOVE_SURFACE, scope=Scope.CLASS_II)) == 90
+    assert len(get_pseudoseq(Region.GROOVE, scope=Scope.CLASS_II)) == 185
 
-    assert len(get_pseudoseq("netmhcpan")) == 34
-    assert len(get_pseudoseq("netmhciipan")) == 34
-    assert len(get_pseudoseq("mhcflurry_37_groove")) == 36
-    assert len(get_pseudoseq("mhcflurry_39")) == 39
+    assert len(get_pseudoseq(PseudoseqBaseline.NETMHCPAN)) == 34
+    assert len(get_pseudoseq(PseudoseqBaseline.NETMHCIIPAN)) == 34
+    assert len(get_pseudoseq(PseudoseqBaseline.MHCFLURRY_37_GROOVE)) == 36
+    assert len(get_pseudoseq(PseudoseqBaseline.MHCFLURRY_39)) == 39
 
     # Every scope is strictly nested with >= 10 aa separation and exact pan_class == class_i | class_ii
-    for scope in PSEUDOSEQ_SCOPES:
-        tiers = [get_pseudoseq(t, scope=scope) for t in PSEUDOSEQ_TIERS]
-        for prev, curr in zip(tiers, tiers[1:]):
-            assert len(curr) - len(prev) >= PSEUDOSEQ_TIER_MIN_SEPARATION >= 10
+    for scope in SCOPES:
+        region_specs = [get_pseudoseq(r, scope=scope) for r in GROOVE_REGIONS]
+        for prev, curr in zip(region_specs, region_specs[1:]):
+            assert len(curr) - len(prev) >= GROOVE_REGION_MIN_SEPARATION >= 10
             assert set(prev.pan_indices) < set(curr.pan_indices)
-    for tier in PSEUDOSEQ_TIERS:
-        pan_idx = set(get_pseudoseq(tier, scope="pan_class").pan_indices)
-        c1_idx = set(get_pseudoseq(tier, scope="class_i").pan_indices)
-        c2_idx = set(get_pseudoseq(tier, scope="class_ii").pan_indices)
+    for region in GROOVE_REGIONS:
+        pan_idx = set(get_pseudoseq(region, scope=Scope.PAN_CLASS).pan_indices)
+        c1_idx = set(get_pseudoseq(region, scope=Scope.CLASS_I).pan_indices)
+        c2_idx = set(get_pseudoseq(region, scope=Scope.CLASS_II).pan_indices)
         assert pan_idx == (c1_idx | c2_idx)
 
     # Every Class I / Class II tier omits opposite-class structural gaps

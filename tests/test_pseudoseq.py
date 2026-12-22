@@ -22,13 +22,18 @@ from mhcseqs.imgt import (
 )
 from mhcseqs.imgt_c_domain import HLA_A0201_C_ALPHA3, HLA_DRA0101_C_ALPHA2, HLA_DRB1_0101_C_BETA2
 from mhcseqs.pseudosequences import (
-    PSEUDOSEQ_SCOPES,
-    PSEUDOSEQ_TIER_MIN_SEPARATION,
-    PSEUDOSEQ_TIERS,
+    GROOVE_REGION_MIN_SEPARATION,
+    GROOVE_REGIONS,
+    SCOPES,
     Pseudoseq,
+    PseudoseqBaseline,
     PseudoseqPosition,
+    Region,
+    Scope,
     get_pseudoseq,
     list_pseudoseqs,
+    normalize_region,
+    normalize_scope,
     pseudoseq,
     pseudoseqs,
     pseudoseqs_dataframe,
@@ -184,57 +189,82 @@ def _write_mini_catalog_csv(tmp_path: Path, catalog: AlleleCatalog) -> Path:
 def test_registry_invariants_exact_pan_union_and_roundtrip():
     validate_pseudoseqs()
 
+    # Categorical StrEnum exports and strict normalization
+    assert isinstance(Scope.CLASS_II, str) and Scope.CLASS_II == "class_ii"
+    assert isinstance(Region.BINDING_GROOVE, str) and Region.BINDING_GROOVE == "binding_groove"
+    assert isinstance(PseudoseqBaseline.MHCFLURRY_39, str) and PseudoseqBaseline.MHCFLURRY_39 == "mhcflurry_39"
+    assert normalize_scope(Scope.CLASS_I) is Scope.CLASS_I
+    assert normalize_scope("class_ii") is Scope.CLASS_II
+    assert normalize_region("binding_groove") is Region.BINDING_GROOVE
+    assert normalize_region("ectodomain") is Region.ECTODOMAIN
+    assert normalize_region("chain") is Region.CHAIN
+    with pytest.raises(ValueError, match="Unknown scope"):
+        normalize_scope("joint")
+    with pytest.raises(ValueError, match="Unknown scope"):
+        normalize_scope("i")
+    with pytest.raises(ValueError, match="Unknown region"):
+        normalize_region("bogus_region")
+
     all_ps = list_pseudoseqs()
     assert len(all_ps) == 19
     assert len(list_pseudoseqs(include_baselines=False)) == 15
-    assert [len(p) for p in list_pseudoseqs(scope="pan_class", include_baselines=False)] == [46, 72, 87, 100, 201]
-    assert [len(p) for p in list_pseudoseqs(scope="class_i", include_baselines=False)] == [34, 69, 84, 97, 196]
-    assert [len(p) for p in list_pseudoseqs(scope="class_ii", include_baselines=False)] == [34, 65, 77, 90, 185]
+    assert [len(p) for p in list_pseudoseqs(scope=Scope.PAN_CLASS, include_baselines=False)] == [46, 72, 87, 100, 201]
+    assert [len(p) for p in list_pseudoseqs(scope=Scope.CLASS_I, include_baselines=False)] == [34, 69, 84, 97, 196]
+    assert [len(p) for p in list_pseudoseqs(scope=Scope.CLASS_II, include_baselines=False)] == [34, 65, 77, 90, 185]
 
-    # Every tier satisfies exact pan_class == class_i | class_ii and >= 10 aa separation
-    for scope in PSEUDOSEQ_SCOPES:
-        tiers = [get_pseudoseq(t, scope=scope) for t in PSEUDOSEQ_TIERS]
-        for a, b in zip(tiers, tiers[1:]):
-            assert len(b) - len(a) >= PSEUDOSEQ_TIER_MIN_SEPARATION
+    # Every groove region satisfies exact pan_class == class_i | class_ii and >= 10 aa separation
+    for scope in SCOPES:
+        region_specs = [get_pseudoseq(r, scope=scope) for r in GROOVE_REGIONS]
+        for a, b in zip(region_specs, region_specs[1:]):
+            assert len(b) - len(a) >= GROOVE_REGION_MIN_SEPARATION
             assert set(a.pan_indices) < set(b.pan_indices)
 
-    for tier in PSEUDOSEQ_TIERS:
-        pan = set(get_pseudoseq(tier, scope="pan_class").pan_indices)
-        c1 = set(get_pseudoseq(tier, scope="class_i").pan_indices)
-        c2 = set(get_pseudoseq(tier, scope="class_ii").pan_indices)
+    for region in GROOVE_REGIONS:
+        pan = set(get_pseudoseq(region, scope=Scope.PAN_CLASS).pan_indices)
+        c1 = set(get_pseudoseq(region, scope=Scope.CLASS_I).pan_indices)
+        c2 = set(get_pseudoseq(region, scope=Scope.CLASS_II).pan_indices)
         assert pan == (c1 | c2)
 
-    # Single-string ID lookup and (name, scope) lookup resolve to the exact same object
+    # Single-string ID lookup and (region, scope) lookup resolve to the exact same object
     for ps in all_ps:
         assert isinstance(ps, Pseudoseq)
+        assert isinstance(ps.scope, Scope)
         assert get_pseudoseq(ps.id) is ps
         assert get_pseudoseq(ps) is ps
-        if ps.is_tier:
+        if not ps.is_baseline:
+            assert ps.region is ps.name
             assert get_pseudoseq(ps.name, scope=ps.scope) is ps
             assert get_pseudoseq(f"{ps.scope}:{ps.name}") is ps
+        else:
+            assert ps.region is None
 
     # NetMHCpan/NetMHCIIpan match class_i:pocket / class_ii:pocket identically
-    assert get_pseudoseq("netmhcpan").slots == get_pseudoseq("class_i:pocket").slots
-    assert get_pseudoseq("netmhciipan").slots == get_pseudoseq("class_ii:pocket").slots
+    assert get_pseudoseq(PseudoseqBaseline.NETMHCPAN).slots == get_pseudoseq(Region.POCKET, scope=Scope.CLASS_I).slots
+    assert get_pseudoseq(PseudoseqBaseline.NETMHCIIPAN).slots == get_pseudoseq(Region.POCKET, scope=Scope.CLASS_II).slots
 
     # Metadata check on binding_groove
-    bg = get_pseudoseq("binding_groove")
+    bg = get_pseudoseq(Region.BINDING_GROOVE)
     assert len(bg) == 87
     assert isinstance(bg.positions[0], PseudoseqPosition)
     assert bg.positions[0].index == 0
     assert IMGT_PAN_CLASS_GROOVE_SLOTS[bg.positions[0].pan_index] == bg.positions[0].slot
     as_dict = bg.to_dict()
-    assert as_dict["id"] == "binding_groove" and as_dict["length"] == 87 and len(as_dict["positions"]) == 87
+    assert as_dict["id"] == "binding_groove" and as_dict["is_baseline"] is False
+    assert as_dict["length"] == 87 and len(as_dict["positions"]) == 87
 
-    # Invalid names and conflicting scopes fail loudly
+    # Invalid names, non-groove regions, and conflicting scopes fail loudly
     with pytest.raises(ValueError, match="Unknown pseudoseq"):
         get_pseudoseq("bogus_name")
-    with pytest.raises(ValueError, match="Unknown pseudoseq scope"):
-        get_pseudoseq("pocket", scope="bogus_scope")
+    with pytest.raises(ValueError, match="Unknown scope"):
+        get_pseudoseq(Region.POCKET, scope="bogus_scope")
+    with pytest.raises(ValueError, match="not a groove pseudosequence"):
+        get_pseudoseq(Region.ECTODOMAIN)
+    with pytest.raises(ValueError, match="not a groove pseudosequence"):
+        get_pseudoseq(Region.CHAIN)
     with pytest.raises(ValueError, match="only supports scope='class_i'"):
-        get_pseudoseq("netmhcpan", scope="class_ii")
+        get_pseudoseq(PseudoseqBaseline.NETMHCPAN, scope=Scope.CLASS_II)
     with pytest.raises(ValueError, match="conflicts with scope"):
-        get_pseudoseq("class_i:binding_groove", scope="class_ii")
+        get_pseudoseq("class_i:binding_groove", scope=Scope.CLASS_II)
 
 
 def test_pseudoseq_extraction_and_scope_guardrails(tmp_path: Path):
@@ -290,10 +320,10 @@ def test_pseudoseq_extraction_and_scope_guardrails(tmp_path: Path):
         assert seq == cat.pseudoseq(q, "groove_core")
 
 
-def test_catalog_align_all_supports_class_i_and_class_ii_scopes():
+def test_catalog_align_all_supports_regions_and_scopes():
     cat = _mini_catalog()
 
-    df_c1 = cat.align_all(mode="groove", scope="class_i")
+    df_c1 = cat.align_all(region=Region.GROOVE, scope=Scope.CLASS_I)
     assert list(df_c1["allele"]) == ["HLA-A*02:01"]
     row_c1 = df_c1.iloc[0]
     assert len(row_c1["pocket_aligned"]) == 34
@@ -301,9 +331,15 @@ def test_catalog_align_all_supports_class_i_and_class_ii_scopes():
     assert len(row_c1["binding_groove_aligned"]) == 84
     assert len(row_c1["groove_surface_aligned"]) == 97
     assert len(row_c1["groove_aligned"]) == 196
-    assert row_c1["pocket_aligned"] == cat.pseudoseq("HLA-A*02:01", "netmhcpan")
+    assert row_c1["pocket_aligned"] == cat.pseudoseq("HLA-A*02:01", PseudoseqBaseline.NETMHCPAN)
 
-    df_c2 = cat.align_all(mode="groove", scope="class_ii", class_ii_pairs=["HLA-DQA1*05:01/DQB1*02:01"])
+    # Single compact groove region emits just that region's aligned column
+    df_bg_c2 = cat.align_all(region=Region.BINDING_GROOVE, scope=Scope.CLASS_II, class_ii_pairs=["HLA-DQA1*05:01/DQB1*02:01"])
+    assert "binding_groove_aligned" in df_bg_c2.columns
+    assert "groove_aligned" not in df_bg_c2.columns and "pocket_aligned" not in df_bg_c2.columns
+    assert all(len(s) == 77 for s in df_bg_c2["binding_groove_aligned"])
+
+    df_c2 = cat.align_all(region=Region.GROOVE, scope=Scope.CLASS_II, class_ii_pairs=["HLA-DQA1*05:01/DQB1*02:01"])
     assert set(df_c2["mhc_class"]) == {"II"}
     assert "HLA-DQA1*05:01/HLA-DQB1*02:01" in set(df_c2["allele"])
     for row in df_c2.to_dict("records"):
@@ -313,10 +349,14 @@ def test_catalog_align_all_supports_class_i_and_class_ii_scopes():
         assert len(row["groove_surface_aligned"]) == 90
         assert len(row["groove_aligned"]) == 185
 
-    with pytest.raises(ValueError, match="only supported when mode='groove'"):
-        list(cat.iter_aligned(mode="chain", scope="class_i"))
+    with pytest.raises(ValueError, match="only supported for groove regions"):
+        list(cat.iter_aligned(region=Region.CHAIN, scope=Scope.CLASS_I))
+    with pytest.raises(ValueError, match="only supported for groove regions"):
+        list(cat.iter_aligned(region=Region.ECTODOMAIN, scope=Scope.CLASS_I))
+    with pytest.raises(ValueError, match="only supported when region=Region.CHAIN"):
+        list(cat.iter_aligned(region=Region.GROOVE, include_b2m=True))
     with pytest.raises(ValueError, match="conflicts with mhc_class"):
-        list(cat.iter_aligned(mode="groove", scope="class_i", mhc_class="II"))
+        list(cat.iter_aligned(region=Region.GROOVE, scope=Scope.CLASS_I, mhc_class="II"))
 
 
 def test_cli_pseudoseq_and_scoped_align(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
@@ -330,6 +370,7 @@ def test_cli_pseudoseq_and_scoped_align(tmp_path: Path, capsys: pytest.CaptureFi
     listed = json.loads(capsys.readouterr().out)
     assert [item["id"] for item in listed] == ["pocket", "groove_core", "binding_groove", "groove_surface", "groove"]
     assert [item["length"] for item in listed] == [46, 72, 87, 100, 201]
+    assert all(item["is_baseline"] is False for item in listed)
 
     # --info
     main(["pseudoseq", "--info", "class_ii:pocket", "--format", "json"])
@@ -337,7 +378,7 @@ def test_cli_pseudoseq_and_scoped_align(tmp_path: Path, capsys: pytest.CaptureFi
     assert info["id"] == "class_ii:pocket" and info["length"] == 34 and len(info["positions"]) == 34
 
     # Single and batch allele extraction
-    main(["pseudoseq", "HLA-A*02:01", "--name", "netmhcpan", "--output-dir", str(tmp_path)])
+    main(["pseudoseq", "HLA-A*02:01", "--region", "netmhcpan", "--output-dir", str(tmp_path)])
     assert capsys.readouterr().out.strip() == "YFAMYGEKVAHTHVDTLYVRYHYYTWAVLAYTWY"
 
     main(
@@ -345,7 +386,7 @@ def test_cli_pseudoseq_and_scoped_align(tmp_path: Path, capsys: pytest.CaptureFi
             "pseudoseq",
             "HLA-A*02:01",
             "HLA-DRA*01:01/DRB1*04:01",
-            "--name",
+            "--region",
             "binding_groove",
             "--output-dir",
             str(tmp_path),
@@ -358,20 +399,18 @@ def test_cli_pseudoseq_and_scoped_align(tmp_path: Path, capsys: pytest.CaptureFi
     assert len(out["sequences"]["HLA-A*02:01"]) == 87
     assert len(out["sequences"]["HLA-DRA*01:01/DRB1*04:01"]) == 87
 
-    # Scoped mhcseqs align --mode groove --scope class_ii
+    # Scoped mhcseqs align --region binding_groove --scope class_ii (auto-selects binding_groove_aligned for FASTA)
     main(
         [
             "align",
-            "--mode",
-            "groove",
+            "--region",
+            "binding_groove",
             "--scope",
             "class_ii",
             "--output-dir",
             str(tmp_path),
             "--format",
             "fasta",
-            "--column",
-            "binding_groove_aligned",
         ]
     )
     fasta = capsys.readouterr().out
@@ -512,14 +551,14 @@ def test_historic_alias_roundtrip_and_enriched_align_all_metadata():
         "is_functional",
         "aliases",
     }
-    for mode in ("chain", "groove", "ectodomain"):
-        kwargs = {"class_ii_pairs": ["HLA-DQA1*05:01/DQB1*02:01"]} if mode != "chain" else {}
-        df = cat.align_all(mode=mode, **kwargs)
+    for region in (Region.CHAIN, Region.GROOVE, Region.ECTODOMAIN):
+        kwargs = {"class_ii_pairs": ["HLA-DQA1*05:01/DQB1*02:01"]} if region is not Region.CHAIN else {}
+        df = cat.align_all(region=region, **kwargs)
         assert expected_meta.issubset(df.columns)
-        if mode != "ectodomain":
+        if region is not Region.ECTODOMAIN:
             assert "groove_status" in df.columns
 
-    df_groove = cat.align_all(mode="groove", class_ii_pairs=["HLA-DQA1*05:01/DQB1*02:01"])
+    df_groove = cat.align_all(region=Region.GROOVE, class_ii_pairs=["HLA-DQA1*05:01/DQB1*02:01"])
     by_allele = df_groove.set_index("allele")
     assert by_allele.loc["Mamu-A1*001:01", "gene"] == "A1"
     assert by_allele.loc["Mamu-A1*001:01", "species_prefix"] == "Mamu"
@@ -611,10 +650,10 @@ def test_pseudoseqs_dataframe_explicit_and_catalog_modes():
             assert row["mhcflurry_37_groove"] == ""
             assert row["mhcflurry_39"] == ""
 
-    # Custom names, custom gap/missing placeholders, and empty allele list
+    # Custom regions, custom gap/missing placeholders, and empty allele list
     df_custom = cat.pseudoseqs_dataframe(
         ["HLA-A*02:01", "HLA-DQ2.5"],
-        names=["binding_groove", "mhcflurry_39"],
+        regions=[Region.BINDING_GROOVE, PseudoseqBaseline.MHCFLURRY_39],
         deleted=".",
     )
     assert list(df_custom.columns[-2:]) == ["binding_groove", "mhcflurry_39"]
@@ -632,14 +671,14 @@ def test_pseudoseqs_dataframe_explicit_and_catalog_modes():
     assert "HLA-A*02:01" in set(df_cat["allele"])
     assert "HLA-DQA1*05:01/HLA-DQB1*02:01" in set(df_cat["allele"])
 
-    df_c1 = cat.pseudoseqs_dataframe(scope="class_i", include_baselines=False)
+    df_c1 = cat.pseudoseqs_dataframe(scope=Scope.CLASS_I, include_baselines=False)
     assert set(df_c1["mhc_class"]) == {"I"}
     assert list(df_c1.columns[-5:]) == ["pocket", "groove_core", "binding_groove", "groove_surface", "groove"]
     assert all(len(s) == 34 for s in df_c1["pocket"])
     assert all(len(s) == 84 for s in df_c1["binding_groove"])
     assert all(len(s) == 196 for s in df_c1["groove"])
 
-    df_c2 = cat.pseudoseqs_dataframe(scope="class_ii", class_ii_pairs=["HLA-DQA1*05:01/DQB1*02:01"])
+    df_c2 = cat.pseudoseqs_dataframe(scope=Scope.CLASS_II, class_ii_pairs=["HLA-DQA1*05:01/DQB1*02:01"])
     assert set(df_c2["mhc_class"]) == {"II"}
     assert "netmhciipan" in df_c2.columns and "netmhcpan" not in df_c2.columns
     assert all(len(s) == 34 for s in df_c2["pocket"])
@@ -650,11 +689,11 @@ def test_pseudoseqs_dataframe_explicit_and_catalog_modes():
     with pytest.raises(ValueError, match="cannot be combined"):
         cat.pseudoseqs_dataframe(["HLA-A*02:01"], species="Homo sapiens")
     with pytest.raises(ValueError, match="incompatible with scope='class_i'"):
-        cat.pseudoseqs_dataframe(["HLA-DRB1*04:01"], scope="class_i")
+        cat.pseudoseqs_dataframe(["HLA-DRB1*04:01"], scope=Scope.CLASS_I)
     with pytest.raises(ValueError, match="incompatible with scope='class_ii'"):
-        cat.pseudoseqs_dataframe(["HLA-A*02:01"], scope="class_ii")
+        cat.pseudoseqs_dataframe(["HLA-A*02:01"], scope=Scope.CLASS_II)
     with pytest.raises(ValueError, match="conflicts with mhc_class"):
-        cat.pseudoseqs_dataframe(scope="class_i", mhc_class="II")
+        cat.pseudoseqs_dataframe(scope=Scope.CLASS_I, mhc_class="II")
 
 
 def test_cli_pseudoseq_table_and_tsv(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
@@ -673,14 +712,14 @@ def test_cli_pseudoseq_table_and_tsv(tmp_path: Path, capsys: pytest.CaptureFixtu
     assert len(rows[0]["binding_groove"]) == 87 and len(rows[0]["netmhcpan"]) == 34 and rows[0]["netmhciipan"] == ""
     assert len(rows[2]["binding_groove"]) == 87 and rows[2]["netmhcpan"] == "" and len(rows[2]["netmhciipan"]) == 34
 
-    # Filtered catalog --table --tiers-only --format json
+    # Filtered catalog --table --no-baselines --format json
     main(
         [
             "pseudoseq",
             "--table",
             "--species",
             "Macaca mulatta",
-            "--tiers-only",
+            "--no-baselines",
             "--format",
             "json",
             "--output-dir",

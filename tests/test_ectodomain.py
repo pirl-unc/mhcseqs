@@ -599,15 +599,15 @@ def test_issue_268_saha_cagi_and_h2_ab_four_domain_ectodomain_resolution():
     assert cagi_pair_mut.stalk2_source == "missing"
     assert cagi_pair_mut.stalk_source == "missing"
 
-    # Cognate beta-filtered alignment works in both mode="groove" and mode="ectodomain"
-    beta_grooves = list(cat.iter_aligned(mode="groove", species="Carassius gibelio", chain="beta"))
+    # Cognate beta-filtered alignment works in both region="groove" and region="ectodomain"
+    beta_grooves = list(cat.iter_aligned(region="groove", species="Carassius gibelio", chain="beta"))
     assert len(beta_grooves) >= 1
     assert all(len(r["groove_aligned"]) == 201 for r in beta_grooves)
     assert all(len(r["groove_surface_aligned"]) == 100 for r in beta_grooves)
     assert all(len(r["binding_groove_aligned"]) == 87 for r in beta_grooves)
     assert all(len(r["groove_core_aligned"]) == 72 for r in beta_grooves)
     assert all(len(r["pocket_aligned"]) == 46 for r in beta_grooves)
-    beta_ectos = list(cat.iter_aligned(mode="ectodomain", species="Carassius gibelio", chain="beta"))
+    beta_ectos = list(cat.iter_aligned(region="ectodomain", species="Carassius gibelio", chain="beta"))
     assert len(beta_ectos) >= 1
     assert all(len(r["ectodomain_aligned"]) == 401 for r in beta_ectos)
 

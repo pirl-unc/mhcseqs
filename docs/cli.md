@@ -14,7 +14,7 @@ versioned datasets. Run `mhcseqs <command> --help` for every option.
 | `mhcseqs lookup` | Look up an allele from built CSVs |
 | `mhcseqs ectodomain` | Resolve a 4-domain MHC ectodomain `(groove1, groove2, stalk1, stalk2)` |
 | `mhcseqs pseudoseq` | List, inspect, or extract named binding-groove pseudosequences |
-| `mhcseqs align` | Export IMGT alignments across the catalog (chain, scoped groove tiers, or 401-slot ectodomain mode) |
+| `mhcseqs align` | Export IMGT alignments across the catalog by `--region` and `--scope` |
 | `mhcseqs b2m` | Look up curated vertebrate beta-2-microglobulin (B2M) reference sequences |
 | `mhcseqs coreceptor` | Look up curated MHC-docking coreceptor and innate-receptor ectodomains |
 | `mhcseqs data list` | List cached source and built data files |
@@ -104,7 +104,7 @@ per-column IMGT and canonical mature residue coordinates, or extracts aligned
 pseudosequences for one or more alleles:
 
 ```bash
-# List all 19 named pseudosequences (3x5 structural tiers + published baselines)
+# List all 19 named pseudosequences (3x5 groove regions + published baselines)
 mhcseqs pseudoseq --list
 mhcseqs pseudoseq --list --scope pan_class
 
@@ -112,39 +112,38 @@ mhcseqs pseudoseq --list --scope pan_class
 mhcseqs pseudoseq --info binding_groove
 
 # Extract aligned pseudosequences
-mhcseqs pseudoseq "HLA-A*02:01" "HLA-DRA*01:01/DRB1*04:01" --name binding_groove
-mhcseqs pseudoseq "HLA-DRB1*04:01" --name class_ii:binding_groove --format json
-mhcseqs pseudoseq "HLA-A*02:01" --name mhcflurry_39
+mhcseqs pseudoseq "HLA-A*02:01" "HLA-DRA*01:01/DRB1*04:01" --region binding_groove
+mhcseqs pseudoseq "HLA-DRB1*04:01" --region binding_groove --scope class_ii --format json
+mhcseqs pseudoseq "HLA-A*02:01" --region mhcflurry_39
 
-# Export a full metadata + aliases + all-tiers (+ baselines) table in one pass
+# Export a full metadata + aliases + all-regions (+ baselines) table in one pass
 mhcseqs pseudoseq "HLA-A*02:01" "Mamu-A*01" "HLA-DQ2.5" --table --format csv
 mhcseqs pseudoseq --table --species "Sarcophilus harrisii" --functional-only --format tsv -o devil-pseudoseqs.tsv
 ```
 
 ## Align the allele catalog
 
-`mhcseqs align` runs deduplicated IMGT alignment across the built catalog in
-per-chain mode (`--mode chain`, default), paired binding-groove mode
-(`--mode groove`, supporting `--scope pan_class|class_i|class_ii`), or full
-401-slot 4-domain complex mode (`--mode ectodomain`), exporting CSV, TSV, or
-FASTA:
+`mhcseqs align` runs deduplicated IMGT alignment across the built catalog by
+`--region` (`pocket`, `groove_core`, `binding_groove`, `groove_surface`,
+`groove` [default], `ectodomain`, or `chain`) and `--scope` (`pan_class`
+[default], `class_i`, or `class_ii`), exporting CSV, TSV, or FASTA:
 
 ```bash
 # Paired 201-slot full all-species peptide-presenting groove alignment across Class I and Class II
-mhcseqs align --mode groove --format fasta -o grooves-aligned.fasta
+mhcseqs align --region groove --format fasta -o grooves-aligned.fasta
 
 # Compact 87-slot binding-groove MSA (or 77-slot Class II-only via --scope class_ii)
-mhcseqs align --mode groove --format fasta --column binding_groove_aligned -o binding-grooves-87.fasta
-mhcseqs align --mode groove --scope class_ii --format fasta --column binding_groove_aligned -o c2-binding-grooves-77.fasta
+mhcseqs align --region binding_groove --format fasta -o binding-grooves-87.fasta
+mhcseqs align --region binding_groove --scope class_ii --format fasta -o c2-binding-grooves-77.fasta
 
 # Full per-chain pan-class alignment (CSV) including B2M on the B2M_ALPHA2 frame
-mhcseqs align --mode chain --include-b2m -o catalog-aligned.csv
+mhcseqs align --region chain --include-b2m -o catalog-aligned.csv
 
 # FASTA MSA of all B2M + MHC-II alpha2 C1-set stalk domains
-mhcseqs align --mode chain --include-b2m --format fasta --column b2m_alpha2_aligned -o b2m-alpha2.fasta
+mhcseqs align --region chain --include-b2m --format fasta --column b2m_alpha2_aligned -o b2m-alpha2.fasta
 
 # 401-slot 4-domain human ectodomain alignment (TSV or FASTA)
-mhcseqs align --mode ectodomain --species "Homo sapiens" --stalk-fallback gene_consensus --format fasta -o human-ectodomains.fasta
+mhcseqs align --region ectodomain --species "Homo sapiens" --stalk-fallback gene_consensus --format fasta -o human-ectodomains.fasta
 ```
 
 ## Look up vertebrate B2M sequences

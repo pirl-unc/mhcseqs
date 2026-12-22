@@ -74,7 +74,7 @@ mhcseqs data install catalog                  # download prebuilt release CSVs
 mhcseqs build                                 # or build CSVs locally from IMGT/IPD FASTAs
 mhcseqs lookup "HLA-A*02:01"                  # print one allele's record
 mhcseqs ectodomain "HLA-A*02:01"              # resolve 4-domain ectodomain (groove1/2 + stalk1/2)
-mhcseqs align --mhc-class I --include-b2m     # pan-class IMGT alignment across the catalog
+mhcseqs align --region binding_groove --scope class_ii  # pan-class or class-specific IMGT alignment across the catalog
 mhcseqs b2m "Sus sp."                         # look up curated vertebrate B2M (offline)
 mhcseqs coreceptor "human_CD8ab"              # look up curated coreceptor/NK ectodomains (offline)
 mhcseqs data list                             # cached downloads and built CSVs
@@ -104,9 +104,9 @@ eval "$(register-python-argcomplete mhcseqs)"
 Full documentation: [pirl-unc.github.io/mhcseqs](https://pirl-unc.github.io/mhcseqs/).
 
 - [Command line](https://pirl-unc.github.io/mhcseqs/cli/): `build`, `lookup`, `ectodomain`, `pseudoseq`, `align`, `b2m`, `coreceptor`, and the `data` subcommands
-- [Python API](https://pirl-unc.github.io/mhcseqs/python-api/): `AlleleRecord`, `AlleleCatalog`, `pseudoseq`/`pseudoseqs`/`pseudoseqs_dataframe`, `allele_aliases`, 4-domain `EctodomainRecord`, `B2MRecord`, `CoreceptorComplex`, pan-class IMGT helpers, and module reference
+- [Python API](https://pirl-unc.github.io/mhcseqs/python-api/): `AlleleRecord`, `AlleleCatalog`, `Region`/`Scope`, `pseudoseq`/`pseudoseqs`/`pseudoseqs_dataframe`, `allele_aliases`, 4-domain `EctodomainRecord`, `B2MRecord`, `CoreceptorComplex`, pan-class IMGT helpers, and module reference
 - [Structural decomposition](https://pirl-unc.github.io/mhcseqs/parsing/): the domain grammar, how the alignment-free parser scores a decomposition, groove status codes, literature basis
-- [Pan-class IMGT alignment](https://pirl-unc.github.io/mhcseqs/pan-class-alignment/): unified `pseudoseq` registry across five nested structural tiers (`46/72/87/100/201` pan-class, `34/69/84/97/196` Class I, `34/65/77/90/185` Class II), NetMHCpan/NetMHCIIpan/MHCflurry baselines, per-column metadata, and 401-slot ectodomain alignment
+- [Pan-class IMGT alignment](https://pirl-unc.github.io/mhcseqs/pan-class-alignment/): unified `Region` x `Scope` pseudosequence registry (`46/72/87/100/201` pan-class, `34/69/84/97/196` Class I, `34/65/77/90/185` Class II), NetMHCpan/NetMHCIIpan/MHCflurry baselines, per-column metadata, and 401-slot ectodomain alignment
 - [Datasets and columns](https://pirl-unc.github.io/mhcseqs/data/): catalog columns, curated B2M and coreceptor tables, and the versioned `mhc-proteins` record layer
 - [Living Technical Report](https://pirl-unc.github.io/mhcseqs/technical-report/): up-to-date architecture, curation methods, quality-control invariants, and validation benchmarks (and the frozen November 2026 [whitepaper snapshot](https://pirl-unc.github.io/mhcseqs/whitepaper/))
 

@@ -1062,7 +1062,7 @@ def test_cli_align_chain_and_ectodomain(tmp_path, capsys, monkeypatch):
             "align",
             "--output-dir",
             str(tmp_path),
-            "--mode",
+            "--region",
             "chain",
             "--include-b2m",
             "--species",
@@ -1083,7 +1083,7 @@ def test_cli_align_chain_and_ectodomain(tmp_path, capsys, monkeypatch):
             "align",
             "--output-dir",
             str(tmp_path),
-            "--mode",
+            "--region",
             "ectodomain",
             "--format",
             "tsv",
@@ -1098,42 +1098,43 @@ def test_cli_align_chain_and_ectodomain(tmp_path, capsys, monkeypatch):
     for line in lines[1:]:
         assert len(line.split("\t")[ecto_idx]) == 401
 
-    # Groove mode emits all 5 nested pan-class tiers across Class I and Class II
-    main(["align", "--output-dir", str(tmp_path), "--mode", "groove", "--format", "fasta"])
+    # Groove region (default) emits all 5 nested pan-class regions across Class I and Class II
+    main(["align", "--output-dir", str(tmp_path), "--region", "groove", "--format", "fasta"])
     groove_fasta = capsys.readouterr().out
     assert ">HLA-A*02:01|groove_aligned\n" in groove_fasta
     assert ">HLA-DRA*01:01/HLA-DRB1*01:01|groove_aligned\n" in groove_fasta
     groove_seqs = [line for line in groove_fasta.strip().splitlines() if not line.startswith(">")]
     assert len(groove_seqs) == 2 and all(len(s) == 201 for s in groove_seqs)
 
-    for col, expected_len in (
-        ("pocket_aligned", 46),
-        ("groove_core_aligned", 72),
-        ("binding_groove_aligned", 87),
-        ("groove_surface_aligned", 100),
+    for reg, expected_len in (
+        ("pocket", 46),
+        ("groove_core", 72),
+        ("binding_groove", 87),
+        ("groove_surface", 100),
     ):
-        main(["align", "--output-dir", str(tmp_path), "--mode", "groove", "--format", "fasta", "--column", col])
-        tier_fasta = capsys.readouterr().out
-        assert f">HLA-A*02:01|{col}\n" in tier_fasta
-        assert f">HLA-DRA*01:01/HLA-DRB1*01:01|{col}\n" in tier_fasta
-        tier_seqs = [line for line in tier_fasta.strip().splitlines() if not line.startswith(">")]
-        assert len(tier_seqs) == 2 and all(len(s) == expected_len for s in tier_seqs)
+        col = f"{reg}_aligned"
+        main(["align", "--output-dir", str(tmp_path), "--region", reg, "--format", "fasta"])
+        reg_fasta = capsys.readouterr().out
+        assert f">HLA-A*02:01|{col}\n" in reg_fasta
+        assert f">HLA-DRA*01:01/HLA-DRB1*01:01|{col}\n" in reg_fasta
+        reg_seqs = [line for line in reg_fasta.strip().splitlines() if not line.startswith(">")]
+        assert len(reg_seqs) == 2 and all(len(s) == expected_len for s in reg_seqs)
 
-    # Mixed chain-mode FASTA emits all non-empty aligned domain columns (does not drop Class II beta or B2M)
-    main(["align", "--output-dir", str(tmp_path), "--mode", "chain", "--include-b2m", "--species", "Homo sapiens", "--format", "fasta"])
+    # Mixed chain-region FASTA emits all non-empty aligned domain columns (does not drop Class II beta or B2M)
+    main(["align", "--output-dir", str(tmp_path), "--region", "chain", "--include-b2m", "--species", "Homo sapiens", "--format", "fasta"])
     mixed_fasta = capsys.readouterr().out
     assert ">HLA-A*02:01|groove1_aligned\n" in mixed_fasta
     assert ">HLA-DRB1*01:01|groove2_aligned\n" in mixed_fasta
     assert ">B2M_human|b2m_alpha2_aligned\n" in mixed_fasta
 
-    # Incompatible --column for --mode fails fast with exit 2 instead of silently emitting 0 bytes
+    # Incompatible --column for --region fails fast with exit 2 instead of silently emitting 0 bytes
     with pytest.raises(SystemExit) as bad_col_exc:
-        main(["align", "--output-dir", str(tmp_path), "--mode", "chain", "--format", "fasta", "--column", "ectodomain_aligned"])
+        main(["align", "--output-dir", str(tmp_path), "--region", "chain", "--format", "fasta", "--column", "ectodomain_aligned"])
     assert bad_col_exc.value.code == 2
-    assert "not available in mode 'chain'" in capsys.readouterr().err
+    assert "not available for region 'chain'" in capsys.readouterr().err
 
-    # Default FASTA column in chain mode adapts to beta-only and B2M-only filters
-    main(["align", "--output-dir", str(tmp_path), "--mode", "chain", "--mhc-class", "II", "--chain", "beta", "--format", "fasta"])
+    # Default FASTA column in chain region adapts to beta-only and B2M-only filters
+    main(["align", "--output-dir", str(tmp_path), "--region", "chain", "--mhc-class", "II", "--chain", "beta", "--format", "fasta"])
     beta_fasta = capsys.readouterr().out
     assert ">HLA-DRB1*01:01|groove2_aligned" in beta_fasta
 
@@ -1142,7 +1143,7 @@ def test_cli_align_chain_and_ectodomain(tmp_path, capsys, monkeypatch):
             "align",
             "--output-dir",
             str(tmp_path),
-            "--mode",
+            "--region",
             "chain",
             "--chain",
             "b2m",
