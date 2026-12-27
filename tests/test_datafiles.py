@@ -142,6 +142,30 @@ def test_open_text_file_roundtrips_plain_and_deterministic_gzip(tmp_path):
     assert gz1.read_bytes() == gz2.read_bytes()
 
 
+def test_padded_group_alias_is_a_fallback_and_preserves_exact_matches():
+    from mhcseqs.catalog import AlleleCatalog
+    from mhcseqs.datafiles import build_ranked_query_candidates, match_allele_row
+
+    exact, fallback = build_ranked_query_candidates("Mamu-B*017")
+    assert "mamu-b*017:01" in fallback
+    assert "mamu-b*017:01" not in exact
+    assert match_allele_row({"two_field_allele": "Mamu-B*017:01"}, "Mamu-B*017")
+    catalog = AlleleCatalog.from_rows([{"two_field_allele": name} for name in ("Mamu-B*017:01", "Mamu-B*017", "Mamu-B*017:02")])
+    assert [entry.allele for entry in catalog.get_all("Mamu-B*017")] == ["Mamu-B*017"]
+    assert [entry.allele for entry in catalog.get_all("Mamu-B*017:02")] == ["Mamu-B*017:02"]
+
+
+def test_padded_groups_never_guess_a_subtype_or_follow_a_different_lineage():
+    from mhcseqs.catalog import AlleleCatalog
+
+    # The historical alias B*20 was reassigned to a different lineage.
+    names = ("Mamu-B*068:06", "Mamu-B*007:01", "Mafa-B*017:01", "Mamu-B*017:01")
+    catalog = AlleleCatalog.from_rows([{"two_field_allele": name} for name in names])
+    assert [entry.allele for entry in catalog.get_all("Mamu-B*20")] == ["Mamu-B*068:06"]
+    for query in ("Mamu-B*020", "Mamu-B*007", "Mafa-B*017", "Mamu-B*017N", "Mamu-B*017:02"):
+        assert catalog.get(query) is None, query
+
+
 def test_ranked_query_candidates_prevent_genus_shadowing_and_expand_tilde(tmp_path, monkeypatch):
     """Issue #283: exact species rows beat genus-parent bridges; find_csv expands '~'; match_allele_row matches H2 aliases."""
     from mhcseqs.catalog import AlleleCatalog

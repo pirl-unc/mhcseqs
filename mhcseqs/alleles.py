@@ -160,6 +160,26 @@ def parse_allele_name(
     return parsed
 
 
+def padded_group_alias(group: mhcgnomes.Allele) -> mhcgnomes.Allele | None:
+    """Recover a legacy alias after first-field normalization, if it refines this group.
+
+    For example, mhcgnomes records the alias for Mamu-B*17 under that
+    spelling, while ordinary parsing renders it as Mamu-B*017. A historic
+    reassignment such as Mamu-B*20 to Mamu-B*068:06 cannot identify a
+    member of Mamu-B*020.
+    """
+    if len(group.allele_fields) != 1 or group.annotations or group.mutations:
+        return None
+    field = group.allele_fields[0]
+    if len(field) != 3 or not field.isdigit() or field[0] != "0":
+        return None
+    legacy = mhcgnomes.Allele(group.gene, (field[1:],), normalize_fields=False)
+    target = mhcgnomes.parse(legacy.to_string(), use_allele_aliases=True, raise_on_error=False)
+    if isinstance(target, mhcgnomes.Allele) and len(target.allele_fields) > 1 and target.restrict_allele_fields(1) == group:
+        return target
+    return None
+
+
 def canonical_species_prefix(species: Any) -> str:
     """Return the canonical parseable species prefix for an mhcgnomes ``Species``.
 
