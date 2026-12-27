@@ -241,7 +241,7 @@ ALLELE_LOOKUP_FIELDS = (
 def _cached_ranked_query_candidates(token: str) -> tuple[frozenset[str], frozenset[str]]:
     import mhcgnomes
 
-    from .alleles import MOLECULE_RESULT_TYPES, canonical_allele_name, is_generated_short_prefix, parse_allele_name
+    from .alleles import MOLECULE_RESULT_TYPES, canonical_allele_name, is_generated_short_prefix, padded_group_alias, parse_allele_name
     from .species import full_species_name_alias
 
     exact_candidates = {token.casefold()}
@@ -253,6 +253,8 @@ def _cached_ranked_query_candidates(token: str) -> tuple[frozenset[str], frozens
         use_allele_aliases=True,
         raise_on_error=False,
     )
+    if isinstance(parsed, mhcgnomes.Allele) and aliased == parsed:
+        aliased = padded_group_alias(parsed)
     if aliased is not None and not is_generated_short_prefix(token, aliased) and aliased != parsed:
         aliased_restricted = aliased.restrict_allele_fields(2)
         for obj in (aliased, aliased_restricted):
@@ -351,8 +353,9 @@ def build_ranked_query_candidates(query: str) -> tuple[set[str], set[str]]:
     """Return ``(exact_candidates, fallback_candidates)`` for ranked allele lookup.
 
     *exact_candidates* includes the queried species' own canonical, raw, and
-    binomial-alias forms; *fallback_candidates* holds genus-parent and sibling
-    member-species bridges so exact species rows always outrank genus bridges.
+    binomial-alias forms. *fallback_candidates* includes attested allele
+    aliases and genus or sibling species bridges. An exact row always wins.
+    A normalized group can use a legacy alias only within that group.
     """
     token = query.strip()
     if not token:
