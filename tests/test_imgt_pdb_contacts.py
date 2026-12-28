@@ -611,14 +611,14 @@ PDB_STRUCTURES: tuple[tuple[str, str, str, str, str, dict[tuple[str, str], str]]
     ),
     (
         "H2-IEk",
-        "PDB 1IEB (mouse I-Ek; E70/K71/R72 and F86)",
+        "PDB 4P2R (mouse I-Ek; Q70/K71/R72 and F86)",
         "II",
         "IKEEHTIIQAEFYLLPDKRGEFMFDFDGDEIFHVDIEKSETIWRLEEFAKFASFEAQGALANIAVDKANLDVMKERSNNTPDA",
-        "VRDSRPWFLEYCKSECHFYNGTQRVRFLKRYFYNLEENLRFDSDVGEFRAVTELGRPDAENWNSQPEILDEKRAAVDTYCRHNYEIFDNFLVPR",
+        "VRDSRPWFLEYCKSECHFYNGTQRVRLLVRYFYNLEENLRFDSDVGEFRAVTELGRPDAENWNSQPEFLEQKRAEVDTVCRHNYEIFDNFLVPR",
         {
             ("HALF1", "84"): "R",
             ("HALF2", "55"): "D",
-            ("HALF2", "66"): "E",
+            ("HALF2", "66"): "Q",
             ("HALF2", "67"): "K",
             ("HALF2", "68"): "R",
             ("HALF2", "81"): "F",
