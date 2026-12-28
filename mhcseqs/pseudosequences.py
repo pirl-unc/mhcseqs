@@ -690,7 +690,7 @@ def _build_registry() -> tuple[tuple[Pseudoseq, ...], dict[str, Pseudoseq], dict
             ps_id="netmhcpan",
             name=PseudoseqBaseline.NETMHCPAN,
             scope=Scope.CLASS_I,
-            description="Published NetMHCpan-4.1 34-aa Class I pseudosequence (same slots as class_i:pocket).",
+            description="Structural IMGT projection of NetMHCpan-4.1 positions. Use mhcseqs netmhc for predictor alignment.",
             pan_slots=IMGT_PAN_CLASS_NETMHCPAN_SLOTS,
             meta_table=meta,
             is_baseline=True,
@@ -699,7 +699,7 @@ def _build_registry() -> tuple[tuple[Pseudoseq, ...], dict[str, Pseudoseq], dict
             ps_id="netmhciipan",
             name=PseudoseqBaseline.NETMHCIIPAN,
             scope=Scope.CLASS_II,
-            description="Published NetMHCIIpan-4.0 34-aa Class II pseudosequence (same slots as class_ii:pocket).",
+            description="Structural IMGT projection of NetMHCIIpan-4.0 positions. Use mhcseqs netmhc for predictor alignment.",
             pan_slots=IMGT_PAN_CLASS_NETMHCIIPAN_SLOTS,
             meta_table=meta,
             is_baseline=True,
@@ -843,7 +843,14 @@ def pseudoseq(
     catalog: AlleleCatalog | None = None,
     search_dir: str | Path | None = None,
 ) -> str:
-    """Extract an aligned MHC groove pseudosequence in one call.
+    """Extract a pseudosequence in the structural IMGT alignment.
+
+    ``netmhcpan`` and ``netmhciipan`` select 34 structural positions.
+    Use :func:`mhcseqs.netmhc_pseudoseq` to align the source protein(s)
+    with the predictor convention, or :func:`mhcseqs.read_netmhc_table`
+    for a stored named row. For HLA-DQA1*05:01/DQB1*02:01, columns 6–7
+    are ``-R`` here, ``XR`` with ``deleted="X"``, and ``RX`` with
+    ``netmhc_pseudoseq``. Changing the gap character never moves a residue.
 
     Parameters
     ----------
