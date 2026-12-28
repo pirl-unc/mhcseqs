@@ -130,6 +130,23 @@ sequence. A predictor's built-in row can reflect an older source or another
 alignment. See [the comparison](https://github.com/pirl-unc/mhcseqs/issues/298)
 before substituting an export for a named row.
 
+For example, structural columns 6–7 of DQ2.5 are `-R`. Setting
+`deleted="X"` changes that to `XR`. Only re-aligning the protein gives `RX`.
+
+Use `resolve_netmhc(allele)` to inspect `mhc_class`, `alpha`, `beta`,
+`groove_status`, `is_complete_groove`, `is_functional`, `is_complete_pseudoseq`,
+`missing_positions` and `deleted_positions`. Positions are one-based.
+An internal deletion can leave a complete groove, and a fragment can retain
+all 34 sites. To require functional records, complete groove boundaries and
+34 observed residues together, pass `require_complete=True` to either
+predictor API or use `mhcseqs netmhc --require-complete`. This also rejects
+legitimate gapped projections such as DQ2.5. Normal export retains them.
+
+`H2-EB*k` and `RT1-Db*l` select the corresponding same-haplotype alpha
+chain. A missing or nonfunctional partner requires an explicit pair.
+`H2-IEb` has no native E-alpha partner. Individual beta records remain
+available through the catalog.
+
 To compare an installed reference table, supply the local two-column file.
 The report retains unresolved IDs, both alignments, source accessions,
 mature-protein SHA-256 digests and one-based changes.

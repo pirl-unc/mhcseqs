@@ -563,14 +563,29 @@ class CatalogEntry:
 
     @property
     def is_complete_groove(self) -> bool:
-        """Whether this entry has a complete ``status == 'ok'`` binding groove."""
+        """Whether all expected groove domains cover both IMGT boundaries.
+
+        The parser can return "ok" for an alignable fragment. Internal
+        deletions are allowed, but terminal truncation and unknown residues
+        are not complete coverage.
+        """
         if self.groove_status != "ok":
             return False
         if self.mhc_class == "I":
-            return bool(self.groove1 and self.groove2)
-        if self.mhc_class == "II":
-            return bool(self.groove_seq)
-        return False
+            if not self.groove1 or not self.groove2:
+                return False
+            indices = (0, 1)
+        elif self.mhc_class == "II" and self.chain in ("alpha", "beta"):
+            indices = (0,) if self.chain == "alpha" else (1,)
+        else:
+            return False
+        alignment = self.align_imgt()
+        domains = (alignment.alpha1, alignment.alpha2)
+        for index in indices:
+            domain = domains[index]
+            if domain is None or not domain.query_seq or domain.is_truncated or "X" in domain.query_seq:
+                return False
+        return True
 
     def to_dict(self) -> dict[str, str]:
         """Serialize back to the ``mhc-full-seqs.csv`` string-dict schema.
@@ -1279,11 +1294,43 @@ class AlleleCatalog:
         return fallback
 
     def _find_cognate_class_ii_partner(self, entry: CatalogEntry) -> CatalogEntry | None:
-        """Locate the tandem genomic alpha/beta partner for curated teleost Class II loci (e.g. Cagi-DDA <-> Cagi-DDB)."""
+        """Match rodent DR orthologs by haplotype or tandem teleost loci by gene."""
         if entry.mhc_class != "II":
             return None
         sp_cf = (entry.species or "").strip().casefold()
         pref_cf = (entry.species_prefix or "").strip().casefold()
+        # H2-E and RT1-D have multiple catalog alpha alleles. Never fall
+        # through to a different haplotype, even when proteins are identical.
+        if entry.chain == "beta" and pref_cf in ("h2", "rt1", "rano"):
+            import mhcgnomes
+
+            pair = mhcgnomes.parse(entry.allele, infer_class2_pairing=True, raise_on_error=False)
+            if not isinstance(pair, mhcgnomes.Pair) or not isinstance(pair.beta, mhcgnomes.Allele):
+                return None
+            alpha = pair.alpha
+            if not isinstance(alpha, mhcgnomes.Gene) or len(pair.beta.allele_fields) != 1:
+                return None
+            family = (alpha.name.upper(), pair.beta.gene.name.upper())
+            if family not in {("EA", "EB"), ("DA", "DB1"), ("DA", "DB")}:
+                return None
+            haplotype = pair.beta.allele_fields[0]
+            # Non-expressing H2-E haplotypes (Mathis et al., 1983, PMC393355).
+            if family == ("EA", "EB") and haplotype in {"b", "s", "f", "q", "g7"}:
+                return None
+            hit = self.get(f"{alpha.to_string()}*{haplotype}")
+            if (
+                hit is not None
+                and hit.mhc_class == "II"
+                and hit.chain == "alpha"
+                and hit.species == entry.species
+                and hit.is_functional
+                and not hit.is_null
+                and not hit.is_pseudogene
+                and hit.groove1
+            ):
+                return hit
+            return None
+
         if sp_cf != "carassius gibelio" and pref_cf not in ("carassiusgibelio", "cagi"):
             return None
         bare = self._bare_gene_name(entry)
@@ -1362,7 +1409,8 @@ class AlleleCatalog:
         - A single monomorphic-alpha Class II beta allele — mammalian ``DRB``
           (e.g. ``"HLA-DRB1*01:01"`` -> ``DRA*01:01``) or avian ``BLB``
           (e.g. ``"Gaga-BLB1*02:01"`` -> ``Gaga-BLA``) — when
-          ``allow_default_dra=True``.
+          ``allow_default_dra=True``. Mouse H2-EB and rat RT1-Db1 require a
+          functional alpha chain of the same haplotype for automatic pairing.
         """
         alpha_query: str | None = None
         beta_query: str | None = None
@@ -1382,7 +1430,7 @@ class AlleleCatalog:
             if alpha_query is None:
                 # Single-allele query: allow default monomorphic alpha pairing
                 # for mammalian DRB -> DRA and avian BLB -> BLA beta chains,
-                # plus cognate genomic tandem pairing for teleost Carassius gibelio loci.
+                # plus haplotype-matched rodent and tandem teleost loci.
                 base_raw, single_muts = self._split_inline_mutations(raw)
                 entry = self.get(base_raw)
                 if entry is None:
@@ -1623,7 +1671,11 @@ class AlleleCatalog:
         missing: str = "X",
         deleted: str = "-",
     ) -> str:
-        """Extract any named MHC binding-groove pseudosequence for *allele* (or Class II pair).
+        """Extract a structural IMGT pseudosequence for *allele* or a Class II pair.
+
+        Even for ``netmhcpan`` and ``netmhciipan``, this selects structural
+        positions. Use :func:`mhcseqs.netmhc_pseudoseq` for predictor alignment.
+        Changing ``deleted`` only changes the character at the existing gap.
 
         Parameters
         ----------

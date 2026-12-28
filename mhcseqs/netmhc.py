@@ -101,7 +101,7 @@ def netmhc_chain(sequence: str, chain: str) -> str:
     return "".join(mapped.get(i, "X") for i in positions)
 
 
-def netmhc_pseudoseq(allele: str, *, catalog: AlleleCatalog | None = None) -> str:
+def netmhc_pseudoseq(allele: str, *, catalog: AlleleCatalog | None = None, require_complete: bool = False) -> str:
     """Extract a NetMHCpan or NetMHCIIpan 34-mer from catalog proteins.
 
     Parameters
@@ -111,6 +111,9 @@ def netmhc_pseudoseq(allele: str, *, catalog: AlleleCatalog | None = None) -> st
         apply. Ambiguous single Class II chains require an explicit pair.
     catalog : AlleleCatalog, optional
         Preloaded catalog. Defaults to the installed catalog.
+    require_complete : bool, optional
+        Require functional chains, complete groove coverage and 34 observed
+        amino acids. See :func:`resolve_netmhc`.
 
     Returns
     -------
@@ -118,7 +121,7 @@ def netmhc_pseudoseq(allele: str, *, catalog: AlleleCatalog | None = None) -> st
         Predictor-style 34-mer with "X" for gaps and missing sites.
         This is a new extraction. Historical named rows can differ.
     """
-    return resolve_netmhc(allele, catalog=catalog).sequence
+    return resolve_netmhc(allele, catalog=catalog, require_complete=require_complete).sequence
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,6 +137,46 @@ class NetMHCProjection:
     raw: str
 
     @property
+    def mhc_class(self) -> str:
+        """Class I or II of the resolved molecule."""
+        return self.alpha.mhc_class
+
+    @property
+    def chains(self) -> tuple[CatalogEntry, ...]:
+        """Input chains in feature order."""
+        return (self.alpha,) if self.beta is None else (self.alpha, self.beta)
+
+    @property
+    def groove_status(self) -> str:
+        """Per-chain parser status, in heavy or alpha/beta order."""
+        return "/".join(chain.groove_status for chain in self.chains)
+
+    @property
+    def is_complete_groove(self) -> bool:
+        """Whether all required groove domains cover both IMGT boundaries."""
+        return all(chain.is_complete_groove for chain in self.chains)
+
+    @property
+    def is_functional(self) -> bool:
+        """Whether all catalog chains are functional, excluding nulls and pseudogenes."""
+        return all(chain.is_functional and not chain.is_null and not chain.is_pseudogene for chain in self.chains)
+
+    @property
+    def missing_positions(self) -> tuple[int, ...]:
+        """One-based columns clipped by local alignment or unknown in the input."""
+        return tuple(i for i, aa in enumerate(self.raw, 1) if aa == "X")
+
+    @property
+    def deleted_positions(self) -> tuple[int, ...]:
+        """One-based internal alignment gaps before table encoding."""
+        return tuple(i for i, aa in enumerate(self.raw, 1) if aa == "-")
+
+    @property
+    def is_complete_pseudoseq(self) -> bool:
+        """Whether every column has an observed amino acid."""
+        return "X" not in self.raw and "-" not in self.raw
+
+    @property
     def sequence(self) -> str:
         """Return the table-style 34-mer, including X for internal deletions."""
         return self.raw.replace("-", "X")
@@ -146,7 +189,7 @@ class NetMHCProjection:
         return get_pseudoseq("netmhciipan").extract(self.alpha.groove1, self.beta.groove2, mhc_class="II")
 
 
-def resolve_netmhc(allele: str, *, catalog: AlleleCatalog | None = None) -> NetMHCProjection:
+def resolve_netmhc(allele: str, *, catalog: AlleleCatalog | None = None, require_complete: bool = False) -> NetMHCProjection:
     """Resolve a molecule and retain the sources for predictor-style extraction.
 
     Parameters
@@ -155,6 +198,11 @@ def resolve_netmhc(allele: str, *, catalog: AlleleCatalog | None = None) -> NetM
         Class I allele or Class II pair query, including catalog aliases.
     catalog : AlleleCatalog, optional
         Loaded catalog. Defaults to the installed catalog.
+    require_complete : bool, optional
+        Reject nonfunctional chains, incomplete IMGT groove domains, and
+        any missing or deleted predictor columns. Default False preserves
+        partial records for auditing. Groove coverage alone cannot establish
+        whether a whole protein is full length.
 
     Returns
     -------
@@ -171,7 +219,20 @@ def resolve_netmhc(allele: str, *, catalog: AlleleCatalog | None = None) -> NetM
         raw = netmhc_chain(primary.mature_sequence, "alpha") + netmhc_chain(beta.mature_sequence, "beta")
     else:
         raise ValueError(f"{allele!r} requires a Class I heavy chain or a complete Class II alpha/beta pair")
-    return NetMHCProjection(primary, beta, raw)
+    projection = NetMHCProjection(primary, beta, raw)
+    if require_complete:
+        problems = []
+        if not projection.is_functional:
+            problems.append("nonfunctional or unverified chain")
+        if not projection.is_complete_groove:
+            problems.append("incomplete groove")
+        if projection.missing_positions:
+            problems.append(f"missing positions {projection.missing_positions}")
+        if projection.deleted_positions:
+            problems.append(f"deleted positions {projection.deleted_positions}")
+        if problems:
+            raise ValueError(f"{allele}: {', '.join(problems)}")
+    return projection
 
 
 def read_netmhc_table(path: str | Path) -> dict[str, str]:
@@ -249,14 +310,18 @@ def audit_netmhc(path: str | Path, *, catalog: AlleleCatalog | None = None) -> p
         except (KeyError, ValueError) as exc:
             row["error"] = str(exc)
             continue
-        chains = [projection.alpha]
-        if projection.beta is not None:
-            chains.append(projection.beta)
+        chains = projection.chains
         sequence = projection.sequence
         structural = projection.structural
         row.update(
             match=match_label[structural == reference, sequence == reference],
-            mhc_class=projection.alpha.mhc_class,
+            mhc_class=projection.mhc_class,
+            groove_status=projection.groove_status,
+            is_complete_groove=projection.is_complete_groove,
+            is_functional=projection.is_functional,
+            is_complete_pseudoseq=projection.is_complete_pseudoseq,
+            missing_positions=",".join(map(str, projection.missing_positions)),
+            deleted_positions=",".join(map(str, projection.deleted_positions)),
             allele="/".join(c.two_field_allele for c in chains),
             representative="/".join(c.representative_allele for c in chains),
             source="/".join(c.source for c in chains),
@@ -281,6 +346,12 @@ def audit_netmhc(path: str | Path, *, catalog: AlleleCatalog | None = None) -> p
         "accession",
         "mature_length",
         "mature_sha256",
+        "groove_status",
+        "is_complete_groove",
+        "is_functional",
+        "is_complete_pseudoseq",
+        "missing_positions",
+        "deleted_positions",
         "reference",
         "structural",
         "raw",
@@ -288,4 +359,10 @@ def audit_netmhc(path: str | Path, *, catalog: AlleleCatalog | None = None) -> p
         "structural_changes",
         "extraction_changes",
     ]
-    return pd.DataFrame(rows, columns=columns, dtype="str").fillna("")
+    frame = pd.DataFrame(rows, columns=columns)
+    for column in columns:
+        if column in ("is_complete_groove", "is_functional", "is_complete_pseudoseq"):
+            frame[column] = frame[column].astype("boolean")
+        else:
+            frame[column] = frame[column].astype("str").fillna("")
+    return frame

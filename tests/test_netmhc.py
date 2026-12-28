@@ -1,15 +1,16 @@
-"""Reference-extraction controls from the public mhcseqs 2.63.1 catalog.
+"""Reference-extraction controls from the public mhcseqs 2.66.0 catalog.
 
 The fixture retains the named mature protein, groove domains, identifiers
 and source metadata. No predictor tables or binaries are needed.
 """
 
 import shutil
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from mhcseqs import AlleleCatalog, netmhc_chain, netmhc_pseudoseq
+from mhcseqs import AlleleCatalog, netmhc_chain, netmhc_pseudoseq, pseudoseq, resolve_netmhc
 from mhcseqs.__main__ import main
 
 FIXTURE = Path(__file__).parent / "fixtures" / "netmhc.csv"
@@ -105,8 +106,6 @@ def test_netmhc_batch_cli(tmp_path):
 
 
 def test_resolved_netmhc_sources_and_projections(catalog):
-    from mhcseqs import resolve_netmhc
-
     dq = resolve_netmhc("HLA-DQA1*05:01/DQB1*02:01", catalog=catalog)
     assert (dq.alpha.source_id, dq.beta.source_id) == ("HLA00613", "HLA00622")
     assert (dq.structural[5:7], dq.raw[5:7], dq.sequence[5:7]) == ("-R", "R-", "RX")
@@ -134,6 +133,11 @@ def test_audit_keeps_aliases_and_compares_each_method(tmp_path, catalog):
     frame = audit_netmhc(table, catalog=catalog)
     assert frame["match"].tolist() == ["both", "extraction", "structural", "structural", "structural", "neither", "unresolved"]
     assert frame.loc[1, "structural_changes"] == "6R>-,7X>R"
+    assert frame.loc[1, "is_complete_groove"] and not frame.loc[1, "is_complete_pseudoseq"]
+    assert frame.loc[1, "deleted_positions"] == "7"
+    assert frame.loc[4, "missing_positions"] == "16"
+    assert frame.loc[2, "is_complete_pseudoseq"] and not frame.loc[2, "is_complete_groove"]
+    assert frame["is_functional"].isna().tolist() == [False] * 6 + [True]
     assert frame.loc[1, "extraction_changes"] == ""
     assert frame.loc[1, "accession"] == "HLA00613/HLA00622"
     assert frame.loc[1, "mature_length"] == "231/229"
@@ -173,3 +177,96 @@ def test_netmhc_audit_cli_preserves_unresolved_rows(tmp_path):
     for invalid in (["--input", str(table)], ["HLA-A*02:01"], ["-o", str(table)]):
         with pytest.raises(SystemExit):
             main([*args, *invalid])
+
+
+def test_gap_encoding_and_reference_alignment_are_independent(catalog):
+    pair = "HLA-DQA1*05:01/DQB1*02:01"
+    assert pseudoseq(pair, "netmhciipan", catalog=catalog)[5:7] == "-R"
+    assert pseudoseq(pair, "netmhciipan", deleted="X", catalog=catalog)[5:7] == "XR"
+    dq = resolve_netmhc(pair, catalog=catalog)
+    assert dq.raw[5:7] == "R-" and dq.sequence[5:7] == "RX"
+    assert dq.mhc_class == "II" and dq.groove_status == "ok/ok"
+    assert dq.is_complete_groove and dq.is_functional
+    assert dq.deleted_positions == (7,) and not dq.missing_positions
+    assert not dq.is_complete_pseudoseq
+    with pytest.raises(ValueError, match="deleted positions"):
+        netmhc_pseudoseq(pair, catalog=catalog, require_complete=True)
+
+
+def test_complete_projection_needs_more_than_parser_success(catalog):
+    partial = resolve_netmhc("H2-K*q", catalog=catalog)
+    assert partial.mhc_class == "I" and partial.groove_status == "ok"
+    assert not partial.alpha.is_complete_groove
+    assert partial.alpha not in catalog.filter(complete_only=True)
+    assert partial.is_functional and not partial.is_complete_groove
+    assert partial.missing_positions == (1, 2) and not partial.deleted_positions
+    with pytest.raises(ValueError, match="incomplete groove.*missing positions"):
+        resolve_netmhc("H2-K*q", catalog=catalog, require_complete=True)
+    # Missing only the first mature residue still leaves all 34 columns.
+    short = resolve_netmhc("HLA-B*51:12", catalog=catalog)
+    assert short.is_complete_pseudoseq and not short.is_complete_groove
+    with pytest.raises(ValueError, match="incomplete groove"):
+        netmhc_pseudoseq("HLA-B*51:12", catalog=catalog, require_complete=True)
+    assert resolve_netmhc("HLA-A*02:01", catalog=catalog, require_complete=True).is_functional
+
+
+@pytest.mark.parametrize("field", ["is_null", "is_pseudogene"])
+def test_strict_check_covers_both_class_ii_chains(catalog, field):
+    alpha, beta = catalog.resolve_pair("HLA-DRB1*01:01")
+    for idx in (0, 1):
+        chains = [alpha, beta]
+        chains[idx] = replace(chains[idx], **{field: True})
+        bad = AlleleCatalog(chains)
+        assert not resolve_netmhc(beta.allele, catalog=bad).is_functional
+        with pytest.raises(ValueError, match="nonfunctional"):
+            resolve_netmhc(beta.allele, catalog=bad, require_complete=True)
+
+
+@pytest.mark.parametrize(
+    "query,alpha,beta",
+    [
+        ("H2-EB*k", "H2-Ea*k", "H2-Eb1*k"),
+        ("H2-Eb1*d", "H2-Ea*d", "H2-Eb1*d"),
+        ("RT1-Db*l", "Rano-Da*l", "Rano-Db1*l"),
+        ("RT1-Db1*u", "Rano-Da*u", "Rano-Db1*u"),
+    ],
+)
+def test_rodent_dr_ortholog_uses_its_own_haplotype(catalog, query, alpha, beta):
+    pair = catalog.resolve_pair(query)
+    assert [e.allele for e in pair] == [alpha, beta]
+    assert resolve_netmhc(query, catalog=catalog, require_complete=True).chains == pair
+    assert catalog.pseudoseq(query, "netmhciipan") == catalog.pseudoseq(alpha, "netmhciipan", beta=beta)
+    assert catalog.resolve_groove_entries(query)[3] is False
+    with pytest.raises(ValueError, match="explicit alpha"):
+        catalog.resolve_pair(query, allow_default_dra=False)
+
+
+def test_no_invented_mouse_ie_and_no_unrelated_alpha_fallback(catalog):
+    for name in ("H2-IEb", "H2-EB*b", "H2-EB*g7"):
+        with pytest.raises(ValueError):
+            resolve_netmhc(name, catalog=catalog)
+    assert catalog.get("H2-EB*b").allele == "H2-Eb1*b"
+    cross = catalog.resolve_pair("H2-Ea*k/H2-Eb1*b")
+    assert (cross[0].allele, cross[1].allele) == ("H2-Ea*k", "H2-Eb1*b")
+    beta = catalog.get("Rano-Db1*l")
+    other = catalog.get("Rano-Da*u")
+    null = replace(catalog.get("Rano-Da*l"), is_null=True)
+    for entries in ([beta, other], [beta, other, null]):
+        with pytest.raises(ValueError, match="explicit alpha"):
+            AlleleCatalog(entries).resolve_pair(beta.allele)
+
+
+def test_strict_export_fails_before_writing_and_audit_keeps_partial(tmp_path, capsys):
+    shutil.copyfile(FIXTURE, tmp_path / "mhc-full-seqs.csv")
+    args = ["netmhc", "--output-dir", str(tmp_path), "--require-complete"]
+    with pytest.raises(SystemExit):
+        main([*args, "HLA-A*02:01", "H2-K*q"])
+    result = capsys.readouterr()
+    assert not result.out and "incomplete groove" in result.err
+    main([*args, "RT1-Db*l"])
+    assert capsys.readouterr().out.startswith("RT1-Db*l\t")
+    for command in ("pseudoseq", "netmhc"):
+        with pytest.raises(SystemExit):
+            main([command, "--help"])
+        help_text = " ".join(capsys.readouterr().out.split())
+        assert "structural IMGT" in help_text and "predictor" in help_text

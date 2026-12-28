@@ -1,6 +1,6 @@
 # mhcseqs Technical Report
 
-**Package version:** `2.66.0`
+**Package version:** `2.67.0`
 **Last updated:** `2026-12-28`
 **Repository:** [pirl-unc/mhcseqs](https://github.com/pirl-unc/mhcseqs)
 
@@ -214,6 +214,33 @@ distinguishes extraction on the same protein from agreement with historical
 named tables. A fresh extraction can lose a previous table match, even
 when both alignment implementations agree. No predictor binary, licensed
 table, alias override or score calibration is used by this API.
+
+#### Completeness and rodent pairing
+
+A successful domain parse can include terminal truncation. For example,
+H2-K*q (P14428) has status `ok`, but its structural alignment lacks the
+first 19 positions. The catalog now checks the expected IMGT groove
+domains for both terminal boundaries and unknown residues. It allows internal
+deletions, including the DQ2.5 gap. A complete groove does not certify
+full-length coverage of the signal peptide, stalk or tail.
+
+`resolve_netmhc()` reports chain records, parser status and functionality
+alongside one-based missing and deleted predictor positions. The optional
+`require_complete=True` check requires functional source chains, complete
+groove coverage and 34 observed amino acids together. The audit retains
+partial projections with separate flags. The ordinary export preserves
+the alignment convention of the predictor.
+
+Mouse H2-EB and rat RT1-Db1 are paired only with a functional E-alpha or
+RT1-Da record of the same haplotype, using the gene and haplotype parsed
+by [mhcgnomes](https://github.com/pirl-unc/mhcgnomes). The method avoids
+a species-wide default. Rat RT1-D alpha and beta sequences are recorded
+by haplotype in [PMID 15517241](https://pubmed.ncbi.nlm.nih.gov/15517241/).
+The mouse b and s haplotypes have an E-alpha deletion, and other defects
+also prevent native I-E expression ([Mathis et al.](https://pmc.ncbi.nlm.nih.gov/articles/PMC393355/),
+[PMID 7495754](https://pubmed.ncbi.nlm.nih.gov/7495754/)).
+A beta chain can remain in the catalog even when native pairing fails.
+An explicit experimental pair is resolved as supplied.
 
 #### Audit of named rows
 

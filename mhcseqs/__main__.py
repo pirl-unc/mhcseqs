@@ -695,8 +695,8 @@ def cmd_netmhc(args):
 
     try:
         if args.audit:
-            if args.alleles or args.input:
-                raise ValueError("--audit accepts a reference table alone, without queries or --input")
+            if args.alleles or args.input or args.require_complete:
+                raise ValueError("--audit retains all rows and cannot be combined with queries, --input or --require-complete")
             if args.output is not None and args.output.resolve() == args.audit.resolve():
                 raise ValueError("The audit output must differ from the input reference table")
             frame = audit_netmhc(args.audit, catalog=load_catalog(search_dir=args.output_dir))
@@ -712,7 +712,7 @@ def cmd_netmhc(args):
         if len(set(names)) != len(names):
             raise ValueError("Duplicate allele or pair ID")
         catalog = load_catalog(search_dir=args.output_dir)
-        lines = [f"{name}\t{netmhc_pseudoseq(name, catalog=catalog)}\n" for name in names]
+        lines = [f"{name}\t{netmhc_pseudoseq(name, catalog=catalog, require_complete=args.require_complete)}\n" for name in names]
         write_cli_output("".join(lines), args.output)
     except (CatalogError, KeyError, ValueError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -1764,12 +1764,21 @@ def build_parser() -> tuple[HelpArgumentParser, HelpArgumentParser]:
     net = subparsers.add_parser(
         "netmhc",
         help="Export predictor-style 34-mers from Class I or paired Class II source proteins",
-        description="Write ID and freshly extracted 34-mer as two tab-separated columns. Historical predictor tables can differ.",
+        description=(
+            "Align source proteins with the predictor convention and write ID and 34-mer as two tab-separated columns. "
+            "Gaps and unknown sites become X. For structural IMGT alignment use mhcseqs pseudoseq. "
+            "Use --audit to check a historical named table."
+        ),
     )
     net_names = net.add_argument("alleles", nargs="*", help="Class I alleles or Class II pairs (e.g. HLA-DQA1*05:01/DQB1*02:01)")
     setattr(net_names, "completer", complete_lookup_allele)
     net.add_argument(
         "--audit", type=Path, metavar="TABLE", help="Compare every local ID/34-mer row with both alignments and write a TSV with source accessions"
+    )
+    net.add_argument(
+        "--require-complete",
+        action="store_true",
+        help="Reject nonfunctional chains, partial groove domains, and any 34-mer containing X (including internal deletions)",
     )
     net.add_argument("--input", type=Path, help="Additional queries, one unique ID per line")
     net.add_argument("--output-dir", type=Path, help="Directory containing mhc-full-seqs.csv")
@@ -1778,7 +1787,13 @@ def build_parser() -> tuple[HelpArgumentParser, HelpArgumentParser]:
     # pseudoseq — extract or inspect named MHC binding-groove pseudosequences
     ps_parser = subparsers.add_parser(
         "pseudoseq",
-        help="List, inspect, or extract named MHC binding-groove pseudosequences",
+        help="Extract named structural IMGT pseudosequences (for predictor alignment use netmhc)",
+        description=(
+            "Select structural IMGT columns, including for --region netmhcpan or netmhciipan. "
+            "Internal deletions use - and unaligned ends use X. For predictor alignment use mhcseqs netmhc. "
+            "For HLA-DQA1*05:01/DQB1*02:01 the structural columns 6-7 are -R. "
+            "Changing the gap character gives XR, while predictor alignment gives RX."
+        ),
     )
     ps_alleles_arg = ps_parser.add_argument(
         "alleles",
