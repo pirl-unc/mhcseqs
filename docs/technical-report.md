@@ -1,6 +1,6 @@
 # mhcseqs Technical Report
 
-**Package version:** `2.64.0`
+**Package version:** `2.64.1`
 **Last updated:** `2026-12-28`
 **Repository:** [pirl-unc/mhcseqs](https://github.com/pirl-unc/mhcseqs)
 
@@ -166,6 +166,26 @@ representations:
 5. **Published single-class baselines**: `netmhcpan` (34, `class_i`),
    `netmhciipan` (34, `class_ii`), `mhcflurry_37_groove` (36, `class_i`,
    groove subset omitting α3 pos 199), and `mhcflurry_39` (39, `class_i`).
+
+#### Structural controls for the 34-position baselines
+
+Offline tests trace each observed residue through the IMGT alignment and
+measure its minimum heavy-atom distance to chain C in
+[2GTW](https://www.rcsb.org/structure/2GTW), [1S9V](https://www.rcsb.org/structure/1S9V),
+[1JK8](https://www.rcsb.org/structure/1JK8) and [4P2R](https://www.rcsb.org/structure/4P2R).
+Individual structures sample different contacts. For example, in 2GTW Tyr84
+is 2.72 Å from the peptide while Tyr118 is 7.74 Å away.
+
+In DQ2.5 (1S9V), author Arg52 contacts the peptide at 3.09 Å. After fitting
+alpha-chain backbone atoms N, Cα and C at 11–43 and 60–78 to DQ8 (1JK8),
+its Cα lies 4.71 Å from DQ8 Arg52 and 1.14 Å from Arg53. Both DQ8
+arginines contact the peptide. The fit supports retaining the structural
+assignment to DRA 53, even though the NetMHCIIpan table uses DRA 52.
+
+For mouse I-Eᵏ the curated beta source is now [Q31163](https://www.uniprot.org/uniprotkb/Q31163/entry).
+The previous P18468 derives from [NOD X52641](https://www.ncbi.nlm.nih.gov/nuccore/X52641).
+The corrected sequence agrees with 4P2R chain B over observed residues 3–93.
+Refresh older installed catalogs to pick up the change. See [#296](https://github.com/pirl-unc/mhcseqs/issues/296).
 
 ### 4.1 Pan-class IMGT C-DOMAIN stalk and 401-slot ectodomain alignment
 
