@@ -73,8 +73,11 @@ def netmhc_chain(sequence: str, chain: str) -> str:
         The 34, 15 or 19 selected residues, respectively. Internal deletions
         are "-", unaligned ends and unknown source residues are "X".
     """
-    from biotite.sequence import ProteinSequence
-    from biotite.sequence.align import align_optimal
+    from biotite.sequence import ProteinSequence, align
+
+    # Biotite 1.6 re-exports this Cython function without type stubs.
+    if not hasattr(align, "align_optimal"):
+        raise ImportError("Biotite's pairwise alignment extension is unavailable")
 
     reference, positions, matrix, gap = reference_alignment_inputs(chain)
     if not sequence or set(sequence) - set("ACDEFGHIKLMNPQRSTVWYX"):
@@ -82,7 +85,7 @@ def netmhc_chain(sequence: str, chain: str) -> str:
     # Reverse both inputs so Biotite traces equal-scoring paths starting
     # at the N terminus. This matters for DQA1 52/53 and SLA-3 150/151.
     source = ProteinSequence(sequence[::-1])
-    alignments = align_optimal(reference, source, matrix, gap_penalty=gap, local=True, max_number=1)
+    alignments = align.align_optimal(reference, source, matrix, gap_penalty=gap, local=True, max_number=1)
     if not alignments or not len(alignments[0].trace):
         raise ValueError(f"No local alignment to the {chain} reference")
     mapped = {len(reference) - i: sequence[-1 - j] if j >= 0 else "-" for i, j in alignments[0].trace if i >= 0}
