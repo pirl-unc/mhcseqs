@@ -99,6 +99,37 @@ Or enable it for `mhcseqs` alone in the current shell:
 eval "$(register-python-argcomplete mhcseqs)"
 ```
 
+## NetMHCpan and NetMHCIIpan pseudosequences
+
+For structural coordinates use `pseudoseq(allele, "netmhcpan")` or
+`pseudoseq(pair, "netmhciipan")`. For predictor-style extraction use the
+source proteins in an installed catalog. The class follows from the query.
+
+```python
+from mhcseqs import netmhc_pseudoseq, pseudoseq
+
+pair = "HLA-DQA1*05:01/DQB1*02:01"
+assert pseudoseq(pair, "netmhciipan")[5:7] == "-R"
+assert netmhc_pseudoseq(pair)[5:7] == "RX"
+```
+
+The CLI writes a headerless ID and 34-mer, separated by a tab. Supply
+unique queries as arguments or one per line in a file. Use explicit
+Class II pairs whenever more than one partner is possible.
+
+```bash
+mhcseqs netmhc 'HLA-A*02:01' 'SLA-3*04:02' -o class-I.tsv
+mhcseqs netmhc --input pairs.txt -o class-II.tsv
+```
+
+`netmhc_chain(sequence, chain)` accepts a mature
+protein and preserves internal deletions as `-`. Use `"heavy"` for Class I,
+or `"alpha"` and `"beta"` for Class II. The 34-mer export uses
+`X` for gaps and unassigned ends. This mode emulates extraction from
+sequence. A predictor's built-in row can reflect an older source or another
+alignment. See [the comparison](https://github.com/pirl-unc/mhcseqs/issues/298)
+before substituting an export for a named row.
+
 ## Documentation
 
 Full documentation: [pirl-unc.github.io/mhcseqs](https://pirl-unc.github.io/mhcseqs/).
