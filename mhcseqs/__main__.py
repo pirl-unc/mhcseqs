@@ -6,6 +6,7 @@ Usage:
     mhcseqs lookup ALLELE [--output-dir DIR] [--format {text,csv,tsv,json,fasta}] [--all] [--output PATH]
     mhcseqs ectodomain ALLELE [BETA] [--stalk-fallback {exact,wt_parent,gene_consensus,species_consensus}] [--align] [--format {text,json,fasta}]
     mhcseqs pseudoseq [ALLELE ...] [--region REGION] [--scope SCOPE] [--table | --list | --info REGION] [--format FMT]
+    mhcseqs netmhc [ALLELE ...] [--input PATH] [-o PATH]
     mhcseqs align [--region REGION] [--scope SCOPE] [--mhc-class {I,II}] [--format {csv,tsv,fasta}]
     mhcseqs b2m [SPECIES] [--full] [--genus-fallback] [--align] [--list] [--format {text,json,fasta}]
     mhcseqs coreceptor [QUERY] [--species SPECIES] [--fallback {exact,genus,clade}] [--list] [--format {text,json,fasta}]
@@ -686,6 +687,28 @@ def cmd_align(args):
 
     rendered = format_aligned_rows(rows, fmt=args.format, region=args.region, column=args.column)
     write_cli_output(rendered, args.output)
+
+
+def cmd_netmhc(args):
+    from .catalog import CatalogError, load_catalog
+    from .netmhc import netmhc_pseudoseq
+
+    try:
+        names = list(args.alleles)
+        if args.input:
+            names.extend(line.strip() for line in args.input.read_text().splitlines() if line.strip())
+        if not names:
+            raise ValueError("Provide allele or pair IDs as arguments or via --input")
+        if any(len(name.split()) != 1 or name != name.strip() for name in names):
+            raise ValueError("Expected one identifier without whitespace per line")
+        if len(set(names)) != len(names):
+            raise ValueError("Duplicate allele or pair ID")
+        catalog = load_catalog(search_dir=args.output_dir)
+        lines = [f"{name}\t{netmhc_pseudoseq(name, catalog=catalog)}\n" for name in names]
+        write_cli_output("".join(lines), args.output)
+    except (CatalogError, KeyError, ValueError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        sys.exit(2)
 
 
 def cmd_pseudoseq(args):
@@ -1730,6 +1753,17 @@ def build_parser() -> tuple[HelpArgumentParser, HelpArgumentParser]:
         help="Write output to PATH instead of stdout",
     )
 
+    net = subparsers.add_parser(
+        "netmhc",
+        help="Export predictor-style 34-mers from Class I or paired Class II source proteins",
+        description="Write ID and freshly extracted 34-mer as two tab-separated columns. Historical predictor tables can differ.",
+    )
+    net_names = net.add_argument("alleles", nargs="*", help="Class I alleles or Class II pairs (e.g. HLA-DQA1*05:01/DQB1*02:01)")
+    setattr(net_names, "completer", complete_lookup_allele)
+    net.add_argument("--input", type=Path, help="Additional queries, one unique ID per line")
+    net.add_argument("--output-dir", type=Path, help="Directory containing mhc-full-seqs.csv")
+    net.add_argument("-o", "--output", type=Path, help="Write to PATH instead of stdout")
+
     # pseudoseq — extract or inspect named MHC binding-groove pseudosequences
     ps_parser = subparsers.add_parser(
         "pseudoseq",
@@ -2160,6 +2194,8 @@ def main(argv: list[str] | None = None) -> None:
                 cmd_lookup(args)
             elif args.command == "ectodomain":
                 cmd_ectodomain(args)
+            elif args.command == "netmhc":
+                cmd_netmhc(args)
             elif args.command == "pseudoseq":
                 cmd_pseudoseq(args)
             elif args.command == "align":

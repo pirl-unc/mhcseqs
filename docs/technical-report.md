@@ -1,6 +1,6 @@
 # mhcseqs Technical Report
 
-**Package version:** `2.64.1`
+**Package version:** `2.65.0`
 **Last updated:** `2026-12-28`
 **Repository:** [pirl-unc/mhcseqs](https://github.com/pirl-unc/mhcseqs)
 
@@ -186,6 +186,34 @@ For mouse I-Eᵏ the curated beta source is now [Q31163](https://www.uniprot.org
 The previous P18468 derives from [NOD X52641](https://www.ncbi.nlm.nih.gov/nuccore/X52641).
 The corrected sequence agrees with 4P2R chain B over observed residues 3–93.
 Refresh older installed catalogs to pick up the change. See [#296](https://github.com/pirl-unc/mhcseqs/issues/296).
+
+#### Sequence extraction for NetMHCpan 4.2c and NetMHCIIpan 4.3e
+
+`netmhc_pseudoseq()` resolves catalog chains and calls `netmhc_chain()`
+on their mature sequences. It uses the published baseline columns from
+the structural registry with independent local protein alignments in Biotite.
+References below are IPD-IMGT/HLA records from the 2.63.1 catalog.
+The matrix and affine gap costs reproduce the companion extractor settings.
+
+| Chain | Reference | Region | Matrix | Open / extend |
+| --- | --- | --- | --- | --- |
+| Class I | HLA33179 B*07:02 | whole precursor, positions offset by 24 | BLOSUM50 | 11 / 1 |
+| Class II alpha | HLA00662 DRA*01:01 | mature 1–181 | BLOSUM30 | 14 / 1 |
+| Class II beta | HLA00664 DRB1*01:01 | mature 1–237 | BLOSUM30 | 14 / 1 |
+
+Both proteins are reversed before alignment so traceback resolves ties from
+the N terminus. The result is projected back into the original reference
+order. An aligned gap gives `-` and an unaligned end gives `X`. The export
+maps both to `X` and concatenates Class II alpha (15) then beta (19).
+Flanking residues matter. With DQB1*02:01, DQA1*05:01, *05:100 and *05:105
+share a structural 34-mer but project to RX, RC and CR at columns 6–7.
+Rewriting gaps on the structural 34-mer cannot recover this information.
+
+The [reference audit](https://github.com/pirl-unc/mhcseqs/issues/298)
+distinguishes extraction on the same protein from agreement with historical
+named tables. A fresh extraction can lose a previous table match, even
+when both alignment implementations agree. No predictor binary, licensed
+table, alias override or score calibration is used by this API.
 
 ### 4.1 Pan-class IMGT C-DOMAIN stalk and 401-slot ectodomain alignment
 
