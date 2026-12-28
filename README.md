@@ -130,6 +130,31 @@ sequence. A predictor's built-in row can reflect an older source or another
 alignment. See [the comparison](https://github.com/pirl-unc/mhcseqs/issues/298)
 before substituting an export for a named row.
 
+To compare an installed reference table, supply the local two-column file.
+The report retains unresolved IDs, both alignments, source accessions,
+mature-protein SHA-256 digests and one-based changes.
+
+```bash
+mhcseqs netmhc --audit MHC_pseudo.dat -o class-I-audit.tsv
+mhcseqs netmhc --audit pseudosequence.2023.all.X.dat -o class-II-audit.tsv
+```
+
+```python
+from mhcseqs import audit_netmhc, resolve_netmhc
+
+resolved = resolve_netmhc("HLA-DQA1*05:01/DQB1*02:01")
+print(resolved.alpha.source_id, resolved.beta.source_id)
+print(resolved.structural, resolved.raw, resolved.sequence)
+
+audit = audit_netmhc("MHC_pseudo.dat")
+print(audit["match"].value_counts())
+```
+
+The `match` column identifies which projection agrees with the named row.
+`both`, `structural`, `extraction` and `neither` describe resolved comparisons.
+Check `error` for each `unresolved` query. To retrieve a supplied row exactly,
+use `read_netmhc_table(path)[original_id]`.
+
 ## Documentation
 
 Full documentation: [pirl-unc.github.io/mhcseqs](https://pirl-unc.github.io/mhcseqs/).

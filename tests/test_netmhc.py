@@ -102,3 +102,74 @@ def test_netmhc_batch_cli(tmp_path):
             main(args)
         assert exc.value.code == 2
         assert output.read_text() == result
+
+
+def test_resolved_netmhc_sources_and_projections(catalog):
+    from mhcseqs import resolve_netmhc
+
+    dq = resolve_netmhc("HLA-DQA1*05:01/DQB1*02:01", catalog=catalog)
+    assert (dq.alpha.source_id, dq.beta.source_id) == ("HLA00613", "HLA00622")
+    assert (dq.structural[5:7], dq.raw[5:7], dq.sequence[5:7]) == ("-R", "R-", "RX")
+    heavy = resolve_netmhc("HLA-A*24:164", catalog=catalog)
+    assert heavy.beta is None
+    assert heavy.alpha.source_id == "HLA06119"
+    assert (heavy.structural[15:17], heavy.sequence[15:17]) == ("IP", "PL")
+
+
+def test_audit_keeps_aliases_and_compares_each_method(tmp_path, catalog):
+    from hashlib import sha256
+
+    from mhcseqs import audit_netmhc
+
+    table = tmp_path / "reference.dat"
+    table.write_text(
+        "HLA-A02:01 YFAMYGEKVAHTHVDTLYVRYHYYTWAVLAYTWY\n"
+        "HLA-DQA10501-DQB10201 YNYHQRXFATVLHSLYFGLSSFAIRKARVHLETT\n"
+        "HLA-B51:12 YYATYRNIFTNTYENIADWTYNYYTWAELAYLWH\n"
+        "HLA-B5112 YYATYRNIFTNTYENIADWTYNYYTWAELAYLWH\n"
+        "HLA-DPA10103-DPB111301 YAFFMFSGGAILNTLHLQFEYFDIEEVRMHLGMT\n"
+        "HLA-A*02:01 XFAMYGEKVAHTHVDTLYVRYHYYTWAVLAYTWY\n"
+        "HLA-A*01:01 YFAMYGEKVAHTHVDTLYVRYHYYTWAVLAYTWY\n"
+    )
+    frame = audit_netmhc(table, catalog=catalog)
+    assert frame["match"].tolist() == ["both", "extraction", "structural", "structural", "structural", "neither", "unresolved"]
+    assert frame.loc[1, "structural_changes"] == "6R>-,7X>R"
+    assert frame.loc[1, "extraction_changes"] == ""
+    assert frame.loc[1, "accession"] == "HLA00613/HLA00622"
+    assert frame.loc[1, "mature_length"] == "231/229"
+    assert frame.loc[2:3, "predictor_id"].tolist() == ["HLA-B51:12", "HLA-B5112"]
+    assert frame.loc[2:3, "allele"].tolist() == ["HLA-B*51:12"] * 2
+    assert frame.loc[2, "extraction_changes"] == "16I>A,17A>L,18D>Y"
+    assert frame.loc[2, "mature_sha256"] == sha256(catalog.get("HLA-B*51:12").mature_sequence.encode()).hexdigest()
+    assert frame.loc[4, "extraction_changes"] == "16H>X"
+    assert frame.loc[5, "structural_changes"] == frame.loc[5, "extraction_changes"] == "1X>Y"
+    assert frame.loc[6, "error"] and not frame.loc[6, "extraction"]
+
+
+@pytest.mark.parametrize("text", ["", "id", "id AAA", "id " + "-" * 34, ("id " + "A" * 34 + "\n") * 2, "id " + "A" * 34 + " extra"])
+def test_bad_netmhc_table_is_rejected(tmp_path, text):
+    from mhcseqs import read_netmhc_table
+
+    table = tmp_path / "bad.dat"
+    table.write_text(text)
+    with pytest.raises(ValueError, match="bad.dat"):
+        read_netmhc_table(table)
+
+
+def test_netmhc_audit_cli_preserves_unresolved_rows(tmp_path):
+    import csv
+
+    shutil.copyfile(FIXTURE, tmp_path / "mhc-full-seqs.csv")
+    table = tmp_path / "source.dat"
+    table.write_text("HLA-A*01:01 YFAMYGEKVAHTHVDTLYVRYHYYTWAVLAYTWY\n")
+    out = tmp_path / "audit.tsv"
+    args = ["netmhc", "--audit", str(table), "--output-dir", str(tmp_path)]
+    main([*args, "-o", str(out)])
+    with out.open() as handle:
+        (row,) = csv.DictReader(handle, delimiter="\t")
+    assert row["predictor_id"] == "HLA-A*01:01"
+    assert row["match"] == "unresolved"
+    assert row["error"] and row["structural"] == row["extraction"] == ""
+    for invalid in (["--input", str(table)], ["HLA-A*02:01"], ["-o", str(table)]):
+        with pytest.raises(SystemExit):
+            main([*args, *invalid])

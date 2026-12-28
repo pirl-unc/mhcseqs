@@ -1,6 +1,6 @@
 # mhcseqs Technical Report
 
-**Package version:** `2.65.0`
+**Package version:** `2.66.0`
 **Last updated:** `2026-12-28`
 **Repository:** [pirl-unc/mhcseqs](https://github.com/pirl-unc/mhcseqs)
 
@@ -214,6 +214,34 @@ distinguishes extraction on the same protein from agreement with historical
 named tables. A fresh extraction can lose a previous table match, even
 when both alignment implementations agree. No predictor binary, licensed
 table, alias override or score calibration is used by this API.
+
+#### Audit of named rows
+
+`audit_netmhc()` compares a local table with both variants derived from
+the same catalog records. The ID remains the key even when several labels
+resolve to the same molecule. The report includes the normalized query,
+representative alleles, source accessions and SHA-256 of each mature input
+in chain order. The raw local projection keeps aligned deletions distinct
+from clipped ends. Changes run from the reference to the structural or
+exported string, with one-based indices. For example, `6R>-,7X>R` denotes
+a shift of the arginine from column six to seven. An unresolved query has
+an explicit error and contributes to neither comparison denominator.
+
+The following counts use mhcgnomes 3.107.2 and the 2.63.1 catalog, with
+only the I-Eᵏ source corrected to Q31163. Each column counts IDs matching
+the named row by the indicated method.
+
+| Table | Both | Structural only | Extraction only | Neither | Unresolved |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| NetMHCpan 4.2c | 12,622 | 2 | 6 | 17 | 350 |
+| NetMHCIIpan 4.3e | 7,521 | 115 | 3,403 | 6 | 3 |
+
+The [117 structural-only matches](https://github.com/pirl-unc/mhcseqs/issues/300)
+involve 11 distinct chains. The installed extractor also changes those
+rows on the same proteins. The [23 persistent differences](https://github.com/pirl-unc/mhcseqs/issues/298)
+include historical labels, sequence revisions and incomplete records.
+These categories describe observed agreement. Recovering the original
+input for a named row requires independent accession evidence.
 
 ### 4.1 Pan-class IMGT C-DOMAIN stalk and 401-slot ectodomain alignment
 

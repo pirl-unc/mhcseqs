@@ -6,10 +6,19 @@ used here. Positions come from the same published baseline definitions.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from functools import lru_cache
+from hashlib import sha256
+from pathlib import Path
+from typing import TYPE_CHECKING
 
-from .catalog import AlleleCatalog, load_catalog
+import mhcgnomes
+
+from .catalog import AlleleCatalog, CatalogEntry, load_catalog
 from .pseudosequences import get_pseudoseq
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 # Public IPD-IMGT/HLA proteins from the 2.63.1 catalog. The heavy-chain
 # reference includes its 24-residue leader. DRA ends at mature residue 181.
@@ -106,6 +115,50 @@ def netmhc_pseudoseq(allele: str, *, catalog: AlleleCatalog | None = None) -> st
         Predictor-style 34-mer with "X" for gaps and missing sites.
         This is a new extraction. Historical named rows can differ.
     """
+    return resolve_netmhc(allele, catalog=catalog).sequence
+
+
+@dataclass(frozen=True, slots=True)
+class NetMHCProjection:
+    """Resolved proteins and raw projection, with aligned deletions preserved.
+
+    The catalog entries carry the mature sequences, accession IDs, groove
+    status and functional annotations used for the extraction.
+    """
+
+    alpha: CatalogEntry
+    beta: CatalogEntry | None
+    raw: str
+
+    @property
+    def sequence(self) -> str:
+        """Return the table-style 34-mer, including X for internal deletions."""
+        return self.raw.replace("-", "X")
+
+    @property
+    def structural(self) -> str:
+        """Return the corresponding structural baseline on the same proteins."""
+        if self.beta is None:
+            return get_pseudoseq("netmhcpan").extract(self.alpha.groove1, self.alpha.groove2, mhc_class="I")
+        return get_pseudoseq("netmhciipan").extract(self.alpha.groove1, self.beta.groove2, mhc_class="II")
+
+
+def resolve_netmhc(allele: str, *, catalog: AlleleCatalog | None = None) -> NetMHCProjection:
+    """Resolve a molecule and retain the sources for predictor-style extraction.
+
+    Parameters
+    ----------
+    allele : str
+        Class I allele or Class II pair query, including catalog aliases.
+    catalog : AlleleCatalog, optional
+        Loaded catalog. Defaults to the installed catalog.
+
+    Returns
+    -------
+    NetMHCProjection
+        Source chains, raw alignment projection, table-style sequence and
+        structural baseline. The latter is evaluated only when requested.
+    """
     if catalog is None:
         catalog = load_catalog()
     primary, beta, cls, _ = catalog.resolve_groove_entries(allele)
@@ -115,4 +168,121 @@ def netmhc_pseudoseq(allele: str, *, catalog: AlleleCatalog | None = None) -> st
         raw = netmhc_chain(primary.mature_sequence, "alpha") + netmhc_chain(beta.mature_sequence, "beta")
     else:
         raise ValueError(f"{allele!r} requires a Class I heavy chain or a complete Class II alpha/beta pair")
-    return raw.replace("-", "X")
+    return NetMHCProjection(primary, beta, raw)
+
+
+def read_netmhc_table(path: str | Path) -> dict[str, str]:
+    """Read a local predictor reference without collapsing identifier aliases.
+
+    Parameters
+    ----------
+    path : str or Path
+        Headerless file with one ID and one 34-mer per nonblank line.
+
+    Returns
+    -------
+    dict of str to str
+        Original IDs in file order mapped to the supplied sequences.
+    """
+    table = {}
+    with Path(path).open(encoding="utf-8") as handle:
+        for number, line in enumerate(handle, 1):
+            fields = line.split()
+            if not fields:
+                continue
+            if len(fields) != 2 or len(fields[1]) != 34 or set(fields[1]) - set("ACDEFGHIKLMNPQRSTVWYX"):
+                raise ValueError(f"{path}:{number}: expected ID and one 34-mer (20 amino acids or X)")
+            name, sequence = fields
+            if name in table:
+                raise ValueError(f"{path}:{number}: duplicate ID {name!r}")
+            table[name] = sequence
+    if not table:
+        raise ValueError(f"{path}: empty reference table")
+    return table
+
+
+def column_differences(reference: str, observed: str) -> str:
+    """Describe one-based changes from a named row to a computed sequence."""
+    return ",".join(f"{i}{a}>{b}" for i, (a, b) in enumerate(zip(reference, observed, strict=True), 1) if a != b)
+
+
+def audit_netmhc(path: str | Path, *, catalog: AlleleCatalog | None = None) -> pd.DataFrame:
+    """Compare structural and predictor projections with local named rows.
+
+    Parameters
+    ----------
+    path : str or Path
+        A two-column NetMHCpan or NetMHCIIpan pseudosequence table.
+    catalog : AlleleCatalog, optional
+        Loaded catalog. Defaults to the installed catalog.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per original identifier, with source accessions and mature
+        sequence hashes in alpha/beta order. The match column records
+        "both", "structural", "extraction", "neither" or "unresolved".
+        Changes are one-based and run from the table to each projection.
+    """
+    import pandas as pd
+
+    table = read_netmhc_table(path)
+    if catalog is None:
+        catalog = load_catalog()
+    match_label = {
+        (True, True): "both",
+        (True, False): "structural",
+        (False, True): "extraction",
+        (False, False): "neither",
+    }
+    rows = []
+    for name, reference in table.items():
+        parsed = mhcgnomes.parse(name, raise_on_error=False)
+        query = parsed.to_string() if parsed is not None else name
+        row = dict(predictor_id=name, query=query, reference=reference, match="unresolved", error="")
+        rows.append(row)
+        try:
+            projection = resolve_netmhc(query, catalog=catalog)
+        except (KeyError, ValueError) as exc:
+            row["error"] = str(exc)
+            continue
+        chains = [projection.alpha]
+        if projection.beta is not None:
+            chains.append(projection.beta)
+        sequence = projection.sequence
+        structural = projection.structural
+        row.update(
+            match=match_label[structural == reference, sequence == reference],
+            mhc_class=projection.alpha.mhc_class,
+            allele="/".join(c.two_field_allele for c in chains),
+            representative="/".join(c.representative_allele for c in chains),
+            source="/".join(c.source for c in chains),
+            accession="/".join(c.source_id for c in chains),
+            mature_length="/".join(str(len(c.mature_sequence)) for c in chains),
+            mature_sha256="/".join(sha256(c.mature_sequence.encode("ascii")).hexdigest() for c in chains),
+            structural=structural,
+            raw=projection.raw,
+            extraction=sequence,
+            structural_changes=column_differences(reference, structural),
+            extraction_changes=column_differences(reference, sequence),
+        )
+    columns = [
+        "predictor_id",
+        "query",
+        "match",
+        "error",
+        "mhc_class",
+        "allele",
+        "representative",
+        "source",
+        "accession",
+        "mature_length",
+        "mature_sha256",
+        "reference",
+        "structural",
+        "raw",
+        "extraction",
+        "structural_changes",
+        "extraction_changes",
+    ]
+    return pd.DataFrame(rows, columns=columns, dtype="str").fillna("")
