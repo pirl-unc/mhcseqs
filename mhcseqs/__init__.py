@@ -213,7 +213,7 @@ if TYPE_CHECKING:
         mhc_protein_dataset_paths,
         validate_mhc_protein_dataset,
     )
-    from .netmhc import netmhc_chain, netmhc_pseudoseq
+    from .netmhc import NetMHCProjection, audit_netmhc, netmhc_chain, netmhc_pseudoseq, read_netmhc_table, resolve_netmhc
     from .pipeline import FULL_FIELDS, RAW_FIELDS, build_full_seqs, build_raw_index
     from .pseudosequences import (
         GROOVE_REGION_MIN_SEPARATION,
@@ -398,6 +398,10 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "PseudoseqPosition": (".pseudosequences", "PseudoseqPosition"),
     "list_pseudoseqs": (".pseudosequences", "list_pseudoseqs"),
     "get_pseudoseq": (".pseudosequences", "get_pseudoseq"),
+    "NetMHCProjection": (".netmhc", "NetMHCProjection"),
+    "audit_netmhc": (".netmhc", "audit_netmhc"),
+    "read_netmhc_table": (".netmhc", "read_netmhc_table"),
+    "resolve_netmhc": (".netmhc", "resolve_netmhc"),
     "netmhc_chain": (".netmhc", "netmhc_chain"),
     "netmhc_pseudoseq": (".netmhc", "netmhc_pseudoseq"),
     "pseudoseq": (".pseudosequences", "pseudoseq"),
@@ -1087,6 +1091,10 @@ __all__ = [
     "PseudoseqPosition",
     "list_pseudoseqs",
     "get_pseudoseq",
+    "NetMHCProjection",
+    "audit_netmhc",
+    "read_netmhc_table",
+    "resolve_netmhc",
     "netmhc_chain",
     "netmhc_pseudoseq",
     "pseudoseq",

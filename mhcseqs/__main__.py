@@ -6,7 +6,7 @@ Usage:
     mhcseqs lookup ALLELE [--output-dir DIR] [--format {text,csv,tsv,json,fasta}] [--all] [--output PATH]
     mhcseqs ectodomain ALLELE [BETA] [--stalk-fallback {exact,wt_parent,gene_consensus,species_consensus}] [--align] [--format {text,json,fasta}]
     mhcseqs pseudoseq [ALLELE ...] [--region REGION] [--scope SCOPE] [--table | --list | --info REGION] [--format FMT]
-    mhcseqs netmhc [ALLELE ...] [--input PATH] [-o PATH]
+    mhcseqs netmhc [ALLELE ...] [--input PATH | --audit TABLE] [-o PATH]
     mhcseqs align [--region REGION] [--scope SCOPE] [--mhc-class {I,II}] [--format {csv,tsv,fasta}]
     mhcseqs b2m [SPECIES] [--full] [--genus-fallback] [--align] [--list] [--format {text,json,fasta}]
     mhcseqs coreceptor [QUERY] [--species SPECIES] [--fallback {exact,genus,clade}] [--list] [--format {text,json,fasta}]
@@ -691,9 +691,17 @@ def cmd_align(args):
 
 def cmd_netmhc(args):
     from .catalog import CatalogError, load_catalog
-    from .netmhc import netmhc_pseudoseq
+    from .netmhc import audit_netmhc, netmhc_pseudoseq
 
     try:
+        if args.audit:
+            if args.alleles or args.input:
+                raise ValueError("--audit accepts a reference table alone, without queries or --input")
+            if args.output is not None and args.output.resolve() == args.audit.resolve():
+                raise ValueError("The audit output must differ from the input reference table")
+            frame = audit_netmhc(args.audit, catalog=load_catalog(search_dir=args.output_dir))
+            write_cli_output(frame.to_csv(sep="\t", index=False), args.output)
+            return
         names = list(args.alleles)
         if args.input:
             names.extend(line.strip() for line in args.input.read_text().splitlines() if line.strip())
@@ -1760,6 +1768,9 @@ def build_parser() -> tuple[HelpArgumentParser, HelpArgumentParser]:
     )
     net_names = net.add_argument("alleles", nargs="*", help="Class I alleles or Class II pairs (e.g. HLA-DQA1*05:01/DQB1*02:01)")
     setattr(net_names, "completer", complete_lookup_allele)
+    net.add_argument(
+        "--audit", type=Path, metavar="TABLE", help="Compare every local ID/34-mer row with both alignments and write a TSV with source accessions"
+    )
     net.add_argument("--input", type=Path, help="Additional queries, one unique ID per line")
     net.add_argument("--output-dir", type=Path, help="Directory containing mhc-full-seqs.csv")
     net.add_argument("-o", "--output", type=Path, help="Write to PATH instead of stdout")
