@@ -490,14 +490,14 @@ class EctodomainAlignment:
 
     def pseudoseq(
         self,
-        name: Any = "binding_groove",
+        region: Any = "binding_groove",
         *,
-        scope: Optional[str] = None,
+        scope: Any = None,
         missing: str = "X",
         deleted: str = "-",
     ) -> str:
         """Extract any named binding-groove pseudosequence from this ectodomain alignment."""
-        return self.groove.pseudoseq(name, scope=scope, missing=missing, deleted=deleted)
+        return self.groove.pseudoseq(region, scope=scope, missing=missing, deleted=deleted)
 
     @property
     def pan_class_fixed_slots(self) -> tuple[tuple[str, str], ...]:

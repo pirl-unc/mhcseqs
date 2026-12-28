@@ -1614,9 +1614,9 @@ class AlleleCatalog:
     def pseudoseq(
         self,
         allele: str,
-        name: Any = "binding_groove",
+        region: Any = "binding_groove",
         *,
-        scope: str | None = None,
+        scope: Any = None,
         beta: str | None = None,
         mutations: str | Sequence[object] = (),
         allow_default_dra: bool = True,
@@ -1630,11 +1630,11 @@ class AlleleCatalog:
         allele : str
             Class I allele, Class II pair string (``"HLA-DRA*01:01/DRB1*04:01"``),
             or monomorphic-alpha Class II beta allele (``"HLA-DRB1*04:01"``).
-        name : str or Pseudoseq, optional
-            Pseudosequence name or ID (default ``"binding_groove"``, 87 aa pan-class).
+        region : Region, PseudoseqBaseline, str, or Pseudoseq, optional
+            Groove region or baseline (default ``Region.BINDING_GROOVE``, 87 aa pan-class).
             See :func:`mhcseqs.list_pseudoseqs`.
-        scope : {"pan_class", "class_i", "class_ii"}, optional
-            Optional scope override for structural tiers.
+        scope : Scope or str, optional
+            Optional :class:`~mhcseqs.Scope` override for groove regions.
         beta : str, optional
             Explicit Class II beta allele when *allele* is a Class II alpha chain.
         mutations : str or sequence, optional
@@ -1646,16 +1646,16 @@ class AlleleCatalog:
         """
         from .pseudosequences import get_pseudoseq
 
-        spec = get_pseudoseq(name, scope=scope)
+        spec = get_pseudoseq(region, scope=scope)
         aln = self.align_pan_class(allele, beta, mutations=mutations, allow_default_dra=allow_default_dra)
         return spec.extract(aln, missing=missing, deleted=deleted)
 
     def pseudoseqs(
         self,
         alleles: Sequence[str] | Any,
-        name: Any = "binding_groove",
+        region: Any = "binding_groove",
         *,
-        scope: str | None = None,
+        scope: Any = None,
         allow_default_dra: bool = True,
         missing: str = "X",
         deleted: str = "-",
@@ -1666,7 +1666,7 @@ class AlleleCatalog:
         """
         from .pseudosequences import extract_pan_groove_from_domains, get_pseudoseq
 
-        spec = get_pseudoseq(name, scope=scope)
+        spec = get_pseudoseq(region, scope=scope)
         use_fast_slice = missing == "X" and deleted == "-"
         domain_cache: dict[tuple[str, str], str] = {}
         out: dict[str, str] = {}
@@ -1686,8 +1686,8 @@ class AlleleCatalog:
         self,
         alleles: Sequence[str | tuple[str, str]] | Any = None,
         *,
-        names: Sequence[Any] | None = None,
-        scope: str = "pan_class",
+        regions: Sequence[Any] | None = None,
+        scope: Any = "pan_class",
         include_baselines: bool = True,
         mhc_class: str | None = None,
         species: str | None = None,
@@ -1704,7 +1704,7 @@ class AlleleCatalog:
         """Return a :class:`pandas.DataFrame` of pseudosequences with full allele metadata and ``aliases``.
 
         Aligns each unique groove domain once and slices all requested
-        pseudosequence tiers and baselines in a single pass. Pass *alleles* to
+        pseudosequence regions and baselines in a single pass. Pass *alleles* to
         query a specific list of allele names, Class II pairs, or inline
         mutants, or leave ``alleles=None`` to export the entire (optionally
         filtered) catalog.
@@ -1713,7 +1713,7 @@ class AlleleCatalog:
 
         return _build_pseudoseqs_dataframe(
             alleles,
-            names=names,
+            regions=regions,
             scope=scope,
             include_baselines=include_baselines,
             mhc_class=mhc_class,
@@ -1877,8 +1877,8 @@ class AlleleCatalog:
     def iter_aligned(
         self,
         *,
-        mode: str = "chain",
-        scope: str = "pan_class",
+        region: Any = "groove",
+        scope: Any = "pan_class",
         include_b2m: bool = False,
         mhc_class: str | None = None,
         chain: str | None = None,
@@ -1896,77 +1896,86 @@ class AlleleCatalog:
 
         Parameters
         ----------
-        mode : {"chain", "groove", "ectodomain"}, optional
-            - ``"chain"`` (default): aligns each matching :class:`CatalogEntry`
+        region : Region or str, optional
+            Structural region to align (default ``Region.GROOVE``):
+            - ``Region.GROOVE``: aligns every matching binding-groove complex
+              (Class I heavy chains, monomorphic-alpha Class II beta chains
+              paired with canonical alpha, cognate Class II pairs, plus explicit
+              ``class_ii_pairs``) onto all 5 nested groove regions in *scope*
+              (``pocket_aligned``, ``groove_core_aligned``,
+              ``binding_groove_aligned``, ``groove_surface_aligned``, and
+              ``groove_aligned``).
+            - ``Region.POCKET`` / ``Region.GROOVE_CORE`` /
+              ``Region.BINDING_GROOVE`` / ``Region.GROOVE_SURFACE``: same paired
+              complexes emitting metadata, ``aliases``, and that single aligned
+              region column (``f"{region}_aligned"``) in *scope*.
+            - ``Region.ECTODOMAIN``: resolves and aligns every matching 4-domain
+              complex onto the full 401-slot ``ectodomain_aligned`` frame plus
+              all 5 nested pan-class groove regions.
+            - ``Region.CHAIN``: aligns each matching :class:`CatalogEntry`
               individually onto the unified pan-class slots
               (``groove1_aligned`` [103], ``groove2_aligned`` [98],
               ``b2m_alpha2_aligned`` [100], ``alpha3_beta2_aligned`` [100]).
               Pass ``include_b2m=True`` to append curated vertebrate B2M chains
               on the same ``b2m_alpha2_aligned`` frame alongside Class II α2.
-            - ``"groove"``: aligns every matching binding-groove complex
-              (Class I heavy chains, monomorphic-alpha Class II beta chains
-              such as ``DRB``/``BLB`` paired with canonical ``DRA``/``BLA``,
-              cognate Class II pairs, plus explicit ``class_ii_pairs``) onto
-              all 5 nested peptide-presenting tiers in *scope*
-              (``pocket_aligned``, ``groove_core_aligned``,
-              ``binding_groove_aligned``, ``groove_surface_aligned``, and
-              ``groove_aligned``) without requiring B2M or Ig stalks.
-            - ``"ectodomain"``: resolves and aligns every matching 4-domain
-              complex onto the full 401-slot ``ectodomain_aligned`` frame plus
-              all 5 nested pan-class groove tiers.
-        scope : {"pan_class", "class_i", "class_ii"}, optional
-            Coordinate scope for ``mode="groove"`` (default ``"pan_class"``).
-            Using ``"class_i"`` or ``"class_ii"`` emits class-specific gap-free
-            tier lengths (34/69/84/97/196 for Class I; 34/65/77/90/185 for
-            Class II) and filters to that MHC class.
+        scope : Scope or str, optional
+            Coordinate :class:`~mhcseqs.Scope` for groove regions (default
+            ``Scope.PAN_CLASS``). ``Scope.CLASS_I`` (34/69/84/97/196) and
+            ``Scope.CLASS_II`` (34/65/77/90/185) emit class-specific coordinates
+            and filter to that MHC class.
         include_b2m : bool, optional
-            In ``mode="chain"``, append curated vertebrate B2M chains matching
-            the active ``species`` / ``species_category`` / ``mhc_class`` /
-            ``chain`` / ``gene`` filters. Default: False.
+            In ``Region.CHAIN``, append curated vertebrate B2M chains matching
+            the active filters. Default: False.
         mhc_class, chain, species, species_category, source, gene : str, optional
             Same metadata filters as :meth:`filter`.
         functional_only, complete_only : bool, optional
             Same quality filters as :meth:`filter`.
         stalk_fallback : bool, str, or sequence of str, optional
-            Stalk fallback policy used in ``mode="ectodomain"``. Default: False.
+            Stalk fallback policy used in ``Region.ECTODOMAIN``. Default: False.
         allow_b2m_genus_fallback : bool, optional
-            Whether Class I B2M lookup in ``mode="ectodomain"`` allows
+            Whether Class I B2M lookup in ``Region.ECTODOMAIN`` allows
             same-genus fallback. Default: True.
         class_ii_pairs : sequence of str or (str, str), optional
             Additional explicit Class II alpha/beta pairs (e.g.
             ``["HLA-DQA1*01:02/DQB1*06:02"]`` or
-            ``[("HLA-DQA1*01:02", "HLA-DQB1*06:02")]``) to include in
-            ``mode="groove"`` or ``mode="ectodomain"``.
+            ``[("HLA-DQA1*01:02", "HLA-DQB1*06:02")]``) to include for paired
+            groove or ectodomain regions.
         """
         from .imgt import IMGT_PAN_CLASS_HALF1_SLOTS, IMGT_PAN_CLASS_HALF2_SLOTS, align_domain_to_imgt
         from .imgt_c_domain import IMGT_C_DOMAIN_SLOTS, align_c_domain_to_imgt
-        from .pseudosequences import get_pseudoseq, normalize_pseudoseq_scope
+        from .pseudosequences import GROOVE_REGIONS, Region, Scope, get_pseudoseq, normalize_region, normalize_scope
 
-        mode_norm = str(mode or "chain").strip().lower()
-        if mode_norm not in ("chain", "groove", "ectodomain"):
-            raise ValueError(f"Unsupported mode={mode!r}. Expected 'chain', 'groove', or 'ectodomain'.")
+        region_norm = normalize_region(region)
+        scope_norm = normalize_scope(scope)
+        is_groove_region = region_norm in GROOVE_REGIONS
 
-        scope_norm = normalize_pseudoseq_scope(scope)
-        if mode_norm != "groove" and scope_norm != "pan_class":
-            raise ValueError(f"scope={scope!r} is only supported when mode='groove' (got mode={mode!r}).")
+        if not is_groove_region and scope_norm is not Scope.PAN_CLASS:
+            raise ValueError(
+                f"scope={str(scope_norm)!r} is only supported for groove regions "
+                f"({', '.join(str(r) for r in GROOVE_REGIONS)}); got region={str(region_norm)!r}."
+            )
+        if include_b2m and region_norm is not Region.CHAIN:
+            raise ValueError(f"include_b2m=True is only supported when region=Region.CHAIN (got region={str(region_norm)!r}).")
 
         effective_mhc_class = mhc_class
-        if scope_norm == "class_i":
+        if scope_norm is Scope.CLASS_I:
             if mhc_class is not None and mhc_class.strip().upper() != "I":
                 raise ValueError(f"scope='class_i' conflicts with mhc_class={mhc_class!r}.")
             if class_ii_pairs:
                 raise ValueError("scope='class_i' cannot be combined with explicit class_ii_pairs.")
             effective_mhc_class = "I"
-        elif scope_norm == "class_ii":
+        elif scope_norm is Scope.CLASS_II:
             if mhc_class is not None and mhc_class.strip().upper() != "II":
                 raise ValueError(f"scope='class_ii' conflicts with mhc_class={mhc_class!r}.")
             effective_mhc_class = "II"
 
-        pocket_spec = get_pseudoseq("pocket", scope=scope_norm)
-        groove_core_spec = get_pseudoseq("groove_core", scope=scope_norm)
-        binding_groove_spec = get_pseudoseq("binding_groove", scope=scope_norm)
-        groove_surface_spec = get_pseudoseq("groove_surface", scope=scope_norm)
-        groove_spec = get_pseudoseq("groove", scope=scope_norm)
+        pocket_spec = get_pseudoseq(Region.POCKET, scope=scope_norm)
+        groove_core_spec = get_pseudoseq(Region.GROOVE_CORE, scope=scope_norm)
+        binding_groove_spec = get_pseudoseq(Region.BINDING_GROOVE, scope=scope_norm)
+        groove_surface_spec = get_pseudoseq(Region.GROOVE_SURFACE, scope=scope_norm)
+        groove_spec = get_pseudoseq(Region.GROOVE, scope=scope_norm)
+        single_region_spec = get_pseudoseq(region_norm, scope=scope_norm) if (is_groove_region and region_norm is not Region.GROOVE) else None
+        single_region_col = f"{region_norm}_aligned" if single_region_spec is not None else ""
 
         groove_cache: dict[tuple[str, str], str] = {}
         c_cache: dict[tuple[str, str], str] = {}
@@ -2002,7 +2011,7 @@ class AlleleCatalog:
             complete_only=complete_only,
         )
 
-        if mode_norm == "chain":
+        if region_norm is Region.CHAIN:
             seen_b2m_keys: set[str] = set()
             for entry in matched:
                 cls = entry.mhc_class.strip().upper()
@@ -2110,19 +2119,25 @@ class AlleleCatalog:
                         }
             return
 
-        # mode in ("groove", "ectodomain")
+        # Groove regions and ectodomain
         missing_g1 = "X" * len(IMGT_PAN_CLASS_HALF1_SLOTS)
         missing_g2 = "X" * len(IMGT_PAN_CLASS_HALF2_SLOTS)
         missing_c = "X" * len(IMGT_C_DOMAIN_SLOTS)
 
-        if mode_norm == "groove":
+        if is_groove_region:
 
             def _groove_row_c1(entry: CatalogEntry) -> dict[str, Any]:
                 g1_aln = _align_g(entry.groove1, "G-ALPHA1")
                 g2_aln = _align_g(entry.groove2, "G-ALPHA2")
                 pan_groove = (g1_aln or missing_g1) + (g2_aln or missing_g2)
+                meta = self.build_entry_metadata(entry)
+                if single_region_spec is not None:
+                    return {
+                        **meta,
+                        single_region_col: single_region_spec.slice_groove(pan_groove, mhc_class="I"),
+                    }
                 return {
-                    **self.build_entry_metadata(entry),
+                    **meta,
                     "groove1_aligned": g1_aln,
                     "groove2_aligned": g2_aln,
                     "pocket_aligned": pocket_spec.slice_groove(pan_groove, mhc_class="I"),
@@ -2137,8 +2152,14 @@ class AlleleCatalog:
                 g2_aln = _align_g(beta_entry.groove2, "G-BETA")
                 pan_groove = (g1_aln or missing_g1) + (g2_aln or missing_g2)
                 mono = self._default_monomorphic_alpha_gene(beta_entry) is not None
+                meta = self.build_entry_metadata(alpha_entry, beta_entry, monomorphic_alpha=mono)
+                if single_region_spec is not None:
+                    return {
+                        **meta,
+                        single_region_col: single_region_spec.slice_groove(pan_groove, mhc_class="II"),
+                    }
                 return {
-                    **self.build_entry_metadata(alpha_entry, beta_entry, monomorphic_alpha=mono),
+                    **meta,
                     "groove1_aligned": g1_aln,
                     "groove2_aligned": g2_aln,
                     "pocket_aligned": pocket_spec.slice_groove(pan_groove, mhc_class="II"),
@@ -2328,8 +2349,8 @@ class AlleleCatalog:
     def align_all(
         self,
         *,
-        mode: str = "chain",
-        scope: str = "pan_class",
+        region: Any = "groove",
+        scope: Any = "pan_class",
         include_b2m: bool = False,
         mhc_class: str | None = None,
         chain: str | None = None,
@@ -2345,18 +2366,18 @@ class AlleleCatalog:
     ):
         """Return a :class:`pandas.DataFrame` of IMGT alignments across the catalog.
 
-        Wraps :meth:`iter_aligned`. Use ``mode="chain"`` (default) for every
-        catalog row (optionally with ``include_b2m=True`` to place all curated
-        B2Ms on the same ``b2m_alpha2_aligned`` column as Class II α2),
-        ``mode="groove"`` for paired binding-groove tiers (with
-        ``scope="pan_class"``, ``"class_i"``, or ``"class_ii"``), or
-        ``mode="ectodomain"`` for full 401-slot 4-domain complexes.
+        Wraps :meth:`iter_aligned`. Pass ``region`` (:class:`~mhcseqs.Region`)
+        and ``scope`` (:class:`~mhcseqs.Scope`) to align paired binding grooves
+        (``Region.GROOVE`` default, or a single compact region such as
+        ``Region.BINDING_GROOVE`` or ``Region.POCKET``), 401-slot 4-domain
+        complexes (``Region.ECTODOMAIN``), or per-chain entries
+        (``Region.CHAIN``, optionally with ``include_b2m=True``).
         """
         import pandas as pd
 
         rows = list(
             self.iter_aligned(
-                mode=mode,
+                region=region,
                 scope=scope,
                 include_b2m=include_b2m,
                 mhc_class=mhc_class,

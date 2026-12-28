@@ -215,10 +215,18 @@ if TYPE_CHECKING:
     )
     from .pipeline import FULL_FIELDS, RAW_FIELDS, build_full_seqs, build_raw_index
     from .pseudosequences import (
+        GROOVE_REGION_MIN_SEPARATION,
+        GROOVE_REGIONS,
+        SCOPES,
         Pseudoseq,
+        PseudoseqBaseline,
         PseudoseqPosition,
+        Region,
+        Scope,
         get_pseudoseq,
         list_pseudoseqs,
+        normalize_region,
+        normalize_scope,
         pseudoseq,
         pseudoseqs,
         pseudoseqs_dataframe,
@@ -377,6 +385,14 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "structural_element": (".imgt", "structural_element"),
     "validate_imgt_frame_schemas": (".imgt", "validate_imgt_frame_schemas"),
     # pseudosequences
+    "Region": (".pseudosequences", "Region"),
+    "Scope": (".pseudosequences", "Scope"),
+    "PseudoseqBaseline": (".pseudosequences", "PseudoseqBaseline"),
+    "GROOVE_REGIONS": (".pseudosequences", "GROOVE_REGIONS"),
+    "SCOPES": (".pseudosequences", "SCOPES"),
+    "GROOVE_REGION_MIN_SEPARATION": (".pseudosequences", "GROOVE_REGION_MIN_SEPARATION"),
+    "normalize_region": (".pseudosequences", "normalize_region"),
+    "normalize_scope": (".pseudosequences", "normalize_scope"),
     "Pseudoseq": (".pseudosequences", "Pseudoseq"),
     "PseudoseqPosition": (".pseudosequences", "PseudoseqPosition"),
     "list_pseudoseqs": (".pseudosequences", "list_pseudoseqs"),
@@ -871,8 +887,8 @@ def align_ectodomain(
 
 def align_catalog(
     *,
-    mode: str = "chain",
-    scope: str = "pan_class",
+    region: Region | str = "groove",
+    scope: Scope | str = "pan_class",
     include_b2m: bool = False,
     mhc_class: str | None = None,
     chain: str | None = None,
@@ -887,19 +903,20 @@ def align_catalog(
     class_ii_pairs: Sequence[str | tuple[str, str]] = (),
     search_dir: str | None = None,
 ):
-    """Align the built/installed allele catalog onto the unified IMGT frames.
+    """Align the built/installed allele catalog onto unified IMGT coordinates.
 
-    Convenience wrapper around :meth:`AlleleCatalog.align_all`. Use
-    ``mode="chain"`` (default) for every catalog chain (including B2M rows on
-    the shared ``b2m_alpha2_aligned`` frame), ``mode="groove"`` for paired
-    binding-groove tiers (with ``scope="pan_class"``, ``"class_i"``, or
-    ``"class_ii"``), or ``mode="ectodomain"`` for full 401-slot 4-domain
-    complexes.
+    Convenience wrapper around :meth:`AlleleCatalog.align_all`. Choose a
+    :class:`Region` and :class:`Scope`: ``Region.GROOVE`` (default, all 5
+    nested groove columns in *scope*), a single compact groove region
+    (``Region.POCKET``, ``Region.GROOVE_CORE``, ``Region.BINDING_GROOVE``,
+    ``Region.GROOVE_SURFACE``), ``Region.ECTODOMAIN`` (401-slot 4-domain
+    complexes), or ``Region.CHAIN`` (per-chain rows, optionally with
+    ``include_b2m=True``).
     """
     p = _resolve("find_csv")(_resolve("FULL_SEQS_CSV"), search_dir=search_dir)
     catalog = _resolve("load_catalog")(p)
     return catalog.align_all(
-        mode=mode,
+        region=region,
         scope=scope,
         include_b2m=include_b2m,
         mhc_class=mhc_class,
@@ -1055,6 +1072,14 @@ __all__ = [
     "GrooveInsertion",
     "GrooveDeletion",
     "InsertionHotspot",
+    "Region",
+    "Scope",
+    "PseudoseqBaseline",
+    "GROOVE_REGIONS",
+    "SCOPES",
+    "GROOVE_REGION_MIN_SEPARATION",
+    "normalize_region",
+    "normalize_scope",
     "Pseudoseq",
     "PseudoseqPosition",
     "list_pseudoseqs",

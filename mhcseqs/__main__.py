@@ -5,8 +5,8 @@ Usage:
     mhcseqs build [--output-dir DIR] [--data-dir DIR] [--force-download]
     mhcseqs lookup ALLELE [--output-dir DIR] [--format {text,csv,tsv,json,fasta}] [--all] [--output PATH]
     mhcseqs ectodomain ALLELE [BETA] [--stalk-fallback {exact,wt_parent,gene_consensus,species_consensus}] [--align] [--format {text,json,fasta}]
-    mhcseqs pseudoseq [ALLELE ...] [--name NAME] [--scope {pan_class,class_i,class_ii}] [--list | --info NAME] [--format {text,fasta,csv,json}]
-    mhcseqs align [--mode {chain,groove,ectodomain}] [--scope {pan_class,class_i,class_ii}] [--mhc-class {I,II}] [--format {csv,tsv,fasta}]
+    mhcseqs pseudoseq [ALLELE ...] [--region REGION] [--scope SCOPE] [--table | --list | --info REGION] [--format FMT]
+    mhcseqs align [--region REGION] [--scope SCOPE] [--mhc-class {I,II}] [--format {csv,tsv,fasta}]
     mhcseqs b2m [SPECIES] [--full] [--genus-fallback] [--align] [--list] [--format {text,json,fasta}]
     mhcseqs coreceptor [QUERY] [--species SPECIES] [--fallback {exact,genus,clade}] [--list] [--format {text,json,fasta}]
     mhcseqs data list [--details]
@@ -41,7 +41,7 @@ from .version import __version__
 
 LOOKUP_FORMATS = ("text", "csv", "tsv", "json", "fasta")
 RECORD_FORMATS = ("text", "json", "fasta")
-ALIGN_MODES = ("chain", "groove", "ectodomain")
+ALIGN_REGIONS = ("pocket", "groove_core", "binding_groove", "groove_surface", "groove", "ectodomain", "chain")
 ALIGN_SCOPES = ("pan_class", "class_i", "class_ii")
 ALIGN_FORMATS = ("csv", "tsv", "fasta")
 PSEUDOSEQ_FORMATS = ("text", "fasta", "csv", "tsv", "json")
@@ -58,8 +58,11 @@ ALIGN_FASTA_COLUMNS = (
     "b2m_alpha2_aligned",
     "alpha3_beta2_aligned",
 )
-ALIGN_FASTA_COLUMNS_BY_MODE: dict[str, tuple[str, ...]] = {
-    "chain": ("groove1_aligned", "groove2_aligned", "b2m_alpha2_aligned", "alpha3_beta2_aligned"),
+ALIGN_FASTA_COLUMNS_BY_REGION: dict[str, tuple[str, ...]] = {
+    "pocket": ("pocket_aligned",),
+    "groove_core": ("groove_core_aligned",),
+    "binding_groove": ("binding_groove_aligned",),
+    "groove_surface": ("groove_surface_aligned",),
     "groove": (
         "groove_aligned",
         "groove_surface_aligned",
@@ -70,6 +73,7 @@ ALIGN_FASTA_COLUMNS_BY_MODE: dict[str, tuple[str, ...]] = {
         "groove2_aligned",
     ),
     "ectodomain": ALIGN_FASTA_COLUMNS,
+    "chain": ("groove1_aligned", "groove2_aligned", "b2m_alpha2_aligned", "alpha3_beta2_aligned"),
 }
 STALK_FALLBACK_CHOICES = ("exact", "wt_parent", "gene_consensus", "species_consensus")
 CORECEPTOR_FALLBACK_CHOICES = ("exact", "genus", "clade")
@@ -589,7 +593,7 @@ def format_aligned_rows(
     rows: list[dict[str, Any]],
     *,
     fmt: str = "csv",
-    mode: str = "chain",
+    region: str = "groove",
     column: str | None = None,
 ) -> str:
     """Format aligned catalog rows as CSV, TSV, or FASTA."""
@@ -604,15 +608,15 @@ def format_aligned_rows(
         writer.writerows(rows)
         return buf.getvalue()
     if fmt == "fasta":
-        valid_cols = ALIGN_FASTA_COLUMNS_BY_MODE.get(mode, ALIGN_FASTA_COLUMNS)
+        valid_cols = ALIGN_FASTA_COLUMNS_BY_REGION.get(region, ALIGN_FASTA_COLUMNS)
         if column:
             if column not in valid_cols:
-                raise ValueError(f"--column {column!r} is not available in mode {mode!r} (valid: {', '.join(valid_cols)}).")
+                raise ValueError(f"--column {column!r} is not available for region {region!r} (valid: {', '.join(valid_cols)}).")
             cols = (column,)
-        elif mode == "ectodomain":
+        elif region == "ectodomain":
             cols = ("ectodomain_aligned",)
-        elif mode == "groove":
-            cols = ("groove_aligned",)
+        elif region in ("pocket", "groove_core", "binding_groove", "groove_surface", "groove"):
+            cols = (f"{region}_aligned",)
         else:
             cols = ("groove1_aligned", "groove2_aligned", "b2m_alpha2_aligned", "alpha3_beta2_aligned")
         lines: list[str] = []
@@ -629,10 +633,10 @@ def format_aligned_rows(
 
 def cmd_align(args):
     if args.column is not None:
-        valid_cols = ALIGN_FASTA_COLUMNS_BY_MODE.get(args.mode, ALIGN_FASTA_COLUMNS)
+        valid_cols = ALIGN_FASTA_COLUMNS_BY_REGION.get(args.region, ALIGN_FASTA_COLUMNS)
         if args.column not in valid_cols:
             print(
-                f"error: --column {args.column!r} is not available in mode {args.mode!r} (valid: {', '.join(valid_cols)}).",
+                f"error: --column {args.column!r} is not available for region {args.region!r} (valid: {', '.join(valid_cols)}).",
                 file=sys.stderr,
             )
             sys.exit(2)
@@ -655,7 +659,7 @@ def cmd_align(args):
     try:
         rows = list(
             catalog.iter_aligned(
-                mode=args.mode,
+                region=args.region,
                 scope=args.scope,
                 include_b2m=args.include_b2m,
                 mhc_class=args.mhc_class,
@@ -680,7 +684,7 @@ def cmd_align(args):
         print("No matching catalog entries to align.", file=sys.stderr)
         sys.exit(1)
 
-    rendered = format_aligned_rows(rows, fmt=args.format, mode=args.mode, column=args.column)
+    rendered = format_aligned_rows(rows, fmt=args.format, region=args.region, column=args.column)
     write_cli_output(rendered, args.output)
 
 
@@ -689,7 +693,7 @@ def cmd_pseudoseq(args):
 
     if args.list:
         try:
-            specs = list_pseudoseqs(scope=args.scope, include_baselines=not args.tiers_only)
+            specs = list_pseudoseqs(scope=args.scope, include_baselines=not args.no_baselines)
         except ValueError as exc:
             print(f"error: {exc}", file=sys.stderr)
             sys.exit(2)
@@ -697,10 +701,10 @@ def cmd_pseudoseq(args):
             payload = [
                 {
                     "id": p.id,
-                    "name": p.name,
-                    "scope": p.scope,
+                    "name": str(p.name),
+                    "scope": str(p.scope),
                     "length": len(p),
-                    "is_tier": p.is_tier,
+                    "is_baseline": p.is_baseline,
                     "description": p.description,
                 }
                 for p in specs
@@ -710,14 +714,14 @@ def cmd_pseudoseq(args):
         if args.format in ("csv", "tsv"):
             buf = io.StringIO()
             writer = csv.writer(buf, delimiter="\t" if args.format == "tsv" else ",")
-            writer.writerow(["id", "name", "scope", "length", "is_tier", "description"])
+            writer.writerow(["id", "name", "scope", "length", "is_baseline", "description"])
             for p in specs:
-                writer.writerow([p.id, p.name, p.scope, len(p), p.is_tier, p.description])
+                writer.writerow([p.id, str(p.name), str(p.scope), len(p), p.is_baseline, p.description])
             write_cli_output(buf.getvalue(), args.output)
             return
         lines = [f"{'ID':24s} {'SCOPE':10s} {'LEN':>4s}  DESCRIPTION"]
         for p in specs:
-            lines.append(f"{p.id:24s} {p.scope:10s} {len(p):4d}  {p.description}")
+            lines.append(f"{p.id:24s} {str(p.scope):10s} {len(p):4d}  {p.description}")
         write_cli_output("\n".join(lines) + "\n", args.output)
         return
 
@@ -800,7 +804,7 @@ def cmd_pseudoseq(args):
             df = catalog.pseudoseqs_dataframe(
                 args.alleles or None,
                 scope=args.scope or "pan_class",
-                include_baselines=not args.tiers_only,
+                include_baselines=not args.no_baselines,
                 mhc_class=args.mhc_class,
                 species=args.species,
                 gene=args.gene,
@@ -827,11 +831,11 @@ def cmd_pseudoseq(args):
         return
 
     if not args.alleles:
-        print("error: specify one or more alleles, --table, --list, or --info NAME.", file=sys.stderr)
+        print("error: specify one or more alleles, --table, --list, or --info REGION.", file=sys.stderr)
         sys.exit(2)
 
     try:
-        spec = get_pseudoseq(args.name, scope=args.scope)
+        spec = get_pseudoseq(args.region, scope=args.scope)
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         sys.exit(2)
@@ -1710,7 +1714,7 @@ def build_parser() -> tuple[HelpArgumentParser, HelpArgumentParser]:
     ecto_parser.add_argument(
         "--align",
         action="store_true",
-        help="Include 393-slot pan-class IMGT ectodomain alignment (193 groove + 200 C-DOMAIN stalk)",
+        help="Include 401-slot pan-class IMGT ectodomain alignment (201 groove + 200 C-DOMAIN stalk)",
     )
     ecto_parser.add_argument(
         "--format",
@@ -1738,15 +1742,15 @@ def build_parser() -> tuple[HelpArgumentParser, HelpArgumentParser]:
     )
     setattr(ps_alleles_arg, "completer", complete_lookup_allele)
     ps_parser.add_argument(
-        "--name",
+        "--region",
         default="binding_groove",
-        help="Pseudosequence name or ID (default: binding_groove). Use --list to see all options.",
+        help="Groove region or baseline ID (default: binding_groove). Use --list to see all options.",
     )
     ps_parser.add_argument(
         "--scope",
         choices=ALIGN_SCOPES,
         default=None,
-        help="Optional scope override for structural tiers (pan_class, class_i, class_ii)",
+        help="Optional coordinate scope override for groove regions (pan_class, class_i, class_ii)",
     )
     ps_parser.add_argument(
         "--beta",
@@ -1768,7 +1772,7 @@ def build_parser() -> tuple[HelpArgumentParser, HelpArgumentParser]:
     ps_parser.add_argument(
         "--table",
         action="store_true",
-        help="Emit a full metadata + aliases + all-tiers (+ baselines) table for the given alleles or filtered catalog",
+        help="Emit a full metadata + aliases + all-regions (+ baselines) table for the given alleles or filtered catalog",
     )
     ps_parser.add_argument(
         "--mhc-class",
@@ -1802,14 +1806,14 @@ def build_parser() -> tuple[HelpArgumentParser, HelpArgumentParser]:
         help="List all available pseudosequence definitions",
     )
     ps_parser.add_argument(
-        "--tiers-only",
+        "--no-baselines",
         action="store_true",
-        help="With --list or --table, emit only the structural tiers (omit published baselines)",
+        help="With --list or --table, emit only groove regions (omit published baselines)",
     )
     ps_parser.add_argument(
         "--info",
         default=None,
-        metavar="NAME",
+        metavar="REGION",
         help="Show per-position IMGT/mature coordinate metadata for a pseudosequence",
     )
     ps_parser.add_argument(
@@ -1835,24 +1839,24 @@ def build_parser() -> tuple[HelpArgumentParser, HelpArgumentParser]:
     # align — batch IMGT alignment across the catalog
     align_parser = subparsers.add_parser(
         "align",
-        help="Align the allele catalog (per-chain, binding grooves, or 401-slot ectodomains) onto IMGT coordinates",
+        help="Align the allele catalog (groove regions, 401-slot ectodomains, or per-chain) onto IMGT coordinates",
     )
     align_parser.add_argument(
-        "--mode",
-        choices=ALIGN_MODES,
-        default="chain",
-        help="Alignment granularity: per-chain rows, paired binding grooves, or 401-slot 4-domain ectodomains (default: chain)",
+        "--region",
+        choices=ALIGN_REGIONS,
+        default="groove",
+        help="Structural region to align: pocket, groove_core, binding_groove, groove_surface, groove (default), ectodomain, or chain",
     )
     align_parser.add_argument(
         "--scope",
         choices=ALIGN_SCOPES,
         default="pan_class",
-        help="Coordinate scope for --mode groove: pan_class (default), class_i, or class_ii",
+        help="Coordinate scope for groove regions: pan_class (default), class_i, or class_ii",
     )
     align_parser.add_argument(
         "--include-b2m",
         action="store_true",
-        help="In chain mode, append curated vertebrate B2M chains not already present in the catalog",
+        help="With --region chain, append curated vertebrate B2M chains not already present in the catalog",
     )
     align_parser.add_argument(
         "--mhc-class",

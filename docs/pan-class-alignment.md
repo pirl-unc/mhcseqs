@@ -8,11 +8,11 @@ The [groove whitepaper](whitepaper.md#comparing-homologous-groove-positions) rep
 
 ## Unified Pseudosequence Registry (`mhcseqs.pseudosequences`)
 
-All binding-groove representations are exposed through one small API (`list_pseudoseqs`, `get_pseudoseq`, `pseudoseq`, `pseudoseqs`, `pseudoseqs_dataframe`, `Pseudoseq`, `PseudoseqPosition`) and the `mhcseqs pseudoseq` CLI subcommand.
+All binding-groove and catalog alignments share one categorical vocabulary: `Region` (`POCKET`, `GROOVE_CORE`, `BINDING_GROOVE`, `GROOVE_SURFACE`, `GROOVE`, `ECTODOMAIN`, `CHAIN`), `Scope` (`PAN_CLASS`, `CLASS_I`, `CLASS_II`), and `PseudoseqBaseline` (`NETMHCPAN`, `NETMHCIIPAN`, `MHCFLURRY_37_GROOVE`, `MHCFLURRY_39`), exposed through `list_pseudoseqs`, `get_pseudoseq`, `pseudoseq`, `pseudoseqs`, `pseudoseqs_dataframe`, `align_catalog`, `Pseudoseq`, and `PseudoseqPosition`, plus `mhcseqs pseudoseq` and `mhcseqs align`.
 
-Every scope provides five strictly nested structural tiers separated by `>= 12` amino-acid columns, and **every tier satisfies exact `pan_class == class_i ∪ class_ii`**:
+Every `Scope` provides five strictly nested groove regions separated by `>= 12` amino-acid columns, and **every region satisfies exact `pan_class == class_i ∪ class_ii`**:
 
-| Tier | Class I (`class_i:*`) | Class II (`class_ii:*`) | Pan-Class (default) | Structural & Immunological Scope |
+| Region | Class I (`Scope.CLASS_I`) | Class II (`Scope.CLASS_II`) | Pan-Class (`Scope.PAN_CLASS`) | Structural & Immunological Scope |
 |---|---:|---:|---:|---|
 | **`pocket`** | **34** | **34** | **46** | Exact canonical peptide-binding pocket pseudosequences: Class I = NetMHCpan-34 (`netmhcpan`); Class II = NetMHCIIpan-34 (`netmhciipan`); Pan-Class = exact 3D union (22 shared + 12 Class I + 12 Class II). |
 | **`groove_core`** | **69** *(+35)* | **65** *(+31)* | **72** *(+26)* | All-species strict superset of NetMHCpan-34, MHCflurry-37g (36), MHCflurry-39 (39), NetMHCIIpan-34, `pocket` (46), all 8 Class II P9/P1 floor/flank slots (`β37/38/57–60/82/87`), conserved peptide-backbone H-bond residues, and all 14 groove-facing vertebrate/hitlist insertion slots (`7A–7C`, `51A–51E`, `54A–54C`, `61B–61C`, `65A`). |
@@ -76,41 +76,42 @@ Published single-class baselines are also registered directly by name (`netmhcpa
 
 ```python
 import mhcseqs
+from mhcseqs import PseudoseqBaseline, Region, Scope
 
 # Discover available representations
-for ps in mhcseqs.list_pseudoseqs(scope="pan_class"):
+for ps in mhcseqs.list_pseudoseqs(scope=Scope.PAN_CLASS):
     print(f"{ps.id:16s} {len(ps):3d} aa  {ps.description}")
 
 # Inspect any representation's length, slots, and per-column metadata
-ps = mhcseqs.get_pseudoseq("binding_groove")            # 87 aa, pan_class
-ps_c2 = mhcseqs.get_pseudoseq("class_ii:binding_groove")  # 77 aa, class_ii
-ps_flurry = mhcseqs.get_pseudoseq("mhcflurry_39")       # 39 aa, class_i
-ps.positions[0]                                         # PseudoseqPosition(index=0, pan_index=..., domain=..., imgt_pos=..., tags=...)
+ps = mhcseqs.get_pseudoseq(Region.BINDING_GROOVE)                            # 87 aa, pan_class
+ps_c2 = mhcseqs.get_pseudoseq(Region.BINDING_GROOVE, scope=Scope.CLASS_II)   # 77 aa, class_ii
+ps_flurry = mhcseqs.get_pseudoseq(PseudoseqBaseline.MHCFLURRY_39)            # 39 aa, class_i
+ps.positions[0]                                                              # PseudoseqPosition(...)
 
 # One-call extraction by allele name or Class II pair
-mhcseqs.pseudoseq("HLA-A*02:01", "binding_groove")                # 87 aa
-mhcseqs.pseudoseq("HLA-DRA*01:01/DRB1*04:01", "binding_groove")   # 87 aa
-mhcseqs.pseudoseq("HLA-DRB1*04:01", "class_ii:binding_groove")    # 77 aa (auto-pairs DRA)
-mhcseqs.pseudoseq("HLA-A*02:01", "netmhcpan")                     # 34 aa
+mhcseqs.pseudoseq("HLA-A*02:01", Region.BINDING_GROOVE)                      # 87 aa
+mhcseqs.pseudoseq("HLA-DRA*01:01/DRB1*04:01", Region.BINDING_GROOVE)         # 87 aa
+mhcseqs.pseudoseq("HLA-DRB1*04:01", Region.BINDING_GROOVE, scope=Scope.CLASS_II)  # 77 aa (auto-pairs DRA)
+mhcseqs.pseudoseq("HLA-A*02:01", PseudoseqBaseline.NETMHCPAN)                # 34 aa
 
 # Fast deduplicated batch extraction for model training/evaluation tables
 seqs = mhcseqs.pseudoseqs(
     ["HLA-A*02:01", "HLA-B*27:05", "HLA-DRA*01:01/DRB1*04:01"],
-    "groove_core",
+    Region.GROOVE_CORE,
 )
 
-# One-call DataFrame with full metadata, semicolon-delimited aliases, all 5 tiers, and baselines
+# One-call DataFrame with full metadata, semicolon-delimited aliases, all 5 regions, and baselines
 # (aligns each unique groove domain once — no repeated pseudoseq() calls)
 df = mhcseqs.pseudoseqs_dataframe(
     ["HLA-A*02:01", "Mamu-A*01", "HLA-DQ2.5", "HLA-B*08:01 E76C"],
 )
-# Or export the full / filtered catalog (including gene, species, species_prefix, aliases, and all tiers):
-df_all = mhcseqs.pseudoseqs_dataframe(functional_only=True)
+# Or export the full / filtered catalog:
+df_all = mhcseqs.pseudoseqs_dataframe(scope=Scope.CLASS_II, functional_only=True)
 
 # Direct extraction from raw groove sequences without a catalog
 aln = mhcseqs.align_groove_to_imgt(a0201_g1, a0201_g2, mhc_class="I")
-aln.pseudoseq("binding_groove")            # 87 aa
-aln.pseudoseq("class_i:binding_groove")    # 84 aa
+aln.pseudoseq(Region.BINDING_GROOVE)                       # 87 aa
+aln.pseudoseq(Region.BINDING_GROOVE, scope=Scope.CLASS_I)  # 84 aa
 ```
 
 ## Pan-Class IMGT C-DOMAIN Stalk and 401-Slot Ectodomain Alignment
@@ -161,9 +162,10 @@ a2 = mhcseqs.align_ectodomain("HLA-DRB1*01:01")  # auto-pairs with DRA*01:01
 assert len(a1.pan_class_fixed_seq) == 401 and len(a2.pan_class_fixed_seq) == 401
 
 # Align the whole catalog as a DataFrame (deduplicated per unique domain sequence)
-df_chains = mhcseqs.align_catalog(mode="chain", include_b2m=True)   # B2M + alpha2 in b2m_alpha2_aligned
-df_grooves = mhcseqs.align_catalog(mode="groove")                   # all 5 pan-class tiers (46/72/87/100/201)
-df_ecto = mhcseqs.align_catalog(mode="ectodomain", stalk_fallback="gene_consensus")
+df_grooves = mhcseqs.align_catalog(region=Region.GROOVE)                              # all 5 pan-class regions (46/72/87/100/201)
+df_c2_bg = mhcseqs.align_catalog(region=Region.BINDING_GROOVE, scope=Scope.CLASS_II)  # 77-aa Class II binding_groove
+df_ecto = mhcseqs.align_catalog(region=Region.ECTODOMAIN, stalk_fallback="gene_consensus")
+df_chains = mhcseqs.align_catalog(region=Region.CHAIN, include_b2m=True)              # B2M + alpha2 in b2m_alpha2_aligned
 
 # Standalone B2M vs MHC-II alpha2 alignment on the same 100-slot C-DOMAIN grid
 b2m_aln = mhcseqs.align_c_domain_to_imgt(mhcseqs.get_b2m_sequence("human"), "B2M")
