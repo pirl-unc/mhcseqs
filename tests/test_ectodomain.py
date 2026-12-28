@@ -94,6 +94,37 @@ def _row_from_record(
     }
 
 
+@pytest.mark.parametrize("short", ["17", "03", "08", "52", "01", "47"])
+def test_normalized_group_keeps_attested_legacy_alias(short):
+    import mhcgnomes
+
+    legacy = f"Mamu-B*{short}"
+    group = mhcgnomes.parse(legacy).to_string()
+    assert group == f"Mamu-B*0{short}"
+    target = f"{group}:01"
+    # Single-character placeholders keep the test independent of installed CSVs.
+    catalog = AlleleCatalog.from_rows(
+        [
+            dict(
+                two_field_allele=target,
+                species="Macaca mulatta",
+                species_prefix="Mamu",
+                species_category="macaque",
+                gene="B",
+                mhc_class="I",
+                chain="alpha",
+                sequence="XXX",
+                groove1="X",
+                groove2="X",
+                ig_domain="X",
+            )
+        ]
+    )
+    assert catalog.resolve_ectodomain(legacy).allele == target
+    assert catalog.resolve_ectodomain(group).allele == target
+    assert catalog.get_all(group) == catalog.get_all(target)
+
+
 @pytest.fixture(scope="module")
 def sample_catalog() -> AlleleCatalog:
     a02 = decompose_class_i(HLA_A0201_SEQ, allele="HLA-A*02:01")

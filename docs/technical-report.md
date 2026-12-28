@@ -1,7 +1,7 @@
 # mhcseqs Technical Report
 
 **Package version:** `2.64.0`
-**Last updated:** `2026-12-22`
+**Last updated:** `2026-12-28`
 **Repository:** [pirl-unc/mhcseqs](https://github.com/pirl-unc/mhcseqs)
 
 > This document is the living technical report for `mhcseqs`. It tracks the
@@ -69,6 +69,14 @@ Key architectural choices:
 3. **Separate data versioning.** The full 55,719-record UniProt Vertebrata
    candidate layer (`mhc-proteins`) is versioned and checksummed independently
    of Python library releases (default `uniprot-2026_03-r3`).
+4. **Catalog lookup after name normalization.** Exact rows take priority.
+   For a single three-digit field with a leading zero, the resolver also
+   checks the two-digit spelling against the MHCgnomes alias table.
+   It accepts a more specific target only within the same species, gene
+   and group. This lets `Mamu-B*017` use the recorded `Mamu-B*17` alias
+   for `Mamu-B*017:01` without assigning a default subtype to other groups.
+   The original spelling remains significant for historical reassignments
+   such as `Mamu-B*20` to `Mamu-B*068:06`.
 
 ---
 
