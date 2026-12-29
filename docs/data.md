@@ -90,9 +90,7 @@ allele, with the structural decomposition added.
 
 B2M signal boundaries come from exact-sequence UniProtKB 2026_04 signal annotations.
 An empty raw signal field on a B2M reference means the curated boundary is unknown.
-Both catalog CSVs also preserve the source UniProtKB entry fragment status in
-`source_is_fragment` (`True`, `False`, or empty when the accession has no active
-UniProtKB record) and the `SIGNAL` feature evidence in `source_signal_evidence`
+For B2M both catalog CSVs preserve the `SIGNAL` feature evidence in `source_signal_evidence`
 (e.g. `ECO:0000269` for experimental PubMed annotations such as human `P61769`,
 `ECO:0000256` for automatic SignalP predictions) and `source_signal_evidence_source`
 (e.g. `PubMed`, `SAM:SignalP`). Validation keeps all non-methionine B2M leaders
@@ -101,6 +99,15 @@ on UniProt fragments from unflagged entries such as bat `G1P4M9`.
 The mouse `H2-K*bm8` precursor is reconstructed from UniProt P01901 with the four
 mature-chain substitutions recorded in `mouse_h2_sequences.csv`. PDB 2CLZ
 supports residues 22–300 of the precursor.
+
+Both CSVs preserve the curated source's `is_fragment` value as
+`source_is_fragment`. An explicit `True` marks a fragment, `False` means
+the source did not flag one, and a blank means unknown. In the representative
+CSV this refers to the selected source. A blank is common for registry FASTA
+records. Archived records can still have an explicit annotation. Use
+`CatalogEntry.is_complete_groove` for domain coverage and
+`NetMHCProjection.is_complete_pseudoseq` for the 34 features. A fragment
+can cover both, as GenBank BAI44723.1 does.
 
 Both catalog CSVs record the UniProtKB release used for accession reconciliation
 in `source_status_release`. The 2026_04 snapshot distinguishes `active`,

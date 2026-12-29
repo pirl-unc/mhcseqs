@@ -642,7 +642,7 @@ def curate_row(row: dict, min_length: int = 80, *, identity: dict | None = None)
         "length": str(length),
         "mhc_class": mhc_class,
         "chain": chain,
-        "is_fragment": row.get("is_fragment", "False"),
+        "is_fragment": row.get("is_fragment", ""),
         "source_group": row.get("source_group", ""),
         "sequence": seq,
     }

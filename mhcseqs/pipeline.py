@@ -366,6 +366,15 @@ def resolve_header_allele(header: str) -> ResolvedHeaderAllele:
     )
 
 
+def source_fragment_flag(row: dict) -> str:
+    """Read the curated source field without turning missing evidence into False."""
+    value = row.get("is_fragment") or ""
+    if value not in ("", "True", "False"):
+        accession = row.get("source_id") or row.get("uniprot_accession") or row.get("accession")
+        raise ValueError(f"Invalid is_fragment={value!r} for {accession}")
+    return value
+
+
 def load_b2m_references() -> List[dict]:
     """Load curated B2M reference sequences from data/b2m_sequences.csv."""
     from .species import get_canonical_prefix
@@ -384,7 +393,7 @@ def load_b2m_references() -> List[dict]:
             category = row.get("species_category", "") or normalize_mhc_species(organism) or ""
             prefix = get_canonical_prefix(latin)
             signal_end = row["signal_end"]
-            source_is_fragment = row.get("is_fragment", "")
+            source_is_fragment = source_fragment_flag(row)
             source_signal_evidence = row.get("signal_evidence", "") if signal_end else ""
             source_signal_evidence_source = row.get("signal_evidence_source", "") if signal_end else ""
             rows.append(
@@ -434,7 +443,7 @@ def load_mouse_h2_references() -> List[dict]:
             chain = row["chain"]
             accession = row["source_id"]
             seq = row["sequence"]
-            is_fragment = row.get("is_fragment", "False") == "True"
+            fragment = source_fragment_flag(row)
 
             # Groove parse to infer signal peptide / mature start
             features = analyze_sequence(seq)
@@ -475,7 +484,8 @@ def load_mouse_h2_references() -> List[dict]:
                     "signal_peptide_len": str(mature_start),
                     "signal_peptide_seq": sp_seq,
                     "is_null": "False",
-                    "is_questionable": str(is_fragment),
+                    "is_questionable": str(fragment == "True"),
+                    "source_is_fragment": fragment,
                     "is_pseudogene": "False",
                 }
             )
@@ -510,7 +520,7 @@ def load_rat_rt1_references() -> List[dict]:
             chain = row["chain"]
             source_id = row.get("source_id", "")
             seq = row["sequence"]
-            is_fragment = row.get("is_fragment", "False") == "True"
+            fragment = source_fragment_flag(row)
 
             features = analyze_sequence(seq)
             groove = parse_domain_record(
@@ -551,7 +561,8 @@ def load_rat_rt1_references() -> List[dict]:
                     "signal_peptide_len": str(mature_start),
                     "signal_peptide_seq": sp_seq,
                     "is_null": "False",
-                    "is_questionable": str(is_fragment),
+                    "is_questionable": str(fragment == "True"),
+                    "source_is_fragment": fragment,
                     "is_pseudogene": "False",
                 }
             )
@@ -834,7 +845,7 @@ def load_curated_genbank_references() -> List[dict]:
             species_prefix = row.get("species_prefix", "").strip()
             source = row.get("source", "genbank").strip() or "genbank"
             accession = row.get("accession", "").strip()
-            is_fragment = row.get("is_fragment", "False") == "True"
+            fragment = source_fragment_flag(row)
 
             parsed = parse_allele_name(allele_raw)
             if parsed is not None:
@@ -891,9 +902,9 @@ def load_curated_genbank_references() -> List[dict]:
                     "signal_peptide_len": str(mature_start),
                     "signal_peptide_seq": sp_seq,
                     "is_null": "False",
-                    "is_questionable": str(is_fragment),
+                    "is_questionable": str(fragment == "True"),
                     "is_pseudogene": "False",
-                    "source_is_fragment": str(is_fragment) if isinstance(parsed, mhcgnomes.AccessionedAllele) else "",
+                    "source_is_fragment": fragment,
                 }
             )
     return rows
@@ -969,7 +980,7 @@ def load_diverse_mhc_references() -> List[dict]:
             organism = row.get("organism", "")
             source_group = row.get("source_group", "")
             seq = sanitize_protein_sequence(row.get("sequence", ""))
-            is_fragment = row.get("is_fragment", "False") == "True"
+            fragment = source_fragment_flag(row)
             length = len(seq)
 
             if not seq or length < MIN_MHC_SEQUENCE_LEN:
@@ -1090,7 +1101,8 @@ def load_diverse_mhc_references() -> List[dict]:
                     "signal_peptide_len": str(mature_start),
                     "signal_peptide_seq": sp_seq,
                     "is_null": "False",
-                    "is_questionable": str(is_fragment),
+                    "is_questionable": str(fragment == "True"),
+                    "source_is_fragment": fragment,
                     "is_pseudogene": "False",
                 }
             )

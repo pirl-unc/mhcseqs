@@ -143,7 +143,7 @@ def main():
                 "organism": r.get("Organism", ""),
                 "organism_id": r.get("Organism (ID)", ""),
                 "length": r.get("Length", "0"),
-                "is_fragment": str(r.get("Fragment", "").strip().lower() == "fragment"),
+                "is_fragment": str(r["Fragment"].strip().lower() in {"fragment", "fragments"}) if "Fragment" in r else "",
                 "source_group": r["_group"],
                 "sequence": r.get("Sequence", ""),
             }

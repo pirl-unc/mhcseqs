@@ -153,6 +153,10 @@ def test_curate_row_rescues_structurally_valid_class_i_without_gene():
     assert curated["mhc_class"] == "I"
     assert curated["chain"] == "alpha"
     assert stats["rescued_no_gene"] == 1
+    assert curated["is_fragment"] == "False"
+    del row["is_fragment"]
+    without_status, _ = curate_row(row)
+    assert without_status["is_fragment"] == ""
 
 
 def test_curate_row_infers_b2m_from_protein_name():
