@@ -1,4 +1,5 @@
 import csv
+from pathlib import Path
 
 import pytest
 
@@ -214,6 +215,61 @@ def test_load_mouse_h2_references():
     assert len(rows) == 48
     genes = {r["gene"] for r in rows}
     assert {"K", "D", "L", "Q7", "T23", "Aa", "Ab1", "Ea", "Eb1"} <= genes
+
+
+def test_fragment_provenance_round_trip(tmp_path, monkeypatch):
+    """#308: keep source flags on both named and accession-based records."""
+    from mhcseqs import AlleleCatalog, pipeline
+    from mhcseqs.datafiles import open_text_file
+
+    # Run the actual import, selection and catalog reader on small subsets.
+    for attr, key, accessions in (
+        ("_MOUSE_H2_CSV", "source_id", {"P14428", "Q31124", "P01901"}),
+        ("_RAT_RT1_CSV", "source_id", {"Q95565", "P16391"}),
+        ("_DIVERSE_MHC_CSV", "uniprot_accession", {"Q31124", "P20755", "Q95IT0"}),
+        ("CURATED_GENBANK_CSV", "accession", {"QNS30797.1", "AQZ26559.1", "BAI44723.1", "A8W3P7"}),
+    ):
+        with open_text_file(getattr(pipeline, attr)) as handle:
+            records = [r for r in csv.DictReader(handle) if r[key] in accessions]
+        assert {r[key] for r in records} == accessions
+        fixture = tmp_path / f"{attr}.csv"
+        with fixture.open("w", newline="") as output:
+            writer = csv.DictWriter(output, records[0].keys())
+            writer.writeheader()
+            writer.writerows(records)
+        monkeypatch.setattr(pipeline, attr, fixture)
+    # No explicit fragment field is available from an IPD FASTA.
+    monkeypatch.setattr(pipeline, "_B2M_CSV", tmp_path / "no-b2m.csv")
+    monkeypatch.setattr(pipeline, "GENBANK_SAHA_CSV", tmp_path / "no-saha.csv")
+    fasta = Path(__file__).parent / "fixtures" / "NHP01927.fasta"
+    raw, full = tmp_path / "raw.csv", tmp_path / "full.csv"
+    build_raw_index([(fasta, "ipd_mhc")], raw)
+    pipeline.build_full_seqs(raw, full)
+    catalog = AlleleCatalog.from_csv(full)
+    with raw.open() as handle:
+        rows = list(csv.DictReader(handle))
+    assert len(rows) == len(catalog.entries) == 13
+    for row in rows:
+        accession = row["source_id"]
+        entry = catalog.get(row["two_field_allele"])
+        if accession == "NHP01927":
+            assert row["source_is_fragment"] == ""
+            assert entry.source == "ipd_mhc_cdna"
+            continue
+        expected = accession not in {"P01901", "P16391", "Q95IT0", "A8W3P7"}
+        assert row["source_is_fragment"] == entry.source_is_fragment == str(expected)
+        assert entry.is_questionable == expected
+    assert len(catalog.get_all("Q31124")) == 2
+    assert catalog.get("BAI44723.1").is_complete_groove
+    assert not catalog.get("P14428").is_complete_groove
+
+
+def test_unspecified_fragment_status_stays_unknown():
+    from mhcseqs.pipeline import source_fragment_flag
+
+    assert source_fragment_flag({}) == source_fragment_flag({"is_fragment": ""}) == ""
+    with pytest.raises(ValueError, match="Q31124"):
+        source_fragment_flag({"source_id": "Q31124", "is_fragment": "partial?"})
 
 
 def test_mouse_h2_class_i():

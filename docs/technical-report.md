@@ -1,6 +1,6 @@
 # mhcseqs Technical Report
 
-**Package version:** `2.68.0`
+**Package version:** `2.68.1`
 **Last updated:** `2026-12-28`
 **Repository:** [pirl-unc/mhcseqs](https://github.com/pirl-unc/mhcseqs)
 
@@ -79,6 +79,26 @@ Key architectural choices:
    such as `Mamu-B*20` to `Mamu-B*068:06`.
 
 ---
+
+### Fragment provenance
+
+The raw and representative catalogs retain the source fragment annotation
+separately from allele status and groove coverage. A missing annotation stays
+blank. The [2.68.1 audit](https://github.com/pirl-unc/mhcseqs/issues/308)
+compared bundled records with UniProtKB 2026_04 by accession and exact
+protein sequence. It restored explicit fragment annotations for 464 accessions
+in the supplemental bundle, four of which are also in the rat RT1 collection.
+Existing positive curation was retained when UniProt lacked a flag. A source
+may contain a short domain or a truncated splice form without a fragment
+annotation. The absence of that flag alone cannot establish full length.
+
+The mouse [Q31124](https://www.uniprot.org/uniprotkb/Q31124/entry) record has
+a nonterminal residue at 247. Its named H2-Eb1*u and accession-based entries
+both retain the same partial protein. In contrast, the macaque fragment
+BAI44723.1 includes all 34 predictor sites. The H2-K*q fragment P14428 lacks
+the first two. A longer record must be checked for agreement across the
+observed sequence and for independent allele identity before replacing a
+representative.
 
 ## 3. Structural Domain Decomposition
 
