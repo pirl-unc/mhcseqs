@@ -189,6 +189,38 @@ class NetMHCProjection:
         return get_pseudoseq("netmhciipan").extract(self.alpha.groove1, self.beta.groove2, mhc_class="II")
 
 
+# Exact legacy spellings from the 4.2c audit (#298). Keep these local to
+# predictor lookups. In particular a discontinued name can refer to a
+# different submission in a later registry.
+NETMHCPAN_42_NAMES = {
+    # IPD-IMGT/HLA name history and Deleted_alleles.txt. HLA15827's
+    # original sequence was resubmitted as HLA28002.
+    "HLA-A03:260": "HLA-A*03:395",
+    "HLA-A3014": "HLA-A*30:14L",
+    "HLA-A3211": "HLA-A*32:11Q",
+    "HLA-B3565": "HLA-B*35:65Q",
+    "HLA-B3938": "HLA-B*39:38Q",
+    "HLA-C0322": "HLA-C*03:22Q",
+    "HLA-C0409": "HLA-C*04:09L",
+    # IPD-MHC 3.3 to 3.17 via shared EMBL accessions, in order
+    # U84783, U84784, U84785, U84786, U84787/8 and U84789.
+    "Mamu-AG:01": "Mamu-AG2*01:01",
+    "Mamu-AG:02011": "Mamu-AG3*02:01",
+    "Mamu-AG:02012": "Mamu-AG3*02:01",
+    "Mamu-AG:0202": "Mamu-AG3*02:02",
+    "Mamu-AG:03011": "Mamu-AG3*03:01",
+    "Mamu-AG:0302": "Mamu-AG3*03:02",
+    "Patr-A23:01": "Patr-A*22:01",  # NHP01096, formerly Patr-A2301
+}
+
+# Full-protein equivalents of BAK86298.1 and BAL45197.1. These do not
+# establish registry aliases. Check the complete source before using it.
+NETMHCPAN_42_EQUIVALENTS = {
+    "SLA-2:CDY.AA": ("SLA-2*11:04", "0ed256f8834bfc472d88050bb0db0a5224460bff99af7422728eb45421a9c3a2"),
+    "SLA-3-HB01": ("SLA-3*05:02", "16281a1d4245a1abb2e5aca170c943ce77406b6d878df9071ddca9f4ff31bb75"),
+}
+
+
 def resolve_netmhc(allele: str, *, catalog: AlleleCatalog | None = None, require_complete: bool = False) -> NetMHCProjection:
     """Resolve a molecule and retain the sources for predictor-style extraction.
 
@@ -196,6 +228,8 @@ def resolve_netmhc(allele: str, *, catalog: AlleleCatalog | None = None, require
     ----------
     allele : str
         Class I allele or Class II pair query, including catalog aliases.
+        Exact NetMHCpan 4.2c labels use the historical name evidence in
+        issue #298. For reused names supply an explicit current allele.
     catalog : AlleleCatalog, optional
         Loaded catalog. Defaults to the installed catalog.
     require_complete : bool, optional
@@ -212,7 +246,16 @@ def resolve_netmhc(allele: str, *, catalog: AlleleCatalog | None = None, require
     """
     if catalog is None:
         catalog = load_catalog()
-    primary, beta, cls, _ = catalog.resolve_groove_entries(allele)
+    name = allele.strip()
+    if name in {"Patr-C0303", "Patr-C03:03", "SLA-6:0102", "Mamu-A2:0505"}:
+        raise ValueError(f"Reused historical label {name!r}, specify a current allele or accession")
+    query = NETMHCPAN_42_NAMES.get(name, name)
+    equivalent = NETMHCPAN_42_EQUIVALENTS.get(name)
+    if equivalent:
+        query = equivalent[0]
+    primary, beta, cls, _ = catalog.resolve_groove_entries(query)
+    if equivalent and sha256(primary.sequence.encode("ascii")).hexdigest() != equivalent[1]:
+        raise ValueError(f"{name!r} no longer matches the complete protein of {query}")
     if cls == "I":
         raw = netmhc_chain(primary.mature_sequence, "heavy")
     elif cls == "II" and beta is not None:
@@ -301,8 +344,10 @@ def audit_netmhc(path: str | Path, *, catalog: AlleleCatalog | None = None) -> p
     }
     rows = []
     for name, reference in table.items():
+        # Keep the original spelling through lookup. Normalizing a compact
+        # label first can discard the registry alias needed to resolve it.
         parsed = mhcgnomes.parse(name, raise_on_error=False)
-        query = parsed.to_string() if parsed is not None else name
+        query = parsed.to_string() if isinstance(parsed, mhcgnomes.Pair) else name
         row = dict(predictor_id=name, query=query, reference=reference, match="unresolved", error="")
         rows.append(row)
         try:
@@ -311,6 +356,8 @@ def audit_netmhc(path: str | Path, *, catalog: AlleleCatalog | None = None) -> p
             row["error"] = str(exc)
             continue
         chains = projection.chains
+        if projection.mhc_class == "I":
+            row["query"] = projection.alpha.two_field_allele
         sequence = projection.sequence
         structural = projection.structural
         row.update(

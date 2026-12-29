@@ -60,6 +60,18 @@ GENBANK_SAHA_CSV = Path(__file__).resolve().parent / "genbank_saha_sequences.csv
 # Curated primary-source GenBank/PDB MHC alleles missing from upstream IPD-MHC.
 CURATED_GENBANK_CSV = Path(__file__).resolve().parent / "curated_genbank_sequences.csv"
 
+# IPD-MHC 3.17.0.0 MHC.xml, NHP01927 (#306). Translation of the
+# 1,098-nt cDNA through the terminal stop. Residues 26..298 match both
+# EF112555.1 (ABL84448.1) and LR723102.1 (VWE29604.1). The published
+# protein field starts two bases out of frame. Retain it in the raw CSV.
+NHP01927_CDNA_TRANSLATION = (
+    "MAIMAPRTLLLVLSGALALTQTRAGSHSMRYFYTSMSRPGRGEPRFIAVGYVDDTQFVRFDSDAASQRMEPRAPWVEQEGPEYWDRETRNMKTATQNAPV"
+    "ALRNLRGYYNQSEVGSHTFQRMVGCDLGPDGRLLRGYEQYAYDGRDYIALNEDLRSWTAADMAAQNTQRKWEAADVAERMRAYLEGECVEWLPRYLENGK"
+    "ETLQRADPPKTHVTHHPVSDHEATLKCWALGFYPAEITLTWQRDGEEQTQDTELVETRPAGDGTFQKWAAVVVPSGEEQSYTCHVQHEGLPKPLTLRWEP"
+    "SSQSTIPIVGIIAGLVLLGAVVTGAVVAAVMWRRKSSDRKGGSYSQAASSDSAQGSDVSLTACKV"
+)
+NHP01927_PROTEIN_SHA256 = "af161fbd6245b3c21027f63589d86c5b8ff2c018abeace9afd31aa8e5b5187a3"
+
 # Curated source groups that provide a reliable broad taxonomy when the
 # species-name normalizer has no entry for the organism's genus.
 _DIVERSE_GROUP_TO_CATEGORY = {
@@ -834,7 +846,9 @@ def load_curated_genbank_references() -> List[dict]:
                 sp_obj = getattr(parsed, "species", None)
                 if sp_obj is not None:
                     species_prefix = canonical_species_prefix(sp_obj) or species_prefix
-                    if sp_obj.name:
+                    # Provisional accessions share a nomenclature prefix across
+                    # taxa. Keep the deposited organism, including hybrid cattle.
+                    if sp_obj.name and not isinstance(parsed, mhcgnomes.AccessionedAllele):
                         species = sp_obj.name
             else:
                 allele_normalized = allele_raw
@@ -879,6 +893,7 @@ def load_curated_genbank_references() -> List[dict]:
                     "is_null": "False",
                     "is_questionable": str(is_fragment),
                     "is_pseudogene": "False",
+                    "source_is_fragment": str(is_fragment) if isinstance(parsed, mhcgnomes.AccessionedAllele) else "",
                 }
             )
     return rows
@@ -1510,7 +1525,7 @@ def _classify_group(
     """Classify a two-field allele group and select a representative.
 
     Returns (representative_row_or_None, assembled_seq_or_None, policy, details).
-    Policy is one of: unique, nested_longest, nested_longest_mature,
+    Policy is one of: unique, curated_cdna_translation, nested_longest, nested_longest_mature,
     assembled_overlap, groove_equivalent, conflict_same_length, conflict_non_nested.
     """
     unique = _unique_by_sequence(members)
@@ -1518,7 +1533,8 @@ def _classify_group(
     # 1. All map to one protein → trivial
     if len(unique) <= 1:
         rep = unique[0] if unique else members[0]
-        return rep, None, "unique", None
+        policy = "curated_cdna_translation" if rep.get("source") == "ipd_mhc_cdna" else "unique"
+        return rep, None, policy, None
 
     # 2. Check nested containment: does the longest contain all others?
     sorted_by_len = sorted(unique, key=lambda r: (-len(r["sequence"]), r["allele_normalized"]))
@@ -1917,6 +1933,8 @@ def _write_merge_report(
     lines.append("-" * 40)
     lines.append(f"Total two-field groups processed:     {stats['total_groups']}")
     lines.append(f"  unique:                             {stats['policy_unique']}")
+    if stats.get("policy_curated_cdna_translation"):
+        lines.append(f"  curated cDNA translation:           {stats['policy_curated_cdna_translation']}")
     lines.append(f"  nested_longest:                     {stats['policy_nested_longest']}")
     lines.append(f"  nested_longest [mature-aligned]:    {stats['policy_nested_longest_mature']}")
     lines.append(f"  assembled_overlap:                  {stats['policy_assembled_overlap']}")
@@ -2006,6 +2024,16 @@ def build_full_seqs(
     groups: Dict[str, List[dict]] = {}
     for row in raw_records:
         seq = row.get("sequence", "")
+        # Only correct this exact, source-identified mistranslation. The raw
+        # catalog remains an audit record and a future IPD revision wins.
+        if (
+            row.get("source") == "ipd_mhc"
+            and row.get("source_id") == "NHP01927"
+            and row.get("allele_normalized") == "Mamu-A3*13:08:01:01"
+            and hashlib.sha256(seq.encode("ascii")).hexdigest() == NHP01927_PROTEIN_SHA256
+        ):
+            seq = NHP01927_CDNA_TRANSLATION
+            row = dict(row, sequence=seq, seq_len=str(len(seq)), source="ipd_mhc_cdna", source_is_fragment="False")
         if len(seq) < min_seq_len:
             continue
         if looks_like_nucleotide(seq):
