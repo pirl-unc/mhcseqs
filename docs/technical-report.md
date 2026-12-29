@@ -1,6 +1,6 @@
 # mhcseqs Technical Report
 
-**Package version:** `2.67.0`
+**Package version:** `2.68.0`
 **Last updated:** `2026-12-28`
 **Repository:** [pirl-unc/mhcseqs](https://github.com/pirl-unc/mhcseqs)
 
@@ -254,13 +254,13 @@ exported string, with one-based indices. For example, `6R>-,7X>R` denotes
 a shift of the arginine from column six to seven. An unresolved query has
 an explicit error and contributes to neither comparison denominator.
 
-The following counts use mhcgnomes 3.107.2 and the 2.63.1 catalog, with
-only the I-Eᵏ source corrected to Q31163. Each column counts IDs matching
+The following counts use mhcgnomes 3.107.3 and the 2.68.0 catalog
+changes applied to the 2.67.0 release. Each column counts IDs matching
 the named row by the indicated method.
 
 | Table | Both | Structural only | Extraction only | Neither | Unresolved |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| NetMHCpan 4.2c | 12,622 | 2 | 6 | 17 | 350 |
+| NetMHCpan 4.2c | 12,859 | 2 | 6 | 17 | 113 |
 | NetMHCIIpan 4.3e | 7,521 | 115 | 3,403 | 6 | 3 |
 
 The [117 structural-only matches](https://github.com/pirl-unc/mhcseqs/issues/300)
@@ -269,6 +269,51 @@ rows on the same proteins. The [23 persistent differences](https://github.com/pi
 include historical labels, sequence revisions and incomplete records.
 These categories describe observed agreement. Recovering the original
 input for a named row requires independent accession evidence.
+
+#### Historical names and protein provenance
+
+Of the [353 previously unresolved IDs](https://github.com/pirl-unc/mhcseqs/issues/298#issuecomment-8165196986),
+237 now match both projections. The other 23,692 previously resolved IDs
+retain the same source accessions, mature protein hashes and projections.
+Lookups use the original label before comparing any amino acids.
+
+* **223 registry identities.** [mhcgnomes 3.107.3](https://github.com/pirl-unc/mhcgnomes/pull/390)
+  and existing catalog aliases resolve 209 names when the parser receives
+  the original spelling. The remaining 14 use exact 4.2c spellings in
+  `resolve_netmhc`. Six HLA names omit an expression suffix. The original
+  HLA15827 sequence was resubmitted as HLA28002, A*03:395, according to the
+  [deletion log](https://github.com/ANHIG/IMGTHLA/blob/b2055ea33ef464781b9e8ecab20b275b6704f878/Deleted_alleles.txt).
+  Six Mamu-AG names retain the same EMBL accessions U84783–U84789 across
+  IPD-MHC releases. Patr-A23:01 traces to NHP01096. The audit reports
+  the accession of the chosen two-field representative, which can differ
+  from the original submission.
+* **Two equivalent proteins.** BAK86298.1 and BAL45197.1 match the entire
+  products of SLA-2*11:04 and SLA-3*05:02. The predictor lookup verifies
+  the full protein digest for each. Their provisional labels remain
+  outside the registry alias list.
+* **11 additional deposits.** [Source records and exclusions](https://github.com/pirl-unc/mhcseqs/issues/305)
+  cover eight porcine proteins, two bovine proteins and one macaque
+  fragment. Their identifiers use UniProt or GenBank accessions.
+  Provisional names are fallback queries. BoLA-T5 is from Bos indicus
+  and BoLA-T7 from a Bos indicus × Bos taurus hybrid. BAI44723.1 covers
+  all predictor positions despite its partial length of 215 residues.
+* **One conflicting registry translation.** The raw catalog retains the
+  137-residue protein field from [IPD-MHC 3.17.0.0, NHP01927](https://github.com/ANHIG/IPDMHC/blob/23598004a4209aca1526a8036bb1ea6d31f718f4/MHC.xml).
+  Its sequence follows the cDNA starting two bases into the coding region.
+  Only that source, accession, allele and protein digest select the
+  365-residue cDNA translation for Mamu-A3*13:08. The representative
+  records `source=ipd_mhc_cdna` and `protein_seq_selection=curated_cdna_translation`.
+  [EF112555.1](https://www.ebi.ac.uk/ena/browser/view/EF112555) and
+  [LR723102.1](https://www.ebi.ac.uk/ena/browser/view/LR723102) each verify
+  residues 26–298. The ends are inferred from the cDNA. Expression remains
+  unverified. See [the source comparison](https://github.com/pirl-unc/mhcseqs/issues/306).
+
+The remaining 116 labels comprise 45 null-only records excluded by catalog
+policy, 37 underspecified names, nine shortened names, four reused labels,
+two conflicting submissions and 19 without a verified source in the
+archives searched. For a reused label such as `Mamu-A2:0505`, request an
+explicit current name such as `Mamu-A2*05:05` or an accession. The two
+conflicts (`SLA-1-HB02` and `Mamu-A1:11301`) remain unresolved.
 
 ### 4.1 Pan-class IMGT C-DOMAIN stalk and 401-slot ectodomain alignment
 

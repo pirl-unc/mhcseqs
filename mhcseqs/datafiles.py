@@ -236,6 +236,27 @@ ALLELE_LOOKUP_FIELDS = (
     "source_id",
 )
 
+# Provisional names from the deposits and their historical table spellings
+# (#305). Use source accessions as fallbacks only, without assigning new
+# registry alleles or expanding a match to other spellings of an allele.
+PROVISIONAL_ACCESSIONS = {
+    name.casefold(): accession.casefold()
+    for accession, names in {
+        "A8W3P6": ("BoLA-T5",),
+        "A8W3P7": ("BoLA-T7",),
+        "BAI44723.1": ("Mamu A2*0547", "Mamu-A2:0547"),
+        "BAK52505.1": ("SLA-1-HB01",),
+        "BAK52507.1": ("SLA-1-HB03",),
+        "BAK52508.1": ("SLA-1-HB04",),
+        "BAJ39880.1": ("SLA-2-HB01", "SLA-2:HB01"),
+        "BAK86299.1": ("SLA-2-LWH", "SLA-2:LWH.AA"),
+        "BAJ60598.1": ("SLA-2-TPK", "SLA-2:TPK.AA"),
+        "BAK86300.1": ("SLA-2-YC", "SLA-2:YC.AA"),
+        "BAK86301.1": ("SLA-2-YTH", "SLA-2:YTH.AA"),
+    }.items()
+    for name in names
+}
+
 
 @lru_cache(maxsize=8192)
 def _cached_ranked_query_candidates(token: str) -> tuple[frozenset[str], frozenset[str]]:
@@ -246,6 +267,8 @@ def _cached_ranked_query_candidates(token: str) -> tuple[frozenset[str], frozens
 
     exact_candidates = {token.casefold()}
     fallback_candidates: set[str] = set()
+    if accession := PROVISIONAL_ACCESSIONS.get(token.casefold()):
+        fallback_candidates.add(accession)
     parsed = parse_allele_name(token)
     aliased = mhcgnomes.parse(
         token,

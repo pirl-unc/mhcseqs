@@ -23,7 +23,7 @@ pip install mhcseqs
 ```
 
 Requires Python 3.11 or later. Runtime dependencies are
-[mhcgnomes](https://github.com/pirl-unc/mhcgnomes) >= 3.104.2, pandas 3,
+[mhcgnomes](https://github.com/pirl-unc/mhcgnomes) >= 3.107.3, pandas 3,
 datacache, biotite, and argcomplete.
 
 ## Quick start
@@ -171,6 +171,13 @@ The `match` column identifies which projection agrees with the named row.
 `both`, `structural`, `extraction` and `neither` describe resolved comparisons.
 Check `error` for each `unresolved` query. To retrieve a supplied row exactly,
 use `read_netmhc_table(path)[original_id]`.
+
+For historical names, pass the original table ID to `resolve_netmhc`.
+For example, `resolve_netmhc("BoLA-T7").alpha.source_id` returns
+`"A8W3P7"` with the 2.68.0 catalog. Provisional names point to deposited
+proteins. For reused names such as `Mamu-A2:0505`, specify a current
+allele or accession. The [technical report](docs/technical-report.md#historical-names-and-protein-provenance)
+lists the evidence and remaining ambiguities.
 
 ## Documentation
 
