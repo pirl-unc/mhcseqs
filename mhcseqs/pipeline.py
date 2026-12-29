@@ -59,6 +59,8 @@ CURATED_UNIPROT_ALLELES_CSV = Path(__file__).resolve().parent / "curated_uniprot
 GENBANK_SAHA_CSV = Path(__file__).resolve().parent / "genbank_saha_sequences.csv"
 # Curated primary-source GenBank/PDB MHC alleles missing from upstream IPD-MHC.
 CURATED_GENBANK_CSV = Path(__file__).resolve().parent / "curated_genbank_sequences.csv"
+# Complete translations of deposits explicitly linked by IPD-MHC 3.17.0.0 (#312).
+IPD_MHC_TRANSLATIONS_CSV = Path(__file__).with_name("ipd_mhc_translations.csv")
 
 # IPD-MHC 3.17.0.0 MHC.xml, NHP01927 (#306). Translation of the
 # 1,098-nt cDNA through the terminal stop. Residues 26..298 match both
@@ -213,6 +215,8 @@ FULL_FIELDS = [
     "source_is_fragment",
     "source_signal_evidence",
     "source_signal_evidence_source",
+    "registry_id",
+    "nucleotide_id",
 ]
 
 
@@ -1897,6 +1901,8 @@ def emit_full_row(
         "species_prefix": representative.get("species_prefix", ""),
         "source": representative.get("source", ""),
         "source_id": representative.get("source_id", ""),
+        "registry_id": representative.get("registry_id", ""),
+        "nucleotide_id": representative.get("nucleotide_id", ""),
         "seq_len": str(len(seq)),
         "sequence": seq,
         "mature_start": str(mature_start),
@@ -1947,6 +1953,8 @@ def _write_merge_report(
     lines.append(f"  unique:                             {stats['policy_unique']}")
     if stats.get("policy_curated_cdna_translation"):
         lines.append(f"  curated cDNA translation:           {stats['policy_curated_cdna_translation']}")
+    if stats.get("policy_deposited_translation"):
+        lines.append(f"  deposited translation:              {stats['policy_deposited_translation']}")
     lines.append(f"  nested_longest:                     {stats['policy_nested_longest']}")
     lines.append(f"  nested_longest [mature-aligned]:    {stats['policy_nested_longest_mature']}")
     lines.append(f"  assembled_overlap:                  {stats['policy_assembled_overlap']}")
@@ -2006,6 +2014,44 @@ def _write_merge_report(
         f.write("\n".join(lines) + "\n")
 
 
+def load_ipd_mhc_translations() -> dict[str, dict[str, str]]:
+    """Read reviewed complete GenBank translations keyed by the IPD-MHC accession."""
+    translations = {}
+    with IPD_MHC_TRANSLATIONS_CSV.open(encoding="utf-8") as handle:
+        for record in csv.DictReader(handle):
+            accession = record["registry_id"]
+            if accession in translations or not all(record.values()):
+                raise ValueError(f"Duplicate or incomplete IPD-MHC translation for {accession}")
+            translations[accession] = record
+    return translations
+
+
+def deposited_translation(representative: dict, translations: dict[str, dict[str, str]]) -> dict | None:
+    """Complete a reviewed IPD-MHC fragment only while its original identity and sequence match."""
+    if representative.get("source") != "ipd_mhc":
+        return None
+    record = translations.get(representative["source_id"])
+    if not record or representative["allele_normalized"] != record["allele"]:
+        return None
+    original = representative["sequence"]
+    if hashlib.sha256(original.encode("ascii")).hexdigest() != record["registry_sha256"]:
+        return None  # A new IPD revision takes precedence over the curated snapshot.
+    sequence = record["sequence"]
+    if len(sequence) <= len(original) or sequence.count(original) != 1:
+        raise ValueError(f"Invalid deposit overlap for {record['registry_id']} and {record['protein_id']}")
+    return dict(
+        representative,
+        sequence=sequence,
+        seq_len=str(len(sequence)),
+        species=record["species"],
+        source="genbank",
+        source_id=record["protein_id"],
+        registry_id=record["registry_id"],
+        nucleotide_id=record["nucleotide_id"],
+        source_is_fragment="False",
+    )
+
+
 def build_full_seqs(
     raw_csv: Path,
     out_csv: Path,
@@ -2017,7 +2063,7 @@ def build_full_seqs(
     Selection cascade:
     1. Filter out null alleles (suffix N)
     2. Deduplicate by sequence content
-    3. If all map to one protein → unique
+    3. If all map to one protein → unique, with reviewed deposit translations for exact IPD fragments
     4. If the longest contains all shorter seqs → nested_longest
     4b. If nested after stripping signal peptides → nested_longest_mature
     5. Try assembling overlapping fragments → assembled_overlap
@@ -2077,6 +2123,7 @@ def build_full_seqs(
     mature_aligned_entries: List[Tuple[str, dict]] = []
     conflict_entries: List[Tuple[str, dict]] = []
 
+    translations = load_ipd_mhc_translations()
     for group_key, all_members in sorted(groups.items()):
         stats["total_groups"] += 1
 
@@ -2087,6 +2134,10 @@ def build_full_seqs(
             continue
 
         rep, assembled_seq, policy, details = _classify_group(group_key, members)
+        if rep is not None and policy == "unique":
+            translated = deposited_translation(rep, translations)
+            if translated is not None:
+                rep, policy = translated, "deposited_translation"
 
         # Collect report data
         if details:

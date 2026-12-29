@@ -234,6 +234,8 @@ ALLELE_LOOKUP_FIELDS = (
     "allele_normalized",
     "allele_raw",
     "source_id",
+    "registry_id",
+    "nucleotide_id",
 )
 
 # Provisional names from the deposits and their historical table spellings

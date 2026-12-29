@@ -555,6 +555,8 @@ class CatalogEntry:
     source_signal_evidence_source: str = ""
     allele_raw: str = ""
     allele_normalized: str = ""
+    registry_id: str = ""
+    nucleotide_id: str = ""
 
     @property
     def allele(self) -> str:
@@ -605,6 +607,8 @@ class CatalogEntry:
             "species_prefix": self.species_prefix,
             "source": self.source,
             "source_id": self.source_id,
+            "registry_id": self.registry_id,
+            "nucleotide_id": self.nucleotide_id,
             "source_status_release": self.source_status_release,
             "source_status": self.source_status,
             "source_uniparc_id": self.source_uniparc_id,
@@ -751,6 +755,8 @@ def _entry_from_mapping(row: Mapping[str, Any]) -> CatalogEntry:
         species_prefix=_s("species_prefix"),
         source=_s("source"),
         source_id=_s("source_id"),
+        registry_id=_s("registry_id"),
+        nucleotide_id=_s("nucleotide_id"),
         source_status_release=_s("source_status_release"),
         source_status=_s("source_status"),
         source_uniparc_id=_s("source_uniparc_id"),
@@ -820,6 +826,8 @@ class AlleleCatalog:
                 entry.two_field_allele,
                 entry.representative_allele,
                 entry.source_id,
+                entry.registry_id,
+                entry.nucleotide_id,
                 entry.allele_normalized,
                 entry.allele_raw,
             ]
@@ -920,6 +928,8 @@ class AlleleCatalog:
             i_sppref = col.get("species_prefix", -1)
             i_src = col.get("source", -1)
             i_srcid = col.get("source_id", -1)
+            i_registry_id = col.get("registry_id", -1)
+            i_nucleotide_id = col.get("nucleotide_id", -1)
             i_source_status_release = col.get("source_status_release", -1)
             i_source_status = col.get("source_status", -1)
             i_source_uniparc_id = col.get("source_uniparc_id", -1)
@@ -987,6 +997,8 @@ class AlleleCatalog:
                         species_prefix=_get(i_sppref),
                         source=_get(i_src),
                         source_id=_get(i_srcid),
+                        registry_id=_get(i_registry_id),
+                        nucleotide_id=_get(i_nucleotide_id),
                         source_status_release=_get(i_source_status_release),
                         source_status=_get(i_source_status),
                         source_uniparc_id=_get(i_source_uniparc_id),

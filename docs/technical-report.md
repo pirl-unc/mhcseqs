@@ -1,6 +1,6 @@
 # mhcseqs Technical Report
 
-**Package version:** `2.68.2`
+**Package version:** `2.69.0`
 **Last updated:** `2026-12-29`
 **Repository:** [pirl-unc/mhcseqs](https://github.com/pirl-unc/mhcseqs)
 
@@ -99,6 +99,52 @@ BAI44723.1 includes all 34 predictor sites. The H2-K*q fragment P14428 lacks
 the first two. A longer record must be checked for agreement across the
 observed sequence and for independent allele identity before replacing a
 representative.
+
+### Reviewed deposit translations
+
+Of the [20 candidates for complete grooves](https://github.com/pirl-unc/mhcseqs/issues/312),
+19 come from [IPD-MHC 3.17.0.0](https://github.com/ANHIG/IPDMHC/blob/23598004a4209aca1526a8036bb1ea6d31f718f4/MHC.xml).
+For each one, the registry links the nucleotide deposit directly. Its entire
+registered cDNA occurs once in the deposited coding sequence. Translating
+that sequence through its stop codon reproduces the accessioned protein,
+including one exact copy of the registry fragment. The four bovine records
+are from *Bos taurus*. GenBank's historical DRB and E labels differ from
+some current primate names. IPD supplies the allele names. No additional
+alias follows from a shared protein sequence.
+
+The raw catalog preserves the registry records. For a unique representative,
+the IPD source, record ID, allele and digest of the original fragment must
+match the review. A new registry sequence takes precedence. The full CSV
+retains the registry and nucleotide accessions alongside the GenBank protein
+accession. The parser recomputes the mature boundary and all domains.
+All 19 now cover both IMGT boundaries with every previously observed residue
+in its original column. Four BoLA-DQB chains gain 13 projected positions in
+total. Patr-DOB gains one. Both `Mane-DRB*W002:01` and `Mane-DRB*W002:02`
+retain the internal deletion at projected beta-chain position 14 and
+therefore cover 18 of 19 sites. A projection alone does not establish
+model support.
+
+The remaining candidate, mouse H2-Q4, already has a separate full record.
+[Q8HWB2](https://www.uniprot.org/uniprotkb/Q8HWB2/entry) matches the
+354-residue product of [NM_001143689.1](https://www.ncbi.nlm.nih.gov/nuccore/NM_001143689.1).
+Q0WXH7 retains its own 171-residue sequence.
+
+### Mouse H2-K1 by strain
+
+The [FVB/NJ gene model](https://www.informatics.jax.org/sequence/ENSMUSG00205047450)
+on FVB_NJ_v3 yields ENSMUSP00205064455.1 from ENSMUST00205100924.1.
+The 368-residue protein contains [AAH54430.1](https://www.ncbi.nlm.nih.gov/nuccore/BC054430.1)
+at residues 18–368 and matches the catalog's P03991 protein for `H2-K*w28`.
+The [original study](https://pubmed.ncbi.nlm.nih.gov/3838967/) compared
+closely related q and w28 genes. Protein identity does not establish
+haplotype identity.
+
+[M14827.1](https://www.informatics.jax.org/sequence/M14827) identifies q
+without a strain. Its translation P14428 aligns at residues 41–368 with
+one difference. The historical codon TTG encodes L at fragment residue 14.
+FVB/NJ has TTC encoding F at residue 54, independently supported by BC054430.1.
+The catalog keeps the historical lookup and exposes the strain-specific
+translation by Ensembl accession. See [the source review](https://github.com/pirl-unc/mhcseqs/issues/311).
 
 The same review identified a spurious terminal arginine in H2-Q7*b.
 [P14429](https://www.uniprot.org/uniprotkb/P14429/entry) and the

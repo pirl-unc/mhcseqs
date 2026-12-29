@@ -272,6 +272,96 @@ def test_unspecified_fragment_status_stays_unknown():
         source_fragment_flag({"source_id": "Q31124", "is_fragment": "partial?"})
 
 
+def test_ipd_deposits_complete_grooves_without_moving_observed_residues(tmp_path):
+    """#312. Real IPD-MHC 3.17.0.0 fragments from the 2.68.1 raw catalog."""
+    from mhcseqs import AlleleCatalog, netmhc_chain, pipeline
+    from mhcseqs.datafiles import match_allele_row
+
+    raw = Path(__file__).parent / "fixtures" / "ipd_mhc_fragments.csv"
+    full = tmp_path / "full.csv"
+    report = tmp_path / "report.txt"
+    stats = pipeline.build_full_seqs(raw, full, report)
+    catalog = AlleleCatalog.from_csv(full)
+    assert stats["policy_deposited_translation"] == len(catalog) == 19
+    assert catalog.get("BOLA03060").species == "Bos taurus"
+    assert catalog.get("D37954.1").source_id == "BAA07171.1"
+    assert match_allele_row(catalog.get("D37954.1").to_dict(), "BOLA03060")
+    assert match_allele_row(catalog.get("BOLA03060").to_dict(), "D37954.1")
+    assert catalog.get("NHP00629").nucleotide_id == "M60062.1"
+    assert catalog.get("NHP00632").allele == "Mane-DRB*W002:02"
+    assert AlleleCatalog.from_rows([catalog.get("BOLA03060").to_dict()]).get("D37954.1") == catalog.get("BAA07171.1")
+
+    gains = {}
+    with raw.open() as handle:
+        for row in csv.DictReader(handle):
+            original = row["sequence"]
+            entry = catalog.get(row["source_id"])
+            assert entry is catalog.get(row["two_field_allele"]) is catalog.get(entry.source_id)
+            assert entry.registry_id == row["source_id"] and entry.source == "genbank"
+            assert entry.protein_seq_selection == "deposited_translation"
+            assert entry.source_is_fragment == "False" and entry.is_complete_groove
+            assert entry.mature_start > 0 and original in entry.sequence
+            groove = parse_domain_record(
+                original, allele=entry.allele, gene=entry.gene, mhc_class=entry.mhc_class, chain=entry.chain, species=row["species"]
+            )
+            previous = AlleleCatalog.from_rows([emit_full_row(entry.allele, row, "unique", original, groove)]).entries[0]
+            assert not previous.is_complete_groove
+            assert previous.align_imgt().imgt_to_aa.items() <= entry.align_imgt().imgt_to_aa.items()
+            chain = "heavy" if entry.mhc_class == "I" else entry.chain
+            old = netmhc_chain(previous.mature_sequence, chain)
+            new = netmhc_chain(entry.mature_sequence, chain)
+            if entry.allele in {"Mane-DRB*W002:01", "Mane-DRB*W002:02"}:
+                assert old[13] == new[13] == "-" and new.count("-") == 1 and "X" not in new
+            else:
+                assert "X" not in new and "-" not in new
+            assert all(a == b or a in "X-" for a, b in zip(old, new, strict=True))
+            gained = sum(a in "X-" and b not in "X-" for a, b in zip(old, new, strict=True))
+            if gained:
+                gains[entry.allele] = gained
+    assert gains == {"BoLA-DQB*001:01": 3, "BoLA-DQB*010:01": 3, "BoLA-DQB*012:01": 3, "BoLA-DQB*013:01": 4, "Patr-DOB*01": 1}
+
+
+def test_deposit_selection_requires_original_ipd_source_name_and_sequence():
+    from mhcseqs.pipeline import deposited_translation, load_ipd_mhc_translations
+
+    with (Path(__file__).parent / "fixtures" / "ipd_mhc_fragments.csv").open() as handle:
+        row = next(r for r in csv.DictReader(handle) if r["source_id"] == "BOLA03060")
+    translations = load_ipd_mhc_translations()
+    for update in ({"source": "genbank"}, {"source_id": "BOLA03033"}, {"allele_normalized": "BoLA-DQB*001:01"}, {"sequence": row["sequence"][1:]}):
+        assert deposited_translation(dict(row, **update), translations) is None
+    invalid = dict(translations["BOLA03060"], sequence=translations["BOLA03033"]["sequence"])
+    with pytest.raises(ValueError, match="BOLA03060"):
+        deposited_translation(row, {"BOLA03060": invalid})
+
+
+def test_fvb_h2_k1_and_mouse_accession_fragments_keep_separate_identities(tmp_path, diverse_mhc_reference_rows):
+    from mhcseqs import AlleleCatalog, netmhc_chain, pipeline
+
+    records = [r for r in pipeline.load_curated_genbank_references() if r["source_id"] == "ENSMUSP00205064455.1"]
+    records.extend(r for r in load_mouse_h2_references() if r["source_id"] in {"P14428", "P03991"})
+    records.extend(r for r in diverse_mhc_reference_rows if r["source_id"] in {"Q7TN03", "Q0WXH7", "Q8HWB2"})
+    raw, full = tmp_path / "raw.csv", tmp_path / "full.csv"
+    with raw.open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, RAW_FIELDS)
+        writer.writeheader()
+        writer.writerows(records)
+    pipeline.build_full_seqs(raw, full)
+    catalog = AlleleCatalog.from_csv(full)
+    fvb = catalog.get("H2-K*ensembl:ENSMUSP00205064455.1")
+    assert fvb is catalog.get("ENSMUSP00205064455.1")
+    assert fvb.source == "ensembl" and fvb.seq_len == 368 and fvb.is_complete_groove
+    assert fvb.sequence == catalog.get("H2-K*w28").sequence
+    assert fvb is not catalog.get("H2-K*w28")
+    assert fvb.sequence[17:] == catalog.get("Q7TN03").sequence
+    historical = catalog.get("H2-K*q")
+    assert historical.source_id == "P14428" and not historical.is_complete_groove
+    assert [(i, a, b) for i, (a, b) in enumerate(zip(historical.sequence, fvb.sequence[40:], strict=True), 1) if a != b] == [(14, "L", "F")]
+    assert netmhc_chain(fvb.mature_sequence, "heavy") == netmhc_chain(catalog.get("Q7TN03").mature_sequence, "heavy")
+    partial, complete = catalog.get("Q0WXH7"), catalog.get("Q8HWB2")
+    assert partial.sequence in complete.sequence and (partial.seq_len, complete.seq_len) == (171, 354)
+    assert not partial.is_complete_groove and complete.is_complete_groove
+
+
 def test_q7b_matches_both_deposited_sources(diverse_mhc_reference_rows):
     """#310: the complete X03210 translation and P14429 both stop at 334."""
     from hashlib import sha256
