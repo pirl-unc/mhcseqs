@@ -1,7 +1,7 @@
 # mhcseqs Technical Report
 
-**Package version:** `2.68.1`
-**Last updated:** `2026-12-28`
+**Package version:** `2.68.2`
+**Last updated:** `2026-12-29`
 **Repository:** [pirl-unc/mhcseqs](https://github.com/pirl-unc/mhcseqs)
 
 > This document is the living technical report for `mhcseqs`. It tracks the
@@ -541,3 +541,8 @@ Every release is gated by:
 - automated GitHub release publishing of version-matched catalog CSVs and
   checksums (`.github/workflows/auto-release.yml`), and
 - PyPI publication via `./deploy.sh`.
+
+Overlapping builds publish each tagged catalog with its assets attached.
+A separate serialized job selects the highest numeric stable version with
+all seven assets uploaded. This keeps the default download independent of
+build completion order. An incomplete release fails its own promotion check.

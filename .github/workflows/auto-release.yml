@@ -33,6 +33,8 @@ jobs:
   release:
     needs: test
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
     - uses: actions/checkout@v5
 
@@ -78,20 +80,13 @@ jobs:
       run: |
         python scripts/build_catalog_manifest.py dist-csv/ --version "${{ steps.version.outputs.version }}"
 
-    - name: Create release
+    - name: Publish the versioned release with all catalog assets
       if: steps.check.outputs.exists == 'false'
       run: |
         gh release create "${{ steps.version.outputs.tag }}" \
           --target "${{ github.sha }}" \
           --title "${{ steps.version.outputs.tag }}" \
-          --generate-notes
-      env:
-        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-    - name: Attach artifacts
-      if: steps.check.outputs.exists == 'false'
-      run: |
-        gh release upload "${{ steps.version.outputs.tag }}" \
+          --generate-notes --latest=false \
           dist-csv/mhc-seqs-raw.csv \
           dist-csv/mhc-seqs-raw.csv.gz \
           dist-csv/mhc-full-seqs.csv \
@@ -101,3 +96,23 @@ jobs:
           dist-csv/mhc-catalog-manifest.json
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  latest:
+    needs: release
+    runs-on: ubuntu-latest
+    # Only the read/choose/promote operation needs serialization. Builds and
+    # uploads for different versions can finish in any order.
+    concurrency:
+      group: latest-catalog-release
+      queue: max
+    steps:
+    - uses: actions/checkout@v5
+    - name: Promote the highest complete catalog version
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        PUBLISHED_TAG: ${{ needs.release.outputs.tag }}
+      shell: bash
+      run: |
+        gh api --paginate --slurp 'repos/{owner}/{repo}/releases?per_page=100' > releases.json
+        latest=$(python3 scripts/latest_catalog_release.py "$PUBLISHED_TAG" < releases.json)
+        gh release edit "$latest" --latest
