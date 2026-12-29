@@ -39,7 +39,7 @@ entries: 99.3%.
 | `chain` | alpha, beta, or B2M |
 | `species` | Latin binomial from source |
 | `species_category` | One of the 9 [species categories](#species-categories) |
-| `source` | `imgt`, `ipd_mhc`, `uniprot`, or `genbank` |
+| `source` | Origin of the protein, including `imgt`, `ipd_mhc`, `ipd_mhc_cdna`, `uniprot`, `genbank` and `ensembl` |
 | `source_id` | Database accession for provenance |
 | `groove_status` | See [groove status values](parsing.md#groove-status-values) |
 | `is_functional` | True if groove parsed and not null/pseudogene |
@@ -57,6 +57,7 @@ allele, with the structural decomposition added.
 | `two_field_allele` | Canonical mhcgnomes-parseable allele name at two-field resolution (or whitespace-free accession-backed `<SpeciesPrefix>-<Gene>*uniprot:<ACC>` / `<SpeciesPrefix>-uniprot:<ACC>` for uncurated UniProt rows) |
 | `representative_allele` | Full-resolution allele chosen as the representative |
 | `protein_seq_selection` | How the representative was chosen (`unique`, `nested_longest`, ...) |
+| `registry_id`, `nucleotide_id` | For `deposited_translation`, the original IPD accession and the versioned nucleotide record. The translated protein accession is in `source_id`. Blank for other selection methods. |
 | `gene`, `mhc_class`, `chain`, `species`, `species_category`, `species_prefix`, `source`, `source_id` | As in [key columns](#key-columns); `species_prefix` uses the canonical source-attested MHC prefix (e.g. `HLA`, `H2`, `Gaga`, `Mamu`, `Saha`, `FLA`, `BoLA`, `DLA`, `SLA`) or full binomial alias when no attested prefix exists |
 | `seq_len`, `sequence` | Length and sequence of the full protein |
 | `mature_start` | Offset where the mature protein begins (signal peptide length) |
@@ -201,9 +202,35 @@ orthology, and receptor-specific signaling invariants (short N-terminal stem on
 without ITIM on `KLRC2`, and long vs short cytoplasmic tails on `KIR3DL1` vs
 `KIR3DS1`).
 
+### `ipd_mhc_translations.csv`
+
+For [19 reviewed fragments](https://github.com/pirl-unc/mhcseqs/issues/312)
+the representative comes from a full coding sequence linked by IPD-MHC.
+The raw CSV preserves the registry protein. All three accessions resolve
+to the same representative in the full catalog.
+
+```python
+from mhcseqs import load_catalog
+
+catalog = load_catalog()
+entry = catalog.get("BoLA-DQB*013:01")
+assert entry is catalog.get("BOLA03060") is catalog.get("D37954.1")
+assert entry.source_id == "BAA07171.1"
+assert entry.is_complete_groove
+```
+
+Use `mhcseqs lookup BOLA03060 --all` to compare both records when the raw
+and full CSVs are installed. For the mouse Q4 protein, the two accessions
+identify distinct records. Use `Q8HWB2` for the complete 354-residue protein
+and `Q0WXH7` for the 171-residue fragment.
+
 ### `curated_genbank_sequences.csv`
 
-Twenty-eight curated references cover alleles
+The curated references include the [FVB/NJ mouse H2-K1 translation](https://www.informatics.jax.org/sequence/ENSMUSG00205047450).
+Look up `H2-K*ensembl:ENSMUSP00205064455.1` or `ENSMUSP00205064455.1` for that strain.
+The unqualified `H2-K*q` still resolves to the historical fragment P14428.
+
+Other curated references cover alleles
 where upstream IPD-MHC submissions are truncated, carry an exon-3 deletion, or
 are absent from IPD-MHC, including full-length UniProt replacements for
 `BoLA-DRB3*001:01` (`Q8MHP0`, replacing the 183-aa IPD entry `BOLA03100` which
