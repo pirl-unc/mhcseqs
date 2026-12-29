@@ -272,6 +272,21 @@ def test_unspecified_fragment_status_stays_unknown():
         source_fragment_flag({"source_id": "Q31124", "is_fragment": "partial?"})
 
 
+def test_q7b_matches_both_deposited_sources(diverse_mhc_reference_rows):
+    """#310: the complete X03210 translation and P14429 both stop at 334."""
+    from hashlib import sha256
+
+    from mhcseqs.pipeline import uniprot_provenance
+
+    named = next(r for r in load_mouse_h2_references() if r["two_field_allele"] == "H2-Q7*b")
+    gene = next(r for r in diverse_mhc_reference_rows if r["source_id"] == "P14429")
+    assert named["source_id"] == "P14429" and gene["two_field_allele"] == "H2-Q7"
+    sequence = named["sequence"]
+    assert len(sequence) == 334 and sequence == gene["sequence"]
+    assert sha256(sequence.encode()).hexdigest() == "5c5fe5d45f130d60add0545f56b1894885f1d5e636b09a29dc039cf351d932a2"
+    assert uniprot_provenance("uniprot", "P14429", sequence)["source_sequence_match"] == "exact"
+
+
 def test_mouse_h2_class_i():
     rows = load_mouse_h2_references()
     class_i = [r for r in rows if r["mhc_class"] == "I"]
